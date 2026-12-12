@@ -36,31 +36,42 @@ export function registerAppProtocol(): void {
   const policy = contentSecurityPolicy(devServerUrl)
 
   protocol.handle(APP_SCHEME, async (request) => {
-    const target = appRequestTarget(request.url)
-
-    if (target === null) {
-      return new Response('Not found', {
+    const notFound = (): Response =>
+      new Response('Not found', {
         status: 404,
         headers: { 'content-security-policy': policy }
       })
+
+    const target = appRequestTarget(request.url)
+
+    if (target === null) {
+      return notFound()
     }
 
     const { pathname, search } = target
 
     if (devServerUrl) {
-      return withPolicy(
-        await net.fetch(devServerRequestUrl(devServerUrl, pathname, search)),
-        policy
-      )
+      const devServerTarget = devServerRequestUrl(devServerUrl, pathname, search)
+      const devServerOrigin = new URL(devServerUrl)
+      const allowedProtocols = ['http:', 'https:']
+      const allowedHosts = [devServerOrigin.host]
+
+      // The request path must never steer the fetch off the dev server: only its own
+      // scheme and host may be fetched, whatever path or query the request carried.
+      if (
+        !allowedProtocols.includes(devServerTarget.protocol) ||
+        !allowedHosts.includes(devServerTarget.host)
+      ) {
+        return notFound()
+      }
+
+      return withPolicy(await net.fetch(devServerTarget.href), policy)
     }
 
     const file = appPathFor(rendererRoot, pathname)
 
     if (file === null) {
-      return new Response('Not found', {
-        status: 404,
-        headers: { 'content-security-policy': policy }
-      })
+      return notFound()
     }
 
     return withPolicy(await net.fetch(pathToFileURL(file).href), policy)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.3...v0.1.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **app:** validate dev-server URL origin before fetching in protocol handler ([#690](https://github.com/marcelorodrigo/duty-tracker/issues/690)) ([5f4fc9d](https://github.com/marcelorodrigo/duty-tracker/commit/5f4fc9de9ef971ab522b5942432e7c6abd2553e5))
+
 ## [0.1.3](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.2...v0.1.3) (2026-12-11)
 
 

@@ -2,9 +2,9 @@
 
 > **Duty Tracker is a macOS desktop app.** Everything runs locally, in one window, on one SQLite file.
 
-[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_duty-tracker-app&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_duty-tracker-app)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_duty-tracker-app&metric=coverage)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_duty-tracker-app)
-[![Tech Debt](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_duty-tracker-app&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_duty-tracker-app)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_dutytracker&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_dutytracker)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_dutytracker&metric=coverage)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_dutytracker)
+[![Tech Debt](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_dutytracker&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_dutytracker)
 
 A local tool for engineers to track on-call shifts and incident work during their duty period, and
 generate a ready-to-submit report for HR compensation registration.

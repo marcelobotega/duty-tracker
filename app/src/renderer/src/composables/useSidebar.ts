@@ -21,8 +21,10 @@ export function sidebarWidthForKey(
   const wider = rtl ? 'ArrowLeft' : 'ArrowRight'
   const narrower = rtl ? 'ArrowRight' : 'ArrowLeft'
 
-  if (key === wider) return clampSidebarWidth(width + SIDEBAR_WIDTH.step)
-  if (key === narrower) return clampSidebarWidth(width - SIDEBAR_WIDTH.step)
+  // A vertical slider answers Up=wider/Down=narrower in both directions; Left/Right follow RTL.
+  if (key === wider || key === 'ArrowUp') return clampSidebarWidth(width + SIDEBAR_WIDTH.step)
+  if (key === narrower || key === 'ArrowDown')
+    return clampSidebarWidth(width - SIDEBAR_WIDTH.step)
   if (key === 'Home') return SIDEBAR_WIDTH.min
   if (key === 'End') return SIDEBAR_WIDTH.max
 

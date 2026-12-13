@@ -71,6 +71,11 @@ describe('sidebar width (#675)', () => {
     expect(sidebarWidthForKey(220, 'ArrowLeft', false)).toBe(204)
     expect(sidebarWidthForKey(220, 'ArrowRight', true)).toBe(204)
     expect(sidebarWidthForKey(220, 'ArrowLeft', true)).toBe(236)
+    // A vertical slider also answers Up/Down, unaffected by RTL.
+    expect(sidebarWidthForKey(220, 'ArrowUp', false)).toBe(236)
+    expect(sidebarWidthForKey(220, 'ArrowDown', false)).toBe(204)
+    expect(sidebarWidthForKey(220, 'ArrowUp', true)).toBe(236)
+    expect(sidebarWidthForKey(220, 'ArrowDown', true)).toBe(204)
     expect(sidebarWidthForKey(220, 'Home', false)).toBe(180)
     expect(sidebarWidthForKey(220, 'End', false)).toBe(320)
     expect(sidebarWidthForKey(220, 'x', false)).toBeUndefined()
@@ -607,9 +612,29 @@ describe('shell peek gestures (#675)', () => {
     const { wrapper } = await mountApp()
     const sidebar = useSidebar()
     const before = sidebar.preferredWidth.value
+    const separator = wrapper.get('.app-sidebar-resize')
 
-    await wrapper.get('.app-sidebar-resize').trigger('keydown', { key: 'ArrowRight' })
+    // S6843/S6845: a button cannot carry role="separator" (non-interactive role on an interactive
+    // element) and aria-value* is invalid there. A focusable slider is the interactive role that
+    // legitimately supports aria-valuenow/min/max + orientation, so the width stays announced.
+    expect(separator.element.tagName).toBe('DIV')
+    expect(separator.attributes('tabindex')).toBe('0')
+    expect(separator.attributes('role')).toBe('slider')
+    expect(separator.attributes('aria-orientation')).toBe('vertical')
+    expect(separator.attributes('aria-label')).toBe('Resize sidebar')
+    expect(separator.attributes('aria-controls')).toBe('app-sidebar')
+    expect(separator.attributes('aria-valuemin')).toBe('180')
+    expect(separator.attributes('aria-valuemax')).toBe('320')
+    expect(separator.attributes('aria-valuenow')).toBe(String(before))
+    ;(separator.element as HTMLElement).focus()
+    expect(document.activeElement).toBe(separator.element)
+
+    await separator.trigger('keydown', { key: 'ArrowRight' })
 
     expect(sidebar.preferredWidth.value).toBe(before + 16)
+
+    await separator.trigger('keydown', { key: 'ArrowUp' })
+
+    expect(sidebar.preferredWidth.value).toBe(before + 32)
   })
 })

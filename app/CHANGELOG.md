@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.8...v0.1.9) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** install downloaded updates on quit, staged in the pending cache ([#718](https://github.com/marcelorodrigo/duty-tracker/issues/718)) ([f5ceb94](https://github.com/marcelorodrigo/duty-tracker/commit/f5ceb947e8e9e227681a8ef56265f5fcb8817eb2))
+
 ## [0.1.8](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.7...v0.1.8) (2026-12-13)
 
 

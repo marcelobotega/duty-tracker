@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { APP_COMMAND_CHANNEL } from './names'
 
 /**
  * The commands the main process sends to the window when the user acts in the tray or the
@@ -9,7 +8,7 @@ import { APP_COMMAND_CHANNEL } from './names'
  * Like the rest of `contract/`, this file imports neither Electron nor Node — but it does import
  * zod, so the preload imports the channel from `names.ts` instead.
  */
-export { APP_COMMAND_CHANNEL }
+export { APP_COMMAND_CHANNEL } from './names'
 
 /**
  * The three source-list destinations a `navigate` command names (#614). The command names a screen,

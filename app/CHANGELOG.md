@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.4...v0.1.5) (2026-12-12)
+
+
+### Bug Fixes
+
+* **app:** enlarge the bundle icon dial to fill the canvas ([#692](https://github.com/marcelorodrigo/duty-tracker/issues/692)) ([5675448](https://github.com/marcelorodrigo/duty-tracker/commit/5675448c4358cac3765227420d58e3e244faff84))
+
 ## [0.1.4](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.3...v0.1.4) (2026-12-12)
 
 

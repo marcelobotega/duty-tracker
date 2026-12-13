@@ -318,7 +318,7 @@ describe('the onCallPeriods operations', () => {
       })
     })
 
-    it('reports ON_CALL_PERIOD_MISSING when the period is not stored', async () => {
+    it('reports ON_CALL_PERIOD_MISSING when replacing holidays for a period that is not stored', async () => {
       await expect(
         invoke('onCallPeriods:replaceHolidays', {
           id: 42,

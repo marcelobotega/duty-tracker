@@ -42,7 +42,7 @@ export const appRoutes: RouteRecordRaw[] = [
   {
     // `(\d+)` stays: a non-numeric id is not a period, so it falls to `not-found` instead of asking
     // the store for something that cannot exist.
-    path: '/oncall/:id(\\d+)',
+    path: String.raw`/oncall/:id(\d+)`,
     component: PeriodWorkspacePage,
     children: [
       // The workspace's own address is the `Incidents` segment: an empty path, so `/oncall/:id`

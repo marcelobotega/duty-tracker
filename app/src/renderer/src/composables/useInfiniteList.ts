@@ -81,9 +81,9 @@ export function useInfiniteList<Item>(
 
     try {
       await appendPage(generation)
-    } catch (caught) {
+    } catch (error_) {
       if (generation === requestGeneration) {
-        error.value = caught instanceof Error ? caught : new Error('Failed to load')
+        error.value = error_ instanceof Error ? error_ : new Error('Failed to load')
       }
     } finally {
       await settle()

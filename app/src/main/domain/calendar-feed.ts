@@ -50,7 +50,7 @@ export const RECURRENCE_YEARS_BACK = 1
 export const RECURRENCE_YEARS_FORWARD = 10
 
 /** Recurrence frequencies too dense to expand safely. */
-const HIGH_FREQUENCY_RULES: readonly string[] = ['SECONDLY', 'MINUTELY', 'HOURLY']
+const HIGH_FREQUENCY_RULES: ReadonlySet<string> = new Set(['SECONDLY', 'MINUTELY', 'HOURLY'])
 
 /** `ICAL.Timezone.localTimezone`'s id: a time with no zone relation at all. */
 const FLOATING_TZID = 'floating'
@@ -181,7 +181,7 @@ function sameSeriesOverrides(component: ICAL.Component): ICAL.Component[] {
 function hasHighFrequencyRule(component: ICAL.Component): boolean {
   const rule = component.getFirstPropertyValue('rrule') as ICAL.Recur | null
 
-  return rule !== null && HIGH_FREQUENCY_RULES.includes(rule.freq)
+  return rule !== null && HIGH_FREQUENCY_RULES.has(rule.freq)
 }
 
 /**

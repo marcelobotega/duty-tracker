@@ -127,31 +127,23 @@ function refuseOversizedContentLength(response: Response): void {
  * the app gateway's `new String(bytes, UTF_8)` did.
  */
 async function readBody(response: Response): Promise<string> {
-  const reader = response.body?.getReader()
-
-  if (reader === undefined || reader === null) {
+  if (response.body === null) {
     return ''
   }
 
   const chunks: Uint8Array[] = []
   let length = 0
 
-  for (;;) {
-    const { done, value } = await reader.read()
-
-    if (done) {
-      break
-    }
-
-    length += value.byteLength
+  for await (const chunk of response.body) {
+    length += chunk.byteLength
 
     if (length > MAX_BODY_BYTES) {
-      await reader.cancel()
-
+      // Throwing out of the loop closes the iterator, which cancels the stream and releases the
+      // socket — the same release the explicit `reader.cancel()` gave the old read loop.
       throw new CalendarFeedFetchError('Calendar feed response body exceeds maximum size')
     }
 
-    chunks.push(value)
+    chunks.push(chunk)
   }
 
   const body = new Uint8Array(length)

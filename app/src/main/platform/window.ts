@@ -102,7 +102,7 @@ export function createMainWindowController(): MainWindowController {
     },
 
     toggle() {
-      if (window !== null && window.isVisible()) {
+      if (window?.isVisible()) {
         visibleRequested = false
         window.hide()
 

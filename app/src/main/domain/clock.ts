@@ -61,7 +61,7 @@ export function fixedClock(at: Date | string): Clock {
   }
 
   return {
-    nowInstant: () => new Date(instant.getTime()),
+    nowInstant: () => new Date(instant),
     now: () => businessWallClock(instant),
     today: () => businessWallClock(instant).date
   }

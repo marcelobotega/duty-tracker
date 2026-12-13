@@ -132,11 +132,9 @@ export function useInfiniteList<Item>(
   }
 
   function queueReload(): Promise<void> {
-    if (queuedReload === null) {
-      queuedReload = new Promise((resolve) => {
-        resolveQueuedReload = resolve
-      })
-    }
+    queuedReload ??= new Promise((resolve) => {
+      resolveQueuedReload = resolve
+    })
 
     reloadQueued = true
 

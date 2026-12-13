@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import AppIcon from '~/components/AppIcon.vue'
 import { DESTINATIONS } from '~/destinations'
 

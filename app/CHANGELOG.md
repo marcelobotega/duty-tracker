@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.7...v0.1.8) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** show staged updates as a toast and check every 4 hours ([#716](https://github.com/marcelorodrigo/duty-tracker/issues/716)) ([9d7742a](https://github.com/marcelorodrigo/duty-tracker/commit/9d7742a6a10c1faa779cc5e277c9368a30f9152d))
+
 ## [0.1.7](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.6...v0.1.7) (2026-12-13)
 
 

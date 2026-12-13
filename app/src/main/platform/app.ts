@@ -108,7 +108,7 @@ export function start(): void {
 
     windows.show()
 
-    // Launch check plus every 24 hours; the launch check is what makes a user who never opens the
+    // Launch check plus every 4 hours; the launch check is what makes a user who never opens the
     // menu still receive updates.
     updates.start()
   })

@@ -612,9 +612,15 @@ a.app-button {
   margin-top: 8px;
 }
 
-/* The failure's Dismiss is AppButton's ghost compact shape; this only places it in the row. */
+/* The failure's Dismiss is AppButton's ghost compact shape; this only places it in the row.
+   web.css sizes toast-close as a 28px icon button with a drawn ×; a labelled close is neither. */
 .app-toast__dismiss {
   flex: none;
+  width: auto;
+}
+
+.app-toast__dismiss::before {
+  content: none;
 }
 
 /* ---- AppDataDisplay ----------------------------------------------------------------------- */
@@ -1333,46 +1339,26 @@ a.app-button {
 
 /* ---- UpdateNotice -------------------------------------------------------------------------- */
 
-/* The one app-level notice (#608): a staged update floated at the window's top right, below the
-   title-bar band, over the workspace. It left the source-list footer when the column proved too
-   narrow for the glyph, the version and the two words together. */
-.app-update-notice {
-  position: absolute;
-  top: calc(var(--titlebar-height) + 8px);
-  right: 12px;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(360px, calc(100vw - 24px));
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-md);
-  background: var(--panel);
+/* The staged update (#608): a ui-sdk Toast on its own region, top end below the title-bar
+   band. The region part positions it; this only offsets it under the band and lifts the toast
+   off the workspace. */
+.app-update-toast-region {
+  margin-top: calc(var(--titlebar-height) + 8px);
+  margin-right: 12px;
+}
+
+.app-update-toast {
+  flex-wrap: wrap;
   box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
-  color: var(--ink);
 }
 
-.app-update-notice__icon {
-  flex: 0 0 auto;
+/* Title and description take the first line beside the glyph; the actions wrap under them. */
+.app-update-toast .app-toast__body {
+  flex: 1 1 calc(100% - 24px);
 }
 
-.app-update-notice__label {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--text-11);
-  font-weight: 500;
-  line-height: var(--text-11--line-height);
-  letter-spacing: var(--tracking-label);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.app-update-notice__actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 4px;
+.app-update-toast .app-toast__dismiss {
+  margin-left: auto;
 }
 
 /* Below 1080 px the source list becomes a 64 px icon rail in place: same rows, same accessible

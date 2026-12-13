@@ -20,8 +20,8 @@ import type { UpdateService } from '../updater/service'
  * `check()`, exactly as they did when this was a placeholder.
  */
 
-/** A day, as the ticket specifies; the launch check is the other half. */
-export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+/** Four hours; the launch check is the other half. */
+export const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 
 export type Eligibility =
   | { readonly eligible: true }

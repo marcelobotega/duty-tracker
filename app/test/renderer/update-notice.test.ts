@@ -71,7 +71,8 @@ describe('the update notice', () => {
     emitAppCommand({ type: 'update-ready', version: '1.1.0' })
     await flushPromises()
 
-    expect(notice()?.textContent).toContain('1.1.0 ready')
+    expect(notice()?.textContent).toContain('Updated to v1.1.0')
+    expect(notice()?.textContent).toContain('Restart to apply.')
     expect(notice()?.textContent).toContain('Restart')
     // Floated over the workspace, outside the sidebar: the column could not hold the row.
     expect(notice()?.closest('#app-sidebar')).toBeNull()

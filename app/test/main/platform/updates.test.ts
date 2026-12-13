@@ -376,7 +376,9 @@ describe('the update checker', () => {
     expect(test.show).not.toHaveBeenCalled()
   })
 
-  it('checks on launch and every 24 hours, and stops when disposed', async () => {
+  it('checks on launch and every 4 hours, and stops when disposed', async () => {
+    expect(UPDATE_CHECK_INTERVAL_MS).toBe(4 * 60 * 60 * 1000)
+
     const test = harness({ manifest: manifest({ version: '1.0.0' }) })
 
     test.checker.start()

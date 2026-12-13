@@ -6,7 +6,7 @@ export type { UpdateStatus }
 /**
  * What the platform layer offers the rest of the app (#507). The menu and the tray call `check`, the
  * window's "Restart to update" button and Settings → Data (#612) read `status`/`check`, and
- * `start`/`dispose` own the launch check and the 24-hour timer.
+ * `start`/`dispose` own the launch check and the 4-hour timer.
  *
  * It is an interface here rather than a platform import so the IPC layer and its suites can hold a
  * service without reaching for Electron.
@@ -22,7 +22,7 @@ export interface UpdateService {
   status(): UpdateStatus
   /** Swaps the staged bundle in and relaunches. A no-op when nothing is staged. */
   restart(): void
-  /** The launch check and the 24-hour interval. */
+  /** The launch check and the 4-hour interval. */
   start(): void
   dispose(): void
 }

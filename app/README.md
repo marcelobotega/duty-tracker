@@ -754,9 +754,10 @@ The app updates itself without an Apple Developer ID. It checks
   development build, a platform the updater does not handle yet, and a bundle in a folder the
   account cannot write to — and the last one names the folder and says to move the app to
   `~/Applications`, rather than failing silently.
-- **Checks run on launch and every 24 hours.** A background check stays silent unless it stages an
-  update; then main sends `update-ready` and the source list's reserved footer shows `1.2.0 ready`
-  with `Restart` and `Not now`. The restart dialog's default and cancel button is *Later*, so a
+- **Checks run on launch and every 4 hours.** A background check stays silent unless it stages an
+  update; then main sends `update-ready` and the window shows a toast at the top right —
+  `Updated to v1.2.0` / `Restart to apply.` — with `Dismiss` and `Restart`. The restart dialog's
+  default and cancel button is *Later*, so a
   stray Return or Escape never quits an app with a half-filled form. Checking from the menu while an
   update is staged offers the restart without downloading again.
 - **The key pair.** `pnpm updater:keygen` writes `.secrets/updater-signing-key.pem` (git-ignored) and

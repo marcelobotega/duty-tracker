@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.5...v0.1.6) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** one period-calculation rule — refuse missing profile, carry the overtime summary ([#695](https://github.com/marcelorodrigo/duty-tracker/issues/695)) ([304c765](https://github.com/marcelorodrigo/duty-tracker/commit/304c76570918e9976d5ea338592b40fb23d87680))
+
 ## [0.1.5](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.4...v0.1.5) (2026-12-12)
 
 

@@ -152,17 +152,15 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
   }
 
   function startCheck(): Promise<UpdateOutcome> {
-    if (running === null) {
-      running = checkForUpdate({
-        currentVersion: options.currentVersion,
-        manifestUrl: MANIFEST_URL,
-        publicKey: options.publicKey ?? UPDATE_PUBLIC_KEY,
-        source: options.source,
-        stage: options.stage
-      }).finally(() => {
-        running = null
-      })
-    }
+    running ??= checkForUpdate({
+      currentVersion: options.currentVersion,
+      manifestUrl: MANIFEST_URL,
+      publicKey: options.publicKey ?? UPDATE_PUBLIC_KEY,
+      source: options.source,
+      stage: options.stage
+    }).finally(() => {
+      running = null
+    })
 
     return running
   }
@@ -231,11 +229,9 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
   }
 
   async function offerRestart(version: string): Promise<void> {
-    if (restartOffer === null) {
-      restartOffer = showRestartDialog(version).finally(() => {
-        restartOffer = null
-      })
-    }
+    restartOffer ??= showRestartDialog(version).finally(() => {
+      restartOffer = null
+    })
 
     await restartOffer
   }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.6...v0.1.7) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** drop tabindex from non-interactive App root ([#710](https://github.com/marcelorodrigo/duty-tracker/issues/710)) ([54e4775](https://github.com/marcelorodrigo/duty-tracker/commit/54e4775b35db7ec295a670d82c53a585aa76d3d7))
+
 ## [0.1.6](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.5...v0.1.6) (2026-12-13)
 
 

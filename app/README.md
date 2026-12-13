@@ -457,7 +457,10 @@ the period, its holidays, the one profile, its incidents and the rate table, and
   segments outside the work window, the allowance slots inside each, the midnight split, and one
   claimable hour floor per sub-segment. The rate type follows the day the incident started. The
   `incidents:calculate` operation exposes those entries on their own, and `loadContext` reads the
-  period only once.
+  period only once. Like every period calculation it refuses a missing profile (`PROFILE_MISSING`,
+  stated once by `requireProfile` in `incident/calculate.ts`) rather than pricing against an
+  invented default week, and its answer carries the same `hoursSummary` sentence an earnings
+  incident line carries — built once, in `incident/calculate.ts`, and printed by the window as-is.
 - **Report.** `onCallPeriods:getReport` is the day entries, the period's holidays and the grouped
   overtime lines in one body: the standby half is `standbyEntriesFor` unchanged, the overtime half is
   every incident's segments tagged with its id. `domain/grouped-overtime.ts` is
@@ -820,8 +823,9 @@ The renderer is a Vue application with hash-based routing, Pinia state and the `
   text without building a `Date`.
 - **The incident screens.** `IncidentSection.vue` is the period detail's incident list: it
   pages through `useInfiniteList` like the past list, keeps the log/edit dialog and the delete
-  confirmation, and prints each row's overtime from `incidents:calculate` (`useIncidentOvertime`),
-  summarised in the earnings summary's wording by `utils/overtime.ts`. `useIncidentForm` is the dialog's
+  confirmation, and prints each row's overtime from `incidents:calculate` (`useIncidentOvertime`):
+  the summary sentence the operation carries (`hoursSummary`), with `utils/overtime.ts` wording only
+  the wholly-inside-working-hours refusal. `useIncidentForm` is the dialog's
   state and rules — a name, both ends, the end after the start, a window in the past and inside the
   period — following the domain's validator order, so a mistake is marked on
   the input rather than toasted after the dialog accepted it. A scheduled period offers no log

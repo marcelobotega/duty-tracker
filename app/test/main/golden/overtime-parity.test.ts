@@ -76,9 +76,15 @@ describe('the overtime golden fixtures', () => {
       }
 
       // The problem detail's `detail` is the app exception's message; the envelope carries the same
-      // text, which is what makes the message shape comparable at all.
+      // text, which is what makes the message shape comparable at all. The code is per fixture:
+      // wholly-inside-working-hours refuses one way, a missing profile another.
+      const refusalCodes: Record<string, string> = {
+        'overtime-during-working-hours-is-refused': 'INCIDENT_DURING_WORKING_HOURS',
+        'overtime-without-a-profile': 'PROFILE_MISSING'
+      }
+
       expect(result.error).toEqual({
-        code: 'INCIDENT_DURING_WORKING_HOURS',
+        code: refusalCodes[fixture],
         message: (golden.expected.body as { detail: string }).detail
       })
     })

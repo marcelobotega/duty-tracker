@@ -1,32 +1,14 @@
 {
-  "description": "With no profile at all, the calculation still prices overtime against the default 09:00-17:00 Monday-Friday week: a Monday 04:00-05:00 incident is outside it and earns the weekday 50% slot.",
+  "description": "With no profile, the overtime calculation refuses PROFILE_MISSING like every other period calculation, instead of pricing against an invented default week.",
   "expected": {
     "body": {
-      "entries": [
-        {
-          "allowanceHours": null,
-          "allowancePercentage": null,
-          "date": "2025-12-01",
-          "incidentId": 1,
-          "isAllowanceEntry": false,
-          "overtimeHours": 1.0000,
-          "timeFrom": "04:00:00",
-          "timeTo": "05:00:00"
-        },
-        {
-          "allowanceHours": 1.0000,
-          "allowancePercentage": 50.0000,
-          "date": "2025-12-01",
-          "incidentId": 1,
-          "isAllowanceEntry": true,
-          "overtimeHours": null,
-          "timeFrom": "04:00:00",
-          "timeTo": "05:00:00"
-        }
-      ],
-      "incidentId": 1
+      "detail": "EngineerProfile not found",
+      "instance": "/api/v1/incidents/1/calculate",
+      "status": 404,
+      "title": "Profile not found",
+      "type": "http://localhost:8080/errors/profile-not-found"
     },
-    "status": 200
+    "status": 404
   },
   "given": {
     "onCallPeriods": [

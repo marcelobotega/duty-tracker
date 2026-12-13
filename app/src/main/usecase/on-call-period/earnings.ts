@@ -4,11 +4,7 @@ import type { Earnings, IncidentEarningLine, StandbyEarningLine } from '../../..
 import type { IncidentRow } from '../incident'
 import type { ProfileRow } from '../profile'
 import { formatApiTimestamp } from '../../domain/api-timestamp'
-import {
-  CompensationRateNotFoundError,
-  OnCallPeriodNotFoundError,
-  ProfileNotFoundError
-} from '../../domain/errors'
+import { CompensationRateNotFoundError, OnCallPeriodNotFoundError } from '../../domain/errors'
 import { formatLocalDate } from '../../domain/local-date'
 import {
   HOURS_SCALE,
@@ -20,7 +16,9 @@ import {
 import type { OvertimeEntry } from '../../domain/overtime'
 import {
   buildOvertimeContext,
+  hoursSummary,
   incidentsWithOvertime,
+  requireProfile,
   type CalculationRateReader
 } from '../incident/calculate'
 import { standbyEntriesFor, type CalculationProfileReader } from './day-entries'
@@ -70,11 +68,7 @@ export function calculateEarnings(
       throw new OnCallPeriodNotFoundError(input.id)
     }
 
-    const profile = profiles.find()
-
-    if (profile === undefined) {
-      throw new ProfileNotFoundError()
-    }
+    const profile = requireProfile(profiles)
 
     // The base rate is read before anything is calculated, so a table without one refuses
     // even a period that has no incidents and would not have used it.
@@ -196,50 +190,6 @@ function incidentSubtotal(
   return roundMoney(total)
 }
 
-/**
- * `buildHoursSummary`: the claimed base hours as one figure, then one figure per percentage, highest
- * percentage first, joined with ` + `. The example app documented is `3h overtime + 2h 50%
- * allowance + 1h 35% allowance`.
- *
- * Percentages group by numeric value, not by spelling: `50.0000` and `50.0` belong to one group.
- */
-export function hoursSummary(entries: readonly OvertimeEntry[]): string {
-  let overtimeHours = new Decimal(0)
-  const allowanceByPercentage = new Map<string, { percentage: Decimal; hours: Decimal }>()
-
-  for (const entry of entries) {
-    if (!entry.isAllowanceEntry) {
-      overtimeHours = overtimeHours.plus(entry.overtimeHours!)
-      continue
-    }
-
-    const percentage = entry.allowancePercentage!
-    const key = percentage.toString()
-    const group = allowanceByPercentage.get(key)
-
-    if (group === undefined) {
-      allowanceByPercentage.set(key, { percentage, hours: entry.allowanceHours! })
-    } else {
-      group.hours = group.hours.plus(entry.allowanceHours!)
-    }
-  }
-
-  const parts: string[] = []
-
-  if (overtimeHours.greaterThan(0)) {
-    parts.push(`${plain(overtimeHours)}h overtime`)
-  }
-
-  const highestFirst = [...allowanceByPercentage.values()].sort((left, right) =>
-    right.percentage.comparedTo(left.percentage)
-  )
-
-  for (const group of highestFirst) {
-    parts.push(`${plain(group.hours)}h ${plain(group.percentage)}% allowance`)
-  }
-
-  return parts.join(' + ')
-}
 
 /** Returns the category's one rate, refusing when none or multiple rates are found. */
 function firstRatePercentage(rates: CalculationRateReader, category: RateCategory): Decimal {
@@ -262,12 +212,6 @@ function firstRatePercentage(rates: CalculationRateReader, category: RateCategor
 function formatMoney(value: Decimal): string {
   return formatDecimal(roundMoney(value), MONEY_SCALE)
 }
-
-/** `stripTrailingZeros().toPlainString()`: `2.0000` is `'2'`, `2.5000` is `'2.5'`, `50.0000` is `'50'`. */
-function plain(value: Decimal): string {
-  return value.toFixed()
-}
-
 function sum(values: readonly Decimal[]): Decimal {
   return values.reduce((total, value) => total.plus(value), new Decimal(0))
 }

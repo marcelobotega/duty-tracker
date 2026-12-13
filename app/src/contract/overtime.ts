@@ -30,9 +30,11 @@ export const overtimeEntrySchema = z.object({
 
 export type OvertimeEntry = z.infer<typeof overtimeEntrySchema>
 
-/** One incident's overtime lines, in calculation order. */
+/** One incident's overtime lines, in calculation order, with the summary sentence they add up to. */
 export const overtimeEntriesSchema = z.object({
   incidentId: z.int(),
+  /** The claimed base hours, then one figure per allowance percentage, highest first (`'2h overtime + 2h 50% allowance'`) — the same sentence an earnings incident line carries. */
+  hoursSummary: z.string(),
   entries: z.array(overtimeEntrySchema)
 })
 

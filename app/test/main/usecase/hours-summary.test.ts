@@ -4,13 +4,13 @@ import type { OvertimeEntry as ContractEntry } from '../../../src/contract/overt
 import { parseLocalDate } from '../../../src/main/domain/local-date'
 import { parseLocalTime } from '../../../src/main/domain/local-time'
 import type { OvertimeEntry } from '../../../src/main/domain/overtime'
-import { hoursSummary } from '../../../src/main/usecase/on-call-period/earnings'
+import { hoursSummary } from '../../../src/main/usecase/incident/calculate'
 import { OVERTIME_SUMMARY_CASES } from '../../fixtures/overtime-summary'
 
 /**
- * The same sentence the period detail builds in the window, from the entries the calculation
- * produced. The two copies share `test/fixtures/overtime-summary.ts` so neither can drift alone: a
- * change to the grouping, the sort or the join fails here, or in the renderer's suite.
+ * The one sentence builder (`incident/calculate.ts`), fed the contract-shaped cases in
+ * `test/fixtures/overtime-summary.ts` converted to domain entries. Earnings lines and the
+ * standalone `incidents:calculate` answer carry this sentence; the window only prints it.
  */
 function domainEntry(entry: ContractEntry): OvertimeEntry {
   return {

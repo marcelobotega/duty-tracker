@@ -2,6 +2,7 @@
   "description": "A holiday makes the whole incident overtime: 10:00-11:30 inside the profile's 09:00-17:00 window is paid at the Sunday/Holiday 100% slot instead of being refused as working hours.",
   "expected": {
     "body": {
+      "hoursSummary": "2h overtime + 2h 100% allowance",
       "entries": [
         {
           "allowanceHours": null,

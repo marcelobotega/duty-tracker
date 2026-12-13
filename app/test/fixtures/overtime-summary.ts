@@ -1,17 +1,12 @@
 import type { OvertimeEntry } from '../../src/contract/overtime'
 
 /**
- * The inputs and the one sentence two layers build from them: the earnings operation's
- * `hoursSummary` in `src/main/usecase/on-call-period/earnings.ts` (the earnings screen's incident
- * line) and the period detail's `overtimeSummary` in `src/renderer/src/utils/overtime.ts`.
+ * The inputs and the one sentence `hoursSummary` (`src/main/usecase/incident/calculate.ts`) builds
+ * from them. Earnings incident lines and the standalone `incidents:calculate` answer both carry
+ * that sentence; the window prints it and builds nothing itself.
  *
- * The window builds the sentence itself because `incidents:calculate` answers segments, not text, so
- * the wording exists twice. Both suites read this list, which is what keeps the two copies from
- * drifting: a change to either grouping, sort or join fails one of them. `test/fixtures` holds
- * inputs, not test code.
- *
- * The entries are contract-shaped — the text the operation answers with, at scale 4 — because that
- * is what the window receives; the main suite builds its `Decimal` entries from the same text.
+ * The entries are contract-shaped — the text the operation answers with, at scale 4; the main
+ * suite builds its `Decimal` entries from the same text. `test/fixtures` holds inputs, not test code.
  */
 
 /** One base line of a segment priced at no allowance slot. */

@@ -2,6 +2,7 @@
   "description": "Each rate row rounds up on its own: 10 minutes before and 10 minutes after the hour become 2.0000 hours in two base lines, where rounding the incident once would give 1.0000.",
   "expected": {
     "body": {
+      "hoursSummary": "2h overtime + 2h 50% allowance",
       "entries": [
         {
           "allowanceHours": null,

@@ -2,6 +2,7 @@
   "description": "The profile's own working hours decide what is overtime: with 08:00-16:00, an incident from 15:00 to 17:00 is one hour of base overtime after 16:00, in a 0% allowance row that emits no allowance line.",
   "expected": {
     "body": {
+      "hoursSummary": "1h overtime",
       "entries": [
         {
           "allowanceHours": null,

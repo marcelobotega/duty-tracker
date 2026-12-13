@@ -1,12 +1,13 @@
 import type { OnCallPeriodReport } from '../../../contract/report'
 import { formatApiTimestamp } from '../../domain/api-timestamp'
-import { OnCallPeriodNotFoundError, ProfileNotFoundError } from '../../domain/errors'
+import { OnCallPeriodNotFoundError } from '../../domain/errors'
 import { groupOvertimeLines, type ReportOvertimeSegment } from '../../domain/grouped-overtime'
 import { formatLocalDate } from '../../domain/local-date'
 import { HOURS_SCALE, RATE_PERCENTAGE_SCALE, formatDecimal } from '../../domain/money'
 import {
   buildOvertimeContext,
   incidentsWithOvertime,
+  requireProfile,
   type CalculationRateReader
 } from '../incident/calculate'
 import { standbyEntriesFor, toDayEntryResponse, type CalculationProfileReader } from './day-entries'
@@ -27,9 +28,8 @@ import {
  * lines are `standbyEntriesFor`, the overtime comes from `overtimeEntriesFor` against one context
  * loaded for the period. Two behaviours a reader has to know:
  *
- * - **A missing profile is `PROFILE_MISSING`, before any incident is read.** The day-entry
- *   calculation runs first and refuses a profile-less store; the report inherits the
- *   refusal even for a period with no incidents.
+ * - **A missing profile is `PROFILE_MISSING`, before any incident is read.** `requireProfile`
+ *   refuses a profile-less store up front, even for a period with no incidents.
  * - **An incident wholly inside working hours is absent**, not a line of zero hours. The overtime
  *   calculation throws, exactly as earnings' loop swallowed it, and the report keeps the other
  *   incidents.
@@ -55,11 +55,7 @@ export function generatePeriodReport(
       throw new OnCallPeriodNotFoundError(input.id)
     }
 
-    const profile = profiles.find()
-
-    if (profile === undefined) {
-      throw new ProfileNotFoundError('EngineerProfile not found')
-    }
+    const profile = requireProfile(profiles)
 
     // One read of the holiday rows serves three answers: the standby calculation, the overtime
     // context and the report's own holiday list. One read serves all three, and the rows

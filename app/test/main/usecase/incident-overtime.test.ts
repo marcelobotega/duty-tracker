@@ -3,7 +3,8 @@ import type { OvertimeDayType, RateCategory } from '../../../src/contract/compen
 import {
   IncidentDuringWorkingHoursError,
   IncidentNotFoundError,
-  InvalidIncidentError
+  InvalidIncidentError,
+  ProfileNotFoundError
 } from '../../../src/main/domain/errors'
 import type { RateRow } from '../../../src/main/usecase/compensation-rate'
 import {
@@ -99,6 +100,7 @@ describe('the incident overtime calculation', () => {
 
     expect(calculate({ id: 1 })).toEqual({
       incidentId: 1,
+      hoursSummary: '2h overtime + 2h 50% allowance',
       entries: [
         {
           incidentId: 1,
@@ -176,28 +178,16 @@ describe('the incident overtime calculation', () => {
   })
 
   /**
-   * Without a profile the calculation uses a 09:00–17:00 Monday–Friday week. The no-profile case is
-   * not a preference here: it is the fallback the app defines.
+   * Without a profile every period calculation refuses (`PROFILE_MISSING`): the overtime
+   * calculation respects the stored profile and never pretends a default working week.
    */
-  it('falls back to the app 09:00–17:00 Monday–Friday week without a profile', () => {
-    const mondayInsideTheDefaultWindow = request({
-      incident: incident({ startDateTime: '2025-12-01T10:00', endDateTime: '2025-12-01T11:00' }),
-      profile: undefined
-    })
+  it('refuses a missing profile instead of pricing against a default week', () => {
     const sunday = request({
       incident: incident({ startDateTime: '2025-12-07T10:00', endDateTime: '2025-12-07T11:00' }),
       profile: undefined
     })
 
-    expect(() => mondayInsideTheDefaultWindow({ id: 1 })).toThrow(IncidentDuringWorkingHoursError)
-
-    expect(sunday({ id: 1 }).entries).toHaveLength(2)
-    expect(
-      sunday({ id: 1 }).entries.map((entry) => [entry.timeFrom, entry.timeTo, entry.allowancePercentage])
-    ).toEqual([
-      ['10:00:00', '11:00:00', null],
-      ['10:00:00', '11:00:00', '100.0000']
-    ])
+    expect(() => sunday({ id: 1 })).toThrow(ProfileNotFoundError)
   })
 
   /**

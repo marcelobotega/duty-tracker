@@ -2,6 +2,7 @@
   "description": "An incident from Saturday 23:00 to Sunday 01:00 is split at midnight and keeps the Saturday rates after midnight: 75% until 00:00, then 50% for the Saturday 00:00-01:00 row, not the 100% a day type re-resolved at midnight would give.",
   "expected": {
     "body": {
+      "hoursSummary": "2h overtime + 1h 75% allowance + 1h 50% allowance",
       "entries": [
         {
           "allowanceHours": null,

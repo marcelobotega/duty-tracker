@@ -107,12 +107,12 @@ describe('the Earnings segment', () => {
   it('shows the envelope message when the calculation is refused', async () => {
     installMockBridge({
       'onCallPeriods:getEarnings': () =>
-        failure('PROFILE_MISSING', 'No engineer profile found to delete')
+        failure('PROFILE_MISSING', 'EngineerProfile not found')
     })
 
     const wrapper = await mountEarnings()
 
-    expect(wrapper.text()).toContain('No engineer profile found to delete')
+    expect(wrapper.text()).toContain('EngineerProfile not found')
     expect(wrapper.find('[data-test="standby-lines"]').exists()).toBe(false)
   })
 

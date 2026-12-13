@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '~/api'
-import { overtimeRefusal, overtimeSummary } from '~/utils/overtime'
-import { OVERTIME_SUMMARY_CASES } from '../fixtures/overtime-summary'
-
-describe('overtimeSummary', () => {
-  it.each(OVERTIME_SUMMARY_CASES)('builds the shared sentence: $name', ({ entries, summary }) => {
-    expect(overtimeSummary(entries)).toBe(summary)
-  })
-})
+import { overtimeRefusal } from '~/utils/overtime'
 
 describe('overtimeRefusal', () => {
   it('explains an incident that falls entirely inside working hours', () => {

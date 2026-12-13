@@ -104,6 +104,7 @@ export const INCIDENT_EDIT: IncidentEdit = {
  */
 export const INCIDENT_OVERTIME: OvertimeEntries = {
   incidentId: INCIDENT.id,
+  hoursSummary: '2h overtime + 2h 50% allowance',
   entries: [
     {
       incidentId: INCIDENT.id,

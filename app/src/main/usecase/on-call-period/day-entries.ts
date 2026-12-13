@@ -1,11 +1,12 @@
 import type { OnCallDayEntries, OnCallDayEntry } from '../../../contract/earnings'
-import { OnCallPeriodNotFoundError, ProfileNotFoundError } from '../../domain/errors'
+import { OnCallPeriodNotFoundError } from '../../domain/errors'
 import { formatLocalDate } from '../../domain/local-date'
 import { parseLocalDateTime } from '../../domain/local-date-time'
 import { parseLocalTime } from '../../domain/local-time'
 import { HOURS_SCALE, formatDecimal } from '../../domain/money'
 import { standbyDayEntries, type StandbyDayEntry } from '../../domain/standby-hours'
 import { parseWorkingDays } from '../../domain/working-days'
+import { requireProfile } from '../incident/calculate'
 import type { ProfileRow } from '../profile'
 import type { HolidayRow, PeriodFinder, PeriodId, PeriodRow } from '../on-call-period'
 
@@ -14,8 +15,8 @@ import type { HolidayRow, PeriodFinder, PeriodId, PeriodRow } from '../on-call-p
  * shared first half. The rules live in `domain/standby-hours.ts`; this module reads the three rows
  * they need and formats the result.
  *
- * The profile is required. Incident overtime has default work hours when no profile exists, but this
- * calculation and earnings both refuse the missing profile.
+ * The profile is required, as in every period calculation (`requireProfile` in
+ * `incident/calculate.ts` states the one refusal).
  */
 
 /** The one profile row the calculations read; `store.profile` satisfies it. */
@@ -73,11 +74,7 @@ export function calculateDayEntries(
       throw new OnCallPeriodNotFoundError(input.id)
     }
 
-    const profile = profiles.find()
-
-    if (profile === undefined) {
-      throw new ProfileNotFoundError('EngineerProfile not found')
-    }
+    const profile = requireProfile(profiles)
 
     return {
       periodId: period.id,

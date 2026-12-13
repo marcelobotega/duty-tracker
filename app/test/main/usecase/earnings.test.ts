@@ -262,10 +262,10 @@ describe('the earnings calculation', () => {
     expect(() => earnings({ id: 42 })).toThrow(new OnCallPeriodNotFoundError(42))
   })
 
-  it('reports a missing profile with app’s message', () => {
+  it('reports a missing profile with the shared calculation message', () => {
     const { earnings } = request({ period: PERIOD, profile: undefined })
 
-    expect(() => earnings({ id: 1 })).toThrow(new ProfileNotFoundError())
+    expect(() => earnings({ id: 1 })).toThrow(new ProfileNotFoundError('EngineerProfile not found'))
   })
 
   it('refuses a rate table without an overtime base rate', () => {

@@ -364,6 +364,7 @@ describe('the incidents operations', () => {
         ok: true,
         data: {
           incidentId: 1,
+          hoursSummary: '1h overtime + 1h 50% allowance',
           entries: [
             {
               incidentId: 1,

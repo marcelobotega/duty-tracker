@@ -1,26 +1,77 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MANIFEST_URL } from '../../../src/main/gateway/update'
 import type { UpdateManifest } from '../../../src/main/updater/manifest'
 import { signingPayload } from '../../../src/main/updater/manifest'
 
-const { app, showMessageBox } = vi.hoisted(() => {
+const {
+  app,
+  showMessageBox,
+  trustedKey,
+  accessSync,
+  mkdtempSync,
+  rmSync,
+  spawnedChild,
+  spawn,
+  stageUpdateArchive,
+  writeReplacementScript,
+  updateFetch
+} = vi.hoisted(() => {
   const fakeApp = {
     isPackaged: true,
     getVersion: () => '1.0.0',
     getPath: (name: string) => (name === 'exe' ? '/Applications/Duty Tracker.app/Contents/MacOS/Duty Tracker' : '/tmp'),
     quit: vi.fn()
   }
+  const spawnedChild = { unref: vi.fn() }
 
-  return { app: fakeApp, showMessageBox: vi.fn(async () => ({ response: 1, checkboxChecked: false })) }
+  return {
+    app: fakeApp,
+    showMessageBox: vi.fn(async () => ({ response: 1, checkboxChecked: false })),
+    // The keypair is generated below, before the module under test is imported, and handed to the
+    // mocked compiled-in key through this holder: it is what lets a test-signed manifest pass the
+    // real signature check in the production wiring.
+    trustedKey: { current: '' },
+    accessSync: vi.fn<(directory: string, mode: number) => undefined>(() => undefined),
+    mkdtempSync: vi.fn<(prefix: string) => string>(() => '/tmp/duty-tracker-update-test'),
+    rmSync: vi.fn<(directory: string, options: unknown) => undefined>(() => undefined),
+    spawnedChild,
+    spawn: vi.fn<
+      (command: string, args: readonly string[], options: unknown) => { readonly unref: () => void }
+    >(() => spawnedChild),
+    stageUpdateArchive: vi.fn(
+      async (_archive: Uint8Array, stagingDirectory: string) =>
+        `${stagingDirectory}/unpacked/Duty Tracker.app`
+    ),
+    writeReplacementScript: vi.fn<(scriptPath: string, options: unknown) => undefined>(
+      () => undefined
+    ),
+    updateFetch: vi.fn<(url: string, init?: unknown) => Promise<Response>>(
+      async () => new Response('{}', { status: 404 })
+    )
+  }
 })
 
 vi.mock('electron', () => ({ app, dialog: { showMessageBox } }))
-
-const { createUpdateChecker, updateEligibility, bundlePathFromExecutable, UPDATE_CHECK_INTERVAL_MS } =
-  await import('../../../src/main/platform/updates')
+vi.mock('node:fs', () => ({ accessSync, constants: { W_OK: 2 }, mkdtempSync, rmSync }))
+vi.mock('node:child_process', () => ({ spawn }))
+vi.mock('../../../src/main/updater/install', () => ({ stageUpdateArchive, writeReplacementScript }))
+vi.mock('../../../src/main/updater/public-key', () => ({ UPDATE_PUBLIC_KEY: trustedKey.current }))
 
 const keyPair = generateKeyPairSync('ed25519')
 const publicKey = keyPair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+
+trustedKey.current = publicKey
+
+const {
+  createUpdateChecker,
+  createPlatformUpdateChecker,
+  updateEligibility,
+  bundlePathFromExecutable,
+  UPDATE_CHECK_INTERVAL_MS
+} = await import('../../../src/main/platform/updates')
 const ARCHIVE = Buffer.from('the archive')
 const digest = createHash('sha256').update(ARCHIVE).digest('hex')
 
@@ -51,6 +102,7 @@ interface Harness {
   readonly schedule: ReturnType<typeof vi.fn>
   readonly unschedule: ReturnType<typeof vi.fn>
   readonly show: ReturnType<typeof vi.fn>
+  readonly log: ReturnType<typeof vi.fn>
 }
 
 function harness(
@@ -74,6 +126,7 @@ function harness(
   const schedule = vi.fn(() => ({ unref: vi.fn() }) as unknown as ReturnType<typeof setInterval>)
   const unschedule = vi.fn()
   const show = vi.fn(async () => ({ response: 1, checkboxChecked: false }))
+  const log = vi.fn()
 
   return {
     notifyReady,
@@ -84,6 +137,7 @@ function harness(
     schedule,
     unschedule,
     show,
+    log,
     checker: createUpdateChecker({
       currentVersion: '1.0.0',
       eligibility: overrides.eligibility ?? { eligible: true },
@@ -95,7 +149,7 @@ function harness(
       showMessageBox: show,
       setInterval: schedule,
       clearInterval: unschedule,
-      log: vi.fn()
+      log
     })
   }
 }
@@ -343,6 +397,161 @@ describe('the update checker', () => {
 
     expect(test.unschedule).toHaveBeenCalled()
   })
+
+  it('reports an update that could not be prepared when staging fails', async () => {
+    const test = harness()
+
+    test.stage.mockRejectedValue(new Error('ditto could not unpack the archive'))
+
+    await test.checker.check({ interactive: true })
+
+    expect(test.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Update could not be prepared',
+        type: 'error',
+        detail: 'ditto could not unpack the archive'
+      })
+    )
+    expect(test.log).toHaveBeenCalledWith(
+      '[updates] update discarded: ditto could not unpack the archive'
+    )
+    expect(test.notifyReady).not.toHaveBeenCalled()
+  })
+
+  it('turns an unexpected failure into a failed outcome instead of throwing', async () => {
+    const test = harness()
+
+    test.notifyReady.mockImplementation(() => {
+      throw new Error('window is gone')
+    })
+
+    await expect(test.checker.check({ interactive: false })).resolves.toEqual({
+      kind: 'failed',
+      message: 'The update check failed unexpectedly.'
+    })
+    expect(test.log).toHaveBeenCalledWith(
+      '[updates] the update check failed unexpectedly',
+      expect.any(Error)
+    )
+  })
+
+  it('logs a launch check that fails unexpectedly instead of rejecting', async () => {
+    const test = harness()
+
+    test.notifyReady.mockImplementation(() => {
+      throw new Error('window is gone')
+    })
+
+    test.checker.start()
+
+    await vi.waitFor(() =>
+      expect(test.log).toHaveBeenCalledWith(
+        '[updates] the launch check failed unexpectedly',
+        expect.any(Error)
+      )
+    )
+
+    test.checker.dispose()
+  })
+
+  it('logs a scheduled check that fails unexpectedly', async () => {
+    const test = harness({ manifest: manifest({ version: '1.0.0' }) })
+    let fetches = 0
+
+    test.fetchManifest.mockImplementation(async () =>
+      ++fetches === 1 ? manifest({ version: '1.0.0' }) : manifest()
+    )
+    test.notifyReady.mockImplementation(() => {
+      throw new Error('window is gone')
+    })
+
+    test.checker.start()
+
+    const scheduled = test.schedule.mock.calls[0]?.[0] as () => void
+
+    // Poll the scheduled callback: attempts while the (quiet, up-to-date) launch check is still in
+    // flight share it, so only a later attempt reaches the source, stages the update and fails
+    // telling the window.
+    await vi.waitFor(() => {
+      scheduled()
+      expect(test.log).toHaveBeenCalledWith(
+        '[updates] the scheduled check failed unexpectedly',
+        expect.any(Error)
+      )
+    })
+
+    test.checker.dispose()
+  })
+
+  it('starts once however often it is asked, and disposing twice is harmless', async () => {
+    const test = harness({ manifest: manifest({ version: '1.0.0' }) })
+
+    test.checker.start()
+    test.checker.start()
+
+    expect(test.schedule).toHaveBeenCalledOnce()
+
+    await vi.waitFor(() => expect(test.fetchManifest).toHaveBeenCalledOnce())
+
+    test.checker.dispose()
+    test.checker.dispose()
+
+    expect(test.unschedule).toHaveBeenCalledOnce()
+  })
+
+  it('restart() before anything is staged does nothing', () => {
+    const test = harness()
+
+    test.checker.restart()
+
+    expect(test.install).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the real timer, logger and trusted key when the caller supplies none', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    vi.useFakeTimers()
+
+    try {
+      const source = {
+        fetchManifest: async () => {
+          throw new Error('offline')
+        },
+        download: async () => ARCHIVE
+      }
+      const base = {
+        currentVersion: '1.0.0',
+        source,
+        stage: async () => '/tmp/staged/Duty Tracker.app',
+        notifyReady: vi.fn(),
+        install: vi.fn(),
+        showMessageBox: async () => ({ response: 1, checkboxChecked: false })
+      }
+      const checker = createUpdateChecker({ ...base, eligibility: { eligible: true } })
+
+      checker.start()
+
+      for (let attempt = 0; attempt < 50; attempt++) {
+        await Promise.resolve()
+      }
+
+      expect(warn).toHaveBeenCalledWith('[updates] the update source could not be reached', 'offline')
+
+      checker.dispose()
+
+      const unseated = createUpdateChecker({
+        ...base,
+        eligibility: { eligible: false, reason: 'development', detail: 'development build' }
+      })
+
+      await unseated.check({ interactive: false })
+
+      expect(warn).toHaveBeenCalledWith('[updates] self-update is unavailable: development', '')
+    } finally {
+      vi.useRealTimers()
+      warn.mockRestore()
+    }
+  })
 })
 
 describe('update eligibility', () => {
@@ -404,5 +613,147 @@ describe('update eligibility', () => {
         '/Users/someone/Applications/Duty Tracker.app/Contents/MacOS/Duty Tracker'
       )
     ).toBe('/Users/someone/Applications/Duty Tracker.app')
+  })
+})
+
+describe('the production wiring', () => {
+  // The factory reads the real platform, so pin it to the one the updater handles; CI is Linux.
+  const realPlatform = process.platform
+  const stagingDirectory = '/tmp/duty-tracker-update-test'
+  const stagedBundle = `${stagingDirectory}/unpacked/Duty Tracker.app`
+
+  function serveSignedUpdate(): void {
+    updateFetch.mockImplementation(async (url: string) =>
+      url === MANIFEST_URL
+        ? new Response(JSON.stringify(manifest()))
+        : new Response(ARCHIVE, {
+            headers: { 'content-length': String(ARCHIVE.byteLength) }
+          })
+    )
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    app.isPackaged = true
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    accessSync.mockImplementation(() => undefined)
+    updateFetch.mockImplementation(async () => new Response('{}', { status: 404 }))
+    vi.stubGlobal('fetch', updateFetch)
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform })
+    app.isPackaged = true
+    vi.unstubAllGlobals()
+  })
+
+  it('stages a verified update from the real GitHub source, and removes the staging directory on dispose', async () => {
+    serveSignedUpdate()
+    const notifyReady = vi.fn()
+    const checker = createPlatformUpdateChecker({ notifyReady })
+
+    await checker.check({ interactive: false })
+
+    expect(notifyReady).toHaveBeenCalledWith('1.1.0')
+    expect(updateFetch.mock.calls.map((call) => String(call[0]))).toEqual([
+      MANIFEST_URL,
+      'https://example.test/app.zip'
+    ])
+    expect(mkdtempSync).toHaveBeenCalledWith(expect.stringContaining('duty-tracker-update-'))
+    expect(stageUpdateArchive).toHaveBeenCalledOnce()
+    expect(Buffer.from(stageUpdateArchive.mock.calls[0]?.[0] as Uint8Array)).toEqual(ARCHIVE)
+    expect(stageUpdateArchive.mock.calls[0]?.[1]).toBe(stagingDirectory)
+    expect(checker.status()).toEqual({ version: '1.0.0', staged: '1.1.0' })
+
+    checker.dispose()
+
+    expect(rmSync).toHaveBeenCalledWith(stagingDirectory, { recursive: true, force: true })
+  })
+
+  it('writes the swap script, starts it detached and only then quits, keeping the staging directory for the script', async () => {
+    serveSignedUpdate()
+    const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
+
+    await checker.check({ interactive: false })
+    checker.restart()
+
+    const scriptPath = join(tmpdir(), `duty-tracker-update-${String(process.pid)}.sh`)
+
+    expect(writeReplacementScript).toHaveBeenCalledWith(scriptPath, {
+      pid: process.pid,
+      stagedBundle,
+      targetBundle: '/Applications/Duty Tracker.app'
+    })
+    expect(spawn).toHaveBeenCalledWith('/bin/sh', [scriptPath], {
+      detached: true,
+      stdio: 'ignore'
+    })
+    expect(spawnedChild.unref).toHaveBeenCalledOnce()
+    expect(app.quit).toHaveBeenCalledOnce()
+
+    const writeOrder = writeReplacementScript.mock.invocationCallOrder[0]!
+    const spawnOrder = spawn.mock.invocationCallOrder[0]!
+    const quitOrder = app.quit.mock.invocationCallOrder[0]!
+
+    expect(writeOrder).toBeLessThan(spawnOrder)
+    expect(spawnOrder).toBeLessThan(quitOrder)
+
+    checker.dispose()
+
+    // The detached script still needs the staged bundle, so dispose must leave it alone.
+    expect(rmSync).not.toHaveBeenCalled()
+  })
+
+  it('neither spawns nor quits when the swap script cannot be written, so dispose still cleans up', async () => {
+    serveSignedUpdate()
+    const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
+
+    await checker.check({ interactive: false })
+
+    writeReplacementScript.mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+
+    expect(() => checker.restart()).toThrow('disk full')
+    expect(spawn).not.toHaveBeenCalled()
+    expect(app.quit).not.toHaveBeenCalled()
+
+    checker.dispose()
+
+    expect(rmSync).toHaveBeenCalledWith(stagingDirectory, { recursive: true, force: true })
+  })
+
+  it('probes the bundle folder for writability and explains a read-only install instead of fetching', async () => {
+    accessSync.mockImplementationOnce(() => {
+      throw new Error('EPERM')
+    })
+    const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
+
+    await checker.check({ interactive: true })
+
+    expect(accessSync).toHaveBeenCalledWith('/Applications', expect.any(Number))
+    expect(showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Check for Updates',
+        detail: expect.stringContaining('/Applications')
+      })
+    )
+    expect(showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining('~/Applications') })
+    )
+    expect(updateFetch).not.toHaveBeenCalled()
+  })
+
+  it('does not probe or fetch in a development build', async () => {
+    app.isPackaged = false
+    const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
+
+    await checker.check({ interactive: true })
+
+    expect(showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining('development build') })
+    )
+    expect(accessSync).not.toHaveBeenCalled()
+    expect(updateFetch).not.toHaveBeenCalled()
   })
 })

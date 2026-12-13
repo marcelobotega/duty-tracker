@@ -5,10 +5,12 @@ import {
   InvalidCompensationRateError,
   ProtectedCompensationRateError
 } from '../../../src/main/domain/errors'
-import { createCompensationRate } from '../../../src/main/usecase/compensation-rate/create'
-import { deleteCompensationRate } from '../../../src/main/usecase/compensation-rate/delete'
-import { updateCompensationRate } from '../../../src/main/usecase/compensation-rate/update'
-import type { RateRow } from '../../../src/main/usecase/compensation-rate/response'
+import {
+  createCompensationRate,
+  deleteCompensationRate,
+  updateCompensationRate,
+  type RateRow
+} from '../../../src/main/usecase/compensation-rate'
 
 const NEW_RATE = {
   overtimeDayType: 'WEEKDAY',

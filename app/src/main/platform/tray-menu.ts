@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron'
-import type { CurrentOnCall } from '../usecase/on-call-period/current'
+import type { CurrentOnCall } from '../usecase/on-call-period'
 
 /**
  * What the tray's menu says and offers (#506), built as data so a suite can read it without a

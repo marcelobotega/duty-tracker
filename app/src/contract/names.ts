@@ -1,9 +1,9 @@
-import type { OperationName } from './operations'
-
 /**
- * The channel list as data. The preload builds its bridge from this array and must not import the
- * schemas (and with them zod), so the list is written out here and `operations.test.ts` fails the
- * moment it and `operations` disagree.
+ * The channel list as data — the one runtime list of operations. The preload builds its bridge
+ * from this array and must not import the schemas (and with them zod), so the list is written
+ * out here. `operations.ts` is typed against `OperationName` below, so the compiler rejects an
+ * operation the schemas do not answer and (by excess-property check) one the list does not name;
+ * the contract test re-checks the same agreement at runtime.
  */
 export const operationNames = [
   'profile:create',
@@ -45,7 +45,9 @@ export const operationNames = [
   // relaunch.
   'update:restart',
   'sidebar:set'
-] as const satisfies readonly OperationName[]
+] as const
+
+export type OperationName = (typeof operationNames)[number]
 
 /**
  * The one channel that travels the other way (#506): main sends the window a command. It lives here,

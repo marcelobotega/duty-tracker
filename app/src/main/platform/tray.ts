@@ -1,6 +1,6 @@
 import { app, Menu, Tray, nativeImage } from 'electron'
 import { join } from 'node:path'
-import type { CurrentOnCall } from '../usecase/on-call-period/current'
+import type { CurrentOnCall } from '../usecase/on-call-period'
 import { trayMenuTemplate, trayStatusToolTip, type TrayMenuActions } from './tray-menu'
 
 /**

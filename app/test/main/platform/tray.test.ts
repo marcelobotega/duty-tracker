@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CurrentOnCall } from '../../../src/main/usecase/on-call-period/current'
+import type { CurrentOnCall } from '../../../src/main/usecase/on-call-period'
 
 class FakeTray {
   static instances: FakeTray[] = []

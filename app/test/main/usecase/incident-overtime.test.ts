@@ -5,15 +5,15 @@ import {
   IncidentNotFoundError,
   InvalidIncidentError
 } from '../../../src/main/domain/errors'
-import type { RateRow } from '../../../src/main/usecase/compensation-rate/response'
+import type { RateRow } from '../../../src/main/usecase/compensation-rate'
 import {
   calculateIncidentOvertime,
   loadOvertimeContext,
   overtimeEntriesFor
 } from '../../../src/main/usecase/incident/calculate'
-import type { IncidentRow } from '../../../src/main/usecase/incident/response'
-import type { HolidayRow } from '../../../src/main/usecase/on-call-period/response'
-import type { ProfileRow } from '../../../src/main/usecase/profile/response'
+import type { IncidentRow } from '../../../src/main/usecase/incident'
+import type { HolidayRow } from '../../../src/main/usecase/on-call-period'
+import type { ProfileRow } from '../../../src/main/usecase/profile'
 
 const PROFILE: ProfileRow = {
   id: 1,

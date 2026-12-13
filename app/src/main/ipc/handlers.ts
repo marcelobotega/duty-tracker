@@ -4,39 +4,20 @@ import type { Clock } from '../domain/clock'
 import { formatLocalDateTime } from '../domain/local-date-time'
 import type { CalendarFeedGateway } from '../gateway/calendar-feed'
 import type { Store } from '../store'
-import { previewCalendarFeed } from '../usecase/calendar-feed/preview'
-import { createCompensationRate } from '../usecase/compensation-rate/create'
-import { deleteCompensationRate } from '../usecase/compensation-rate/delete'
-import { listCompensationRates } from '../usecase/compensation-rate/list'
-import { updateCompensationRate } from '../usecase/compensation-rate/update'
+import { createCalendarFeedHandlers } from '../usecase/calendar-feed'
+import { createCompensationRateHandlers } from '../usecase/compensation-rate'
+import { createIncidentHandlers } from '../usecase/incident'
 import { calculateIncidentOvertime } from '../usecase/incident/calculate'
-import { deleteIncident } from '../usecase/incident/delete'
-import { getIncident } from '../usecase/incident/get'
-import { listIncidents } from '../usecase/incident/list'
-import { logIncident } from '../usecase/incident/log'
-import { updateIncident } from '../usecase/incident/update'
-import { createOnCallPeriod } from '../usecase/on-call-period/create'
+import { createOnCallPeriodHandlers } from '../usecase/on-call-period'
 import { calculateDayEntries } from '../usecase/on-call-period/day-entries'
-import { deleteOnCallPeriod } from '../usecase/on-call-period/delete'
 import { calculateEarnings } from '../usecase/on-call-period/earnings'
-import { getOnCallPeriod } from '../usecase/on-call-period/get'
-import { getHolidays } from '../usecase/on-call-period/get-holidays'
-import { listOnCallPeriods } from '../usecase/on-call-period/list'
-import { replaceHolidays } from '../usecase/on-call-period/replace-holidays'
 import { generatePeriodReport } from '../usecase/on-call-period/report'
-import { updateOnCallPeriod } from '../usecase/on-call-period/update'
-import { createProfile } from '../usecase/profile/create'
-import { deleteProfile } from '../usecase/profile/delete'
-import { getProfile } from '../usecase/profile/get'
-import { updateProfile } from '../usecase/profile/update'
-import { completeSetup } from '../usecase/setup/complete'
-import { resetSetup } from '../usecase/setup/reset'
+import { createProfileHandlers } from '../usecase/profile'
+import { createSetupHandlers } from '../usecase/setup'
 import { noUpdateService, type UpdateService } from '../updater/service'
 import type { UpdateOutcome } from '../updater/check'
 import type { UpdateCheckResult } from '../../contract/update'
-import { setupStatus } from '../usecase/setup/status'
-import { getTheme } from '../usecase/theme/get'
-import { setTheme, type ThemeApplier } from '../usecase/theme/set'
+import { createThemeHandlers, type ThemeApplier } from '../usecase/theme'
 
 /**
  * The operations this build answers, each wired to the use case that implements it. `OperationHandlers`
@@ -57,38 +38,19 @@ export function createHandlers(
   onSidebarState: (open: boolean | null) => void = () => {}
 ): OperationHandlers {
   return {
-    'profile:create': createProfile(store.profile, clock),
-    'profile:get': getProfile(store.profile),
-    'profile:update': updateProfile(store.profile),
-    'profile:delete': deleteProfile(store.profile),
+    ...createProfileHandlers(store.profile, clock),
     // The window's one clock read: the answer is the injected clock's minute in Amsterdam, the same
     // text a stored timestamp carries (#500).
     'clock:now': () => ({ now: formatLocalDateTime(clock.now()) }),
     // The first-run wizard (#504): the store answers whether it is due, records the minute it was
     // dealt with, and goes back to the seed when the data screen asks it to. No input, because the one
     // thing a caller could say — "skip" — is the same write as finishing.
-    'setup:status': setupStatus(store.setup, store.state),
-    'setup:complete': completeSetup(store.setup, clock, store.state),
-    'setup:reset': () => {
-      const status = resetSetup(store.setup, store.state)()
-
-      applyTheme(store.settings.readTheme())
-
-      return status
-    },
-    'theme:get': getTheme(store.settings),
-    'theme:set': setTheme(store.settings, applyTheme),
-    'onCallPeriods:list': listOnCallPeriods(store.periods, store.holidays),
-    'onCallPeriods:get': getOnCallPeriod(store.periods, store.holidays),
-    'onCallPeriods:create': createOnCallPeriod(store.periods, clock),
-    // The update writes a range and prunes the holidays it no longer covers, so the use case gets the
-    // store's transaction: the two land together or not at all.
-    'onCallPeriods:update': updateOnCallPeriod(store.periods, store.holidays, store.database),
-    'onCallPeriods:delete': deleteOnCallPeriod(store.periods),
-    // The replace's delete and insert are one transaction inside the repository, so the use case
-    // hands it the set and nothing else.
-    'onCallPeriods:getHolidays': getHolidays(store.periods, store.holidays),
-    'onCallPeriods:replaceHolidays': replaceHolidays(store.periods, store.holidays),
+    ...createSetupHandlers(store.setup, store.state, clock, store.settings, applyTheme),
+    ...createThemeHandlers(store.settings, applyTheme),
+    // The update writes a range and prunes the holidays it no longer covers, so the period
+    // handlers get the store's transaction: the two land together or not at all. The replace's
+    // delete and insert are one transaction inside the repository.
+    ...createOnCallPeriodHandlers(store.periods, store.holidays, clock, store.database),
     // The two calculations read the period, its holidays, the one profile, its incidents and the
     // rate table, and write nothing: the golden fixtures replay them through these two channels.
     'onCallPeriods:calculate': calculateDayEntries(store.periods, store.holidays, store.profile),
@@ -110,9 +72,7 @@ export function createHandlers(
     ),
     // The incident operations read the period only to prove it exists and to bound the window, so
     // they get the two repositories they need and the clock that stamps a new row.
-    'incidents:log': logIncident(store.periods, store.incidents, clock),
-    'incidents:list': listIncidents(store.incidents),
-    'incidents:get': getIncident(store.incidents),
+    ...createIncidentHandlers(store.incidents, store.periods, clock),
     // The incident's overtime context: the profile, the period's holidays and the allowance table are
     // read once here for the one incident, and the batch seam (`loadOvertimeContext`) reads them once
     // per period.
@@ -122,15 +82,10 @@ export function createHandlers(
       store.holidays,
       store.rates
     ),
-    'incidents:update': updateIncident(store.incidents, store.periods, clock),
-    'incidents:delete': deleteIncident(store.incidents),
-    'compensationRates:list': listCompensationRates(store.rates),
-    'compensationRates:create': createCompensationRate(store.rates),
-    'compensationRates:update': updateCompensationRate(store.rates),
-    'compensationRates:delete': deleteCompensationRate(store.rates),
+    ...createCompensationRateHandlers(store.rates),
     // The feed is fetched in the main process and parsed by the parser; the profile's URL is the only
     // input, as the endpoint had no body.
-    'calendarFeed:preview': previewCalendarFeed(store.profile, clock, calendarFeed, parseCalendarFeed),
+    ...createCalendarFeedHandlers(store.profile, clock, calendarFeed, parseCalendarFeed),
     // The window's half of the updater (#507, #612): main staged and verified the bundle, and the
     // banner asks for the swap. The service writes the detached script and quits, so this returns
     // before the process ends.

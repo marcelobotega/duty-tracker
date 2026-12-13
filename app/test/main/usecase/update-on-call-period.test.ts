@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Store } from '../../../src/main/store'
-import { updateOnCallPeriod } from '../../../src/main/usecase/on-call-period/update'
+import { updateOnCallPeriod } from '../../../src/main/usecase/on-call-period'
 import { TempStore } from '../store/temp-store'
 
 const PERIOD = {

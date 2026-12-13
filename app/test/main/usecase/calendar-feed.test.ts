@@ -11,7 +11,7 @@ import type { CalendarFeedGateway } from '../../../src/main/gateway/calendar-fee
 import {
   MAX_PREVIEW_EVENTS,
   previewCalendarFeed
-} from '../../../src/main/usecase/calendar-feed/preview'
+} from '../../../src/main/usecase/calendar-feed'
 import { refusal } from '../support/app-error'
 
 /**

@@ -4,11 +4,11 @@ import {
   OnCallPeriodNotFoundError,
   ProfileNotFoundError
 } from '../../../src/main/domain/errors'
-import type { RateRow } from '../../../src/main/usecase/compensation-rate/response'
-import type { IncidentRow } from '../../../src/main/usecase/incident/response'
+import type { RateRow } from '../../../src/main/usecase/compensation-rate'
+import type { IncidentRow } from '../../../src/main/usecase/incident'
 import { generatePeriodReport } from '../../../src/main/usecase/on-call-period/report'
-import type { HolidayRow, PeriodRow } from '../../../src/main/usecase/on-call-period/response'
-import type { ProfileRow } from '../../../src/main/usecase/profile/response'
+import type { HolidayRow, PeriodRow } from '../../../src/main/usecase/on-call-period'
+import type { ProfileRow } from '../../../src/main/usecase/profile'
 
 /**
  * `generatePeriodReport` (#496): the composition of the day entries

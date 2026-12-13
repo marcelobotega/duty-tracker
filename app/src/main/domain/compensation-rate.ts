@@ -17,7 +17,7 @@ import {
  * slot as `'HH:MM:SS'` in the column and `'HH:mm'` over the boundary, and a percentage at
  * `NUMERIC(10,4)`.
  *
- * The duplicate lookup needs the store, so it stays in `usecase/compensation-rate/create.ts`, after
+ * The duplicate lookup needs the store, so it stays in `usecase/compensation-rate.ts`, after
  * these checks.
  */
 

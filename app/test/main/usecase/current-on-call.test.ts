@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { fixedClock } from '../../../src/main/domain/clock'
-import { currentOnCall, type CurrentOnCall, type PeriodLister } from '../../../src/main/usecase/on-call-period/current'
-import type { PeriodRow } from '../../../src/main/usecase/on-call-period/response'
+import {
+  currentOnCall,
+  type CurrentOnCall,
+  type PeriodLister,
+  type PeriodRow
+} from '../../../src/main/usecase/on-call-period'
 
 /** `NOW` is 7 January 2026, 09:00 Amsterdam; the rows are stored at minute precision. */
 const NOW = fixedClock('2026-01-07T08:00:00Z')

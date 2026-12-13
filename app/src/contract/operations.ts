@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OperationName } from './names'
 import { calendarFeedPreviewSchema } from './calendar-feed'
 import {
   compensationRateEditSchema,
@@ -206,9 +207,9 @@ export const operations = {
     input: z.object({ open: z.boolean().nullable() }),
     output: z.void()
   }
-} as const
+} as const satisfies Record<OperationName, unknown>
 
-export type OperationName = keyof typeof operations
+export type { OperationName } from './names'
 
 export type OperationInput<Name extends OperationName> = z.output<
   (typeof operations)[Name]['input']

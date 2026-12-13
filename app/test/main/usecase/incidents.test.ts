@@ -5,13 +5,15 @@ import {
   IncidentOverlapError,
   InvalidIncidentError
 } from '../../../src/main/domain/errors'
-import type { PeriodRow } from '../../../src/main/usecase/on-call-period/response'
-import { deleteIncident } from '../../../src/main/usecase/incident/delete'
-import { getIncident } from '../../../src/main/usecase/incident/get'
-import type { IncidentRow } from '../../../src/main/usecase/incident/response'
-import { logIncident } from '../../../src/main/usecase/incident/log'
-import { listIncidents } from '../../../src/main/usecase/incident/list'
-import { updateIncident } from '../../../src/main/usecase/incident/update'
+import type { PeriodRow } from '../../../src/main/usecase/on-call-period'
+import {
+  deleteIncident,
+  getIncident,
+  logIncident,
+  listIncidents,
+  type IncidentRow,
+  updateIncident
+} from '../../../src/main/usecase/incident'
 
 /** 13:00Z is 14:00 in Amsterdam, the minute every created row is stamped with. */
 const CLOCK = fixedClock('2026-01-05T13:00:00Z')

@@ -7,7 +7,7 @@ import {
   trayMenuTemplate,
   type TrayMenuActions
 } from '../../../src/main/platform/tray-menu'
-import type { CurrentOnCall } from '../../../src/main/usecase/on-call-period/current'
+import type { CurrentOnCall } from '../../../src/main/usecase/on-call-period'
 
 const PERIOD = {
   id: 7,

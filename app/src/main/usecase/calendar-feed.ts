@@ -1,11 +1,11 @@
-import type { CalendarFeedEvent, CalendarFeedPreview } from '../../../contract/calendar-feed'
-import { formatApiTimestampOf } from '../../domain/api-timestamp'
-import { addWallClockYears, type CalendarFeedEvent as ParsedEvent } from '../../domain/calendar-feed'
-import { validateCalendarFeedUrl } from '../../domain/calendar-feed-url'
-import { businessWallClockWithSeconds, type Clock } from '../../domain/clock'
-import { CalendarFeedNotConfiguredError } from '../../domain/errors'
-import { compareLocalDateTimes } from '../../domain/local-date-time'
-import type { CalendarFeedGateway } from '../../gateway/calendar-feed'
+import type { CalendarFeedEvent, CalendarFeedPreview } from '../../contract/calendar-feed'
+import { formatApiTimestampOf } from '../domain/api-timestamp'
+import { addWallClockYears, type CalendarFeedEvent as ParsedEvent } from '../domain/calendar-feed'
+import { validateCalendarFeedUrl } from '../domain/calendar-feed-url'
+import { businessWallClockWithSeconds, type Clock } from '../domain/clock'
+import { CalendarFeedNotConfiguredError } from '../domain/errors'
+import { compareLocalDateTimes } from '../domain/local-date-time'
+import type { CalendarFeedGateway } from '../gateway/calendar-feed'
 
 /**
  * `previewCalendarFeed`: the profile's feed URL, fetched, parsed and split into the
@@ -72,6 +72,18 @@ export function previewCalendarFeed(
         .slice(0, MAX_PREVIEW_EVENTS)
         .map(toEventResponse)
     }
+  }
+}
+
+/** The feed operation as the handler map reads it, wired to the profile, clock, gateway and parser. */
+export function createCalendarFeedHandlers(
+  profiles: CalendarFeedProfileReader,
+  clock: Clock,
+  feed: CalendarFeedGateway,
+  parse: CalendarFeedParser
+) {
+  return {
+    'calendarFeed:preview': previewCalendarFeed(profiles, clock, feed, parse)
   }
 }
 

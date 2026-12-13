@@ -20,7 +20,7 @@ import {
  * Validates profile input and resolves omitted values to the defaults or existing values.
  *
  * Profile creation also checks whether a profile already exists; that store-backed check belongs in
- * `usecase/profile/create.ts` after these field checks.
+ * `usecase/profile.ts` after these field checks.
  */
 
 /** The editable values of a profile, exactly as the boundary parsed them. */

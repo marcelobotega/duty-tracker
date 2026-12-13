@@ -1,8 +1,8 @@
 import Decimal from 'decimal.js'
 import type { RateCategory } from '../../../contract/compensation-rate'
 import type { Earnings, IncidentEarningLine, StandbyEarningLine } from '../../../contract/earnings'
-import type { IncidentRow } from '../incident/response'
-import type { ProfileRow } from '../profile/response'
+import type { IncidentRow } from '../incident'
+import type { ProfileRow } from '../profile'
 import { formatApiTimestamp } from '../../domain/api-timestamp'
 import {
   CompensationRateNotFoundError,
@@ -24,9 +24,7 @@ import {
   type CalculationRateReader
 } from '../incident/calculate'
 import { standbyEntriesFor, type CalculationProfileReader } from './day-entries'
-import type { PeriodFinder } from './get'
-import type { PeriodId } from './inputs'
-import type { HolidayRow, PeriodRow } from './response'
+import type { HolidayRow, PeriodFinder, PeriodId, PeriodRow } from '../on-call-period'
 
 /**
  * `calculateEarnings` (#494): the money view of a period. Standby hours are priced with the

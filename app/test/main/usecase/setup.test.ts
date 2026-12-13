@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fixedClock } from '../../../src/main/domain/clock'
-import { completeSetup } from '../../../src/main/usecase/setup/complete'
-import { resetSetup } from '../../../src/main/usecase/setup/reset'
-import { setupStatus } from '../../../src/main/usecase/setup/status'
+import { completeSetup, resetSetup, setupStatus } from '../../../src/main/usecase/setup'
 
 /**
  * The first-run rule (#504) as the three use cases answer it: what the wizard is due, what finishing

@@ -47,7 +47,8 @@ export function orderBy(
       const expression = typeof column === 'string' ? column : column.expression
       const nullable = typeof column === 'string' ? false : column.nullable === true
       const descending = direction === 'DESC'
-      const nulls = nullable ? (descending ? ' NULLS FIRST' : ' NULLS LAST') : ''
+      const nullsOrder = descending ? ' NULLS FIRST' : ' NULLS LAST'
+      const nulls = nullable ? nullsOrder : ''
 
       return `${expression} ${descending ? 'DESC' : 'ASC'}${nulls}`
     })

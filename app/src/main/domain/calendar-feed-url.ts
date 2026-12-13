@@ -32,7 +32,7 @@ export function validateCalendarFeedUrl(url: string): void {
 
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(url)?.[1]
 
-  if (scheme === undefined || scheme.toLowerCase() !== 'https') {
+  if (scheme?.toLowerCase() !== 'https') {
     refuse('Calendar feed URL must use HTTPS')
   }
 

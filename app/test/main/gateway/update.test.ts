@@ -97,6 +97,24 @@ describe('the GitHub update source', () => {
     await expect(source.download('https://example.test/app.zip', 4)).rejects.toThrow('larger')
   })
 
+  it('cancels a chunked body that grows past the cap, releasing the stream', async () => {
+    const cancel = vi.fn()
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]))
+        controller.enqueue(new Uint8Array([3, 4]))
+        // Never closed: only cancellation ends it.
+      },
+      cancel
+    })
+    const source = createGitHubUpdateSource(async () => new Response(stream), {
+      maxArchiveBytes: 3
+    })
+
+    await expect(source.download('https://example.test/app.zip', 4)).rejects.toThrow('larger')
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
   it('refuses an archive URL that is not HTTPS', async () => {
     const source = createGitHubUpdateSource(async () => new Response(new Uint8Array([1])))
 

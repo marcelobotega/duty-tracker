@@ -95,41 +95,31 @@ async function readBoundedBody(
     )
   }
 
-  const reader = response.body?.getReader()
-
-  if (reader === undefined) {
+  if (response.body === null) {
     throw new UpdateIntegrityError(`${subject} had no body`)
   }
 
   const chunks: Uint8Array[] = []
   let total = 0
 
-  for (;;) {
-    const { done, value } = await reader.read()
-
-    if (done) {
-      break
-    }
-
-    total += value.byteLength
+  // Sequential by necessity: chunks must arrive in order and be counted as they stream.
+  for await (const chunk of response.body) {
+    total += chunk.byteLength
 
     // Checked as it arrives too: a chunked response declares no length, so the budget rather than a
-    // number read after the whole body is in hand is what stops it.
+    // number read after the whole body is in hand is what stops it. Throwing out of the loop closes
+    // the iterator, which cancels the stream — the release the explicit `reader.cancel()` gave.
     if (total > limit) {
-      await reader.cancel()
-
       throw new UpdateIntegrityError(`${subject} is larger than this updater will accept`)
     }
 
     if (expectedSize !== undefined && total > expectedSize) {
-      await reader.cancel()
-
       throw new UpdateIntegrityError(
         `${subject} is longer than the ${String(expectedSize)} bytes its manifest declares`
       )
     }
 
-    chunks.push(value)
+    chunks.push(chunk)
   }
 
   const body = new Uint8Array(total)

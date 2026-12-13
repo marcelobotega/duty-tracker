@@ -56,7 +56,8 @@ export function formatLocalTime(time: LocalTime, options: { withSeconds?: boolea
     return base
   }
 
-  return `${base}:${pad(time.second)}${time.fraction === '' ? '' : `.${time.fraction}`}`
+  const fraction = time.fraction === '' ? '' : '.' + time.fraction
+  return `${base}:${pad(time.second)}${fraction}`
 }
 
 /** The minute of the day, ignoring seconds. */
@@ -90,7 +91,13 @@ function compareFractions(left: string, right: string): number {
   const paddedLeft = left.padEnd(NANOSECOND_DIGITS, '0')
   const paddedRight = right.padEnd(NANOSECOND_DIGITS, '0')
 
-  return paddedLeft < paddedRight ? -1 : paddedLeft > paddedRight ? 1 : 0
+  if (paddedLeft < paddedRight) {
+    return -1
+  }
+  if (paddedLeft > paddedRight) {
+    return 1
+  }
+  return 0
 }
 
 function pad(value: number): string {

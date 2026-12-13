@@ -49,6 +49,12 @@ export interface UpdateCheckOptions {
   publicKey: string
   source: UpdateSource
   stage: StageUpdate
+  /**
+   * Consulted once the manifest has vouched for a newer build, before the archive downloads.
+   * The caller answers false when automatic updates were turned off while this check was in
+   * flight, so a check that started enabled does not download against the user's new setting.
+   */
+  shouldDownload?: () => boolean
 }
 
 export async function checkForUpdate(options: UpdateCheckOptions): Promise<UpdateOutcome> {
@@ -87,6 +93,10 @@ export async function checkForUpdate(options: UpdateCheckOptions): Promise<Updat
     return { kind: 'up-to-date', version: options.currentVersion }
   }
 
+  if (options.shouldDownload?.() === false) {
+    return { kind: 'failed', message: 'Automatic updates are off.' }
+  }
+
   let archive: Uint8Array
 
   try {
@@ -116,6 +126,49 @@ export async function checkForUpdate(options: UpdateCheckOptions): Promise<Updat
   } catch (error) {
     return { kind: 'failed', message: describe(error) }
   }
+}
+
+export type PendingRecheck = 'keep' | 'discard'
+
+export interface PendingRecheckOptions {
+  currentVersion: string
+  manifestUrl: string
+  publicKey: string
+  source: UpdateSource
+  /** The version staged by an earlier launch. */
+  pendingVersion: string
+}
+
+/**
+ * Whether a pending update survives a fresh look at the published manifest. Only the manifest is
+ * fetched: the archive is already on disk and locally re-validated by `updater/pending.ts`.
+ *
+ * A manifest that cannot be read or verified answers `keep`, not `discard`: the pending update
+ * was signed and checksummed when it downloaded, and a broken or unreachable feed must not throw
+ * it away — the next launch rechecks. A signed manifest discards a pending build it has moved
+ * past in either direction: a newer release supersedes it (the caller downloads that instead),
+ * a yanked one must not install, and one the running build already matches is simply done.
+ */
+export async function recheckPendingUpdate(
+  options: PendingRecheckOptions
+): Promise<PendingRecheck> {
+  let manifest: UpdateManifest
+
+  try {
+    manifest = parseManifest(await options.source.fetchManifest(options.manifestUrl))
+  } catch {
+    return 'keep'
+  }
+
+  if (!verifyManifestSignature(manifest, options.publicKey)) {
+    return 'keep'
+  }
+
+  if (compareVersions(manifest.version, options.currentVersion) <= 0) {
+    return 'discard'
+  }
+
+  return manifest.version === options.pendingVersion ? 'keep' : 'discard'
 }
 
 function failure(error: unknown): UpdateOutcome {

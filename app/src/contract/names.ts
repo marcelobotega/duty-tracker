@@ -42,8 +42,11 @@ export const operationNames = [
   'update:status',
   'update:check',
   // The self-updater's one write (#507): the window asks main to swap the staged bundle and
-  // relaunch.
+  // relaunch. Dismissing the notice and the automatic-updates switch are main's facts too, so
+  // every window agrees on them.
   'update:restart',
+  'update:dismiss',
+  'update:setEnabled',
   'sidebar:set'
 ] as const
 

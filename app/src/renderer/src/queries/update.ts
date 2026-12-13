@@ -46,3 +46,31 @@ export const useRestartForUpdate = defineMutation(() => {
     onError: (error: unknown) => reportFailure(error, 'Could not restart to update')
   })
 })
+
+/**
+ * Dismissing the notice is recorded in main, so a window created later this launch does not
+ * replay it. It is cosmetic either way — the staged bundle and the install on quit are main's —
+ * and the local hide stands whatever the answer; a refusal is still reported like every write's.
+ */
+export const useDismissForUpdate = defineMutation(() => {
+  return useMutation({
+    mutation: () => call(() => api().update.dismiss()),
+    onError: (error: unknown) => reportFailure(error, 'Could not dismiss the update notice')
+  })
+})
+
+/**
+ * The pane's automatic-updates switch. The answer is the status read it lands on, so the pane
+ * invalidates rather than trusting its own echo; a refusal is reported like every other write's.
+ */
+export const useSetEnabledForUpdate = defineMutation(() => {
+  const queryCache = useQueryCache()
+
+  return useMutation({
+    mutation: (enabled: boolean) => call(() => api().update.setEnabled({ enabled })),
+    onSuccess: () => {
+      void queryCache.invalidateQueries({ key: QUERY_KEYS.update.root() })
+    },
+    onError: (error: unknown) => reportFailure(error, 'Could not change automatic updates')
+  })
+})

@@ -4,7 +4,8 @@ import type { UpdateCheckResult } from '../../../contract/update'
 import {
   updateStatusQuery,
   useCheckForUpdates,
-  useRestartForUpdate
+  useRestartForUpdate,
+  useSetEnabledForUpdate
 } from '~/queries/update'
 
 export interface UseUpdateLineResult {
@@ -12,6 +13,8 @@ export interface UseUpdateLineResult {
   version: ComputedRef<string | null>
   /** The staged build's version, from the status read, so a dismissed notice does not hide it. */
   staged: ComputedRef<string | null>
+  /** Whether automatic updates are on; on until the read says otherwise. */
+  enabled: ComputedRef<boolean>
   /** The last check's answer, printed beside the version once one has run. */
   checked: Ref<UpdateCheckResult | null>
   checking: ComputedRef<boolean>
@@ -19,6 +22,7 @@ export interface UseUpdateLineResult {
   error: ComputedRef<Error | null>
   check: () => Promise<void>
   restart: () => Promise<void>
+  setEnabled: (enabled: boolean) => Promise<void>
 }
 
 /**
@@ -29,7 +33,9 @@ export interface UseUpdateLineResult {
  * version` once a check has answered that nothing newer exists, or the failure's reason. The staged
  * version comes from the status read, not from a notification this pane may have missed, and the
  * dismissal of the floating notice is deliberately not consulted: the installed version is not
- * the latest one, and saying otherwise would contradict the restart action beside it.
+ * the latest one, and saying otherwise would contradict the restart action beside it. The third
+ * fact is the automatic-updates switch: while it is off the pane offers no check, and a staged
+ * build still offers its restart — turning updates off never strands one already downloaded.
  */
 export function useUpdateLine(): UseUpdateLineResult {
   const { state, data } = useQuery(() => ({ ...updateStatusQuery }))
@@ -37,10 +43,12 @@ export function useUpdateLine(): UseUpdateLineResult {
   const checked = ref<UpdateCheckResult | null>(null)
   const { mutateAsync: checkForUpdates, isLoading: checking } = useCheckForUpdates()
   const { mutateAsync: restartForUpdate, isLoading: restarting } = useRestartForUpdate()
+  const { mutateAsync: setEnabledForUpdate } = useSetEnabledForUpdate()
 
   return {
     version: computed(() => data.value?.version ?? null),
     staged: computed(() => data.value?.staged ?? null),
+    enabled: computed(() => data.value?.enabled ?? true),
     checked,
     checking: computed(() => checking.value),
     restarting: computed(() => restarting.value),
@@ -58,6 +66,13 @@ export function useUpdateLine(): UseUpdateLineResult {
         await restartForUpdate()
       } catch {
         // Reported by the mutation; the line stays so the restart can be asked for again.
+      }
+    },
+    async setEnabled(next: boolean): Promise<void> {
+      try {
+        await setEnabledForUpdate(next)
+      } catch {
+        // Reported by the mutation; the switch re-reads the status it still holds.
       }
     }
   }

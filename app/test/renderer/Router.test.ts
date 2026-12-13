@@ -66,7 +66,8 @@ beforeEach(() => {
     'profile:get': () => success(PROFILE),
     'compensationRates:list': () => success(RATE_PAGE),
     'theme:get': () => success({ preference: 'system' }),
-    'update:status': () => success({ version: '1.3.0', staged: null })
+    'update:status': () =>
+      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true })
   })
 })
 

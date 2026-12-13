@@ -13,10 +13,11 @@ import AppIcon from '~/components/AppIcon.vue'
 
 /**
  * Prototype: the staged-update notice (#608) on ui-sdk's Toast — its own queue at the top end,
- * below the title-bar band. Persistent (`Infinity`): it stays until Restart or Dismiss, and
- * either dismissal is session-only, exactly as the hand-rolled notice behaved. The subscription
- * lives in `App.vue`, above the first-run gate, so an update staged while the wizard is up is
- * not lost; the `version` prop is the queue's input.
+ * below the title-bar band. Persistent (`Infinity`): it stays until Restart or Dismiss. Dismissal
+ * is recorded in main for this version this launch, so it holds in every window — and changes
+ * nothing about the install: quitting applies the update either way. The subscription lives in
+ * `App.vue`, above the first-run gate, so an update staged while the wizard is up is not lost;
+ * the `version` prop is the queue's input.
  */
 const props = withDefaults(defineProps<{ version: string | null; restarting?: boolean }>(), {
   restarting: false
@@ -37,7 +38,7 @@ watch(
 
     queue(`Updated to v${version}`, {
       id: UPDATE_ID,
-      description: 'Restart to apply.',
+      description: 'Restart to apply — or quit while automatic updates are on, and it installs then and there.',
       duration: Infinity,
       action: { label: 'Restart', onAction: () => emit('restart') },
       cancel: { label: 'Dismiss', onCancel: () => emit('dismiss') },

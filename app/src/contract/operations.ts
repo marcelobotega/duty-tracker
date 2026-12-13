@@ -26,7 +26,7 @@ import { onCallPeriodReportSchema } from './report'
 import { engineerProfileInputSchema, engineerProfileSchema } from './profile'
 import { setupStatusSchema } from './setup'
 import { themeSettingsSchema } from './theme'
-import { updateCheckResultSchema, updateStatusSchema } from './update'
+import { updateCheckResultSchema, updateEnabledSchema, updateStatusSchema } from './update'
 import { wallClockTimestamp } from './values'
 
 /**
@@ -202,6 +202,18 @@ export const operations = {
   'update:restart': {
     input: z.void(),
     output: z.void()
+  },
+  // The notice's Dismiss, recorded in main for this version this launch: it hides the notice in
+  // every window this session and changes nothing about the staged bundle or the quit install.
+  'update:dismiss': {
+    input: z.void(),
+    output: updateStatusSchema
+  },
+  // Settings → Data's automatic-updates switch. Off stops the checks and the quit install; an
+  // explicit restart into an already-staged build still works.
+  'update:setEnabled': {
+    input: updateEnabledSchema,
+    output: updateStatusSchema
   },
   'sidebar:set': {
     input: z.object({ open: z.boolean().nullable() }),

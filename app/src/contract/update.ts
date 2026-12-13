@@ -2,14 +2,19 @@ import { z } from 'zod'
 
 /**
  * What Settings → Data needs from the updater (#612): the version this build is, the version a
- * staged bundle would install, and the answer to a check asked for from the window.
+ * staged bundle would install, whether the notice for that version was dismissed this session, and
+ * whether automatic updates are on — the answer to a check asked for from the window.
  *
  * The staged version is `null` while nothing waits, so the pane can name a build without guessing
  * from a check it did not run: a background check may have staged one before the pane opened.
+ * Dismissal is main's fact, one per version per launch: the pane keeps offering the restart either
+ * way, because the installed version is still not the latest one.
  */
 export const updateStatusSchema = z.object({
   version: z.string().min(1),
-  staged: z.string().min(1).nullable()
+  staged: z.string().min(1).nullable(),
+  dismissed: z.boolean(),
+  enabled: z.boolean()
 })
 
 export type UpdateStatus = z.infer<typeof updateStatusSchema>
@@ -27,3 +32,10 @@ export const updateCheckResultSchema = z.discriminatedUnion('kind', [
 ])
 
 export type UpdateCheckResult = z.infer<typeof updateCheckResultSchema>
+
+/** Input accepted by `update:setEnabled`: whether automatic updates stay on. */
+export const updateEnabledSchema = z.object({
+  enabled: z.boolean()
+})
+
+export type UpdateEnabled = z.infer<typeof updateEnabledSchema>

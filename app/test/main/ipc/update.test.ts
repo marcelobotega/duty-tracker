@@ -18,14 +18,28 @@ function service(options: {
   version?: string
   staged?: string | null
   outcome?: UpdateOutcome
+  dismissed?: boolean
+  enabled?: boolean
 } = {}): UpdateService & { check: ReturnType<typeof vi.fn> } {
   const outcome: UpdateOutcome =
     options.outcome ?? { kind: 'up-to-date', version: options.version ?? '1.3.0' }
+  const state = { dismissed: options.dismissed ?? false, enabled: options.enabled ?? true }
 
   return {
     check: vi.fn(async () => outcome),
-    status: () => ({ version: options.version ?? '1.3.0', staged: options.staged ?? null }),
+    status: () => ({
+      version: options.version ?? '1.3.0',
+      staged: options.staged ?? null,
+      dismissed: state.dismissed,
+      enabled: state.enabled
+    }),
     restart: vi.fn(),
+    dismiss: vi.fn(() => {
+      state.dismissed = true
+    }),
+    setEnabled: vi.fn((enabled: boolean) => {
+      state.enabled = enabled
+    }),
     start: vi.fn(),
     dispose: vi.fn()
   }
@@ -34,11 +48,12 @@ function service(options: {
 function harness(updates: UpdateService) {
   const temp = new TempStore()
   const registrar = new FakeRegistrar()
+  const store = temp.open()
 
   registerOperations(
     registrar,
     createHandlers(
-      temp.open(),
+      store,
       fixedClock('2026-01-05T13:00:00Z'),
       unavailableCalendarFeed,
       () => undefined,
@@ -48,6 +63,7 @@ function harness(updates: UpdateService) {
 
   return {
     invoke: (channel: string, payload?: unknown) => registrar.invoke(channel, payload),
+    store,
     dispose: () => temp.dispose()
   }
 }
@@ -58,7 +74,7 @@ describe('the update operations', () => {
 
     await expect(test.invoke('update:status')).resolves.toEqual({
       ok: true,
-      data: { version: '1.3.0', staged: null }
+      data: { version: '1.3.0', staged: null, dismissed: false, enabled: true }
     })
 
     test.dispose()
@@ -69,8 +85,42 @@ describe('the update operations', () => {
 
     await expect(test.invoke('update:status')).resolves.toEqual({
       ok: true,
-      data: { version: '1.3.0', staged: '1.4.0' }
+      data: { version: '1.3.0', staged: '1.4.0', dismissed: false, enabled: true }
     })
+
+    test.dispose()
+  })
+
+  it('records a dismissal in main and answers the status it leaves behind', async () => {
+    const updates = service({ version: '1.3.0', staged: '1.4.0' })
+    const test = harness(updates)
+
+    await expect(test.invoke('update:dismiss')).resolves.toEqual({
+      ok: true,
+      data: { version: '1.3.0', staged: '1.4.0', dismissed: true, enabled: true }
+    })
+    expect(updates.dismiss).toHaveBeenCalledOnce()
+
+    test.dispose()
+  })
+
+  it('persists the automatic-updates switch, turns the service, and checks when turned back on', async () => {
+    const updates = service({ version: '1.3.0' })
+    const test = harness(updates)
+
+    await expect(test.invoke('update:setEnabled', { enabled: false })).resolves.toEqual({
+      ok: true,
+      data: { version: '1.3.0', staged: null, dismissed: false, enabled: false }
+    })
+    expect(test.store.settings.readAutoUpdate()).toBe(false)
+    expect(updates.setEnabled).toHaveBeenCalledWith(false)
+    expect(updates.check).not.toHaveBeenCalled()
+
+    await test.invoke('update:setEnabled', { enabled: true })
+
+    expect(test.store.settings.readAutoUpdate()).toBe(true)
+    expect(updates.setEnabled).toHaveBeenCalledWith(true)
+    expect(updates.check).toHaveBeenCalledWith({ interactive: false })
 
     test.dispose()
   })

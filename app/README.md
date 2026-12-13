@@ -742,24 +742,45 @@ The app updates itself without an Apple Developer ID. It checks
   staged bundle; the platform reports a discard and the staged directory is never installed.
 - **`ditto -x -k`, not `unzip`.** Plain `unzip` loses the symlinks and extended attributes a bundle
   carries, which breaks the ad-hoc code signature. `updater/install.ts` writes the archive, unpacks
-  it into a temporary directory with `ditto`, and requires exactly one `.app`.
+  it with `ditto`, and requires exactly one `.app`. The archive and the unpacked bundle wait in the
+  pending cache (`~/Library/Caches/com.marcelorodrigo.dutytracker/updater/pending/`): caches are
+  the directory for content the app can regenerate, so the system may purge a staged update — the
+  recovery is simply downloading it again, never installing half of one. The signed manifest sits
+  beside them as `pending.json`, written only once unpacking succeeded.
 - **The swap happens after the app quits.** A running process cannot reliably replace the bundle it
   is executing from, so `restart` writes a small detached shell script that waits for the pid to
   disappear, moves the old bundle to `.updating`, moves the staged one into place, restores the old
   one if that fails, and relaunches with `open`.
 - **The swap runs after the app quits.** A detached script waits for the process to exit, moves the
   installed bundle aside, puts the staged bundle in place, restores the installed bundle if that
-  fails, then relaunches the app. The database is not changed by the update.
+  fails (and clears the pending cache either way, so a failed swap is not retried on every next
+  quit), then relaunches the app. The database is not changed by the update.
 - **A read-only install disables the updater with an explanation.** `updateEligibility` refuses a
   development build, a platform the updater does not handle yet, and a bundle in a folder the
   account cannot write to — and the last one names the folder and says to move the app to
   `~/Applications`, rather than failing silently.
 - **Checks run on launch and every 4 hours.** A background check stays silent unless it stages an
   update; then main sends `update-ready` and the window shows a toast at the top right —
-  `Updated to v1.2.0` / `Restart to apply.` — with `Dismiss` and `Restart`. The restart dialog's
-  default and cancel button is *Later*, so a
-  stray Return or Escape never quits an app with a half-filled form. Checking from the menu while an
+  `Updated to v1.2.0` / `Restart to apply — or quit while automatic updates are on, and it installs
+  then and there.` — with
+  `Dismiss` and `Restart`. The restart dialog's default and cancel button is *Later*, so a stray
+  Return or Escape never quits an app with a half-filled form. Checking from the menu while an
   update is staged offers the restart without downloading again.
+- **Quitting installs a staged update; dismissing only hides the notice.** A staged bundle is not
+  thrown away at quit: `will-quit` hands it to the same detached swap script a manual restart
+  uses, and the next launch is the new version. `Dismiss` is recorded in main for that version
+  this launch (`update:dismiss`), so no window created later in the session replays the toast —
+  and nothing about the install changes. Settings → Data's *Update automatically* switch turns
+  the whole mechanism off (no checks, no downloads, no install on quit) while an explicit restart
+  into an already-staged build keeps working.
+- **A pending update is revalidated before it is trusted.** On the next launch the staged bundle
+  is restored only if its manifest still parses and verifies, its version is ahead of the running
+  build, and the kept archive still matches the manifest's size and checksum — and even then the
+  bundle is rebuilt from that archive, because the checksum vouches for the archive, not for
+  files a half-emptied cache may have left unpacked. Anything less discards the pending cache
+  wholesale; discarding itself never throws, so an unusable cache cannot block startup. The launch check then fetches the published manifest: the
+  same version keeps the pending update without re-downloading, a newer one supersedes it, and an
+  unreachable feed keeps the locally verified one for the next launch to recheck.
 - **The key pair.** `pnpm updater:keygen` writes `.secrets/updater-signing-key.pem` (git-ignored) and
   `src/main/updater/public-key.ts`. Store the private half as the `DUTY_TRACKER_SIGNING_KEY` secret;
   losing it means the next release needs a new trust anchor. It refuses to overwrite either half, so

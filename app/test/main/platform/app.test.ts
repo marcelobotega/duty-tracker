@@ -5,6 +5,7 @@ const { fakeApp, openStore, createAppTray, trayDestroy, showWindow, toggleWindow
     const listeners = new Map<string, ((...args: never[]) => void)[]>()
 
     const readTheme = vi.fn(() => 'system')
+    const readAutoUpdate = vi.fn(() => true)
 
     const app = {
       isPackaged: false,
@@ -41,7 +42,7 @@ const { fakeApp, openStore, createAppTray, trayDestroy, showWindow, toggleWindow
       fakeApp: app,
       openStore: vi.fn(() => ({
         periods: { findAll: () => [] },
-        settings: { readTheme },
+        settings: { readTheme, readAutoUpdate },
         close: vi.fn()
       })),
       createAppTray: vi.fn(),
@@ -59,7 +60,8 @@ const { fakeApp, openStore, createAppTray, trayDestroy, showWindow, toggleWindow
         dispose: vi.fn()
       },
       applyThemePreference: vi.fn(),
-      readTheme
+      readTheme,
+      readAutoUpdate
     }
   })
 
@@ -87,7 +89,11 @@ vi.mock('../../../src/main/platform/updates', () => ({
   createPlatformUpdateChecker: () => updateChecker
 }))
 vi.mock('../../../src/main/platform/window', () => ({
-  createMainWindowController: () => ({ show: showWindow, toggle: toggleWindow })
+  createMainWindowController: () => ({
+    show: showWindow,
+    toggle: toggleWindow,
+    forgetDismissedUpdate: vi.fn()
+  })
 }))
 
 const { start } = await import('../../../src/main/platform/app')

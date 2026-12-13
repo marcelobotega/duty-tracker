@@ -100,9 +100,10 @@ packaged, ad-hoc-signed bundle on a macOS host.
 - The macOS bundle is `electron-builder.json`: one `zip`, `arm64`, ad-hoc signed with hardened
   runtime **off**, entitlements in `build/entitlements.mac.plist`. No `.dmg`. Artefacts land in the
   git-ignored `dist/`.
-- The updater verifies a signed `latest.json` (ed25519, public key compiled in) and swaps the bundle
-  after quit. `pnpm updater:keygen` writes the pair; the private half is a CI secret and is not in the
-  repository.
+- The updater verifies a signed `latest.json` (ed25519, public key compiled in), stages the bundle
+  in the pending cache under `~/Library/Caches/com.marcelorodrigo.dutytracker/updater/`, and swaps it
+  in after quit — a manual restart, or any quit while automatic updates are on. `pnpm updater:keygen`
+  writes the pair; the private half is a CI secret and is not in the repository.
 - Three TypeScript programs: `tsconfig.node.json` (main, preload, contract, node tests),
   `tsconfig.web.json` (renderer + contract, `types: []`), `tsconfig.test.json` (renderer tests, which
   need Node because Vitest is a Node tool).

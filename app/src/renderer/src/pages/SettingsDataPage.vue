@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
 import AppDialog from '~/components/AppDialog.vue'
+import AppSegmentedControl from '~/components/AppSegmentedControl.vue'
 import { useSetup } from '~/composables/useSetup'
 import { useUpdateLine } from '~/composables/useUpdateLine'
 
@@ -13,14 +14,35 @@ import { useUpdateLine } from '~/composables/useUpdateLine'
  * `1.4.0 is ready` with `Restart to update` while a build is staged — the installed version is not
  * the latest one, whatever the source list's dismissal says — and a failure as `Could not check for
  * updates.` with `Try again`. The staged version comes from `update:status`, so a build staged
- * before this pane opened is still named here.
+ * before this pane opened is still named here. Above the line sits the automatic-updates switch:
+ * off stops the background checks and the install on quit, and this pane then offers no check —
+ * a build already staged keeps its restart either way.
  *
  * The reset empties the store to its seed — periods, holidays, incidents, profile edits and the
  * record of the first run — in one write, so it asks for a confirmation that names all of it. It is
  * also the path a suite walks to prove the wizard without deleting the database file.
  */
-const { version, staged, checked, checking, restarting, error: statusError, check, restart } =
-  useUpdateLine()
+const {
+  version,
+  staged,
+  enabled,
+  checked,
+  checking,
+  restarting,
+  error: statusError,
+  check,
+  restart,
+  setEnabled
+} = useUpdateLine()
+
+const AUTOMATIC_UPDATES = [
+  { value: 'on', label: 'On' },
+  { value: 'off', label: 'Off' }
+]
+
+function chooseAutomaticUpdates(value: string): void {
+  void setEnabled(value === 'on')
+}
 const { reset, resetting } = useSetup()
 
 const confirming = ref(false)
@@ -65,6 +87,27 @@ async function confirmReset(): Promise<void> {
         <div class="app-settings-row">
           <div class="app-settings-row__copy">
             <p class="app-settings-row__label">
+              Update automatically
+            </p>
+            <p class="app-settings-row__description">
+              New versions download in the background and install when you quit.
+            </p>
+          </div>
+
+          <div class="app-settings-row__control app-settings-row__control--wide">
+            <AppSegmentedControl
+              :items="AUTOMATIC_UPDATES"
+              :value="enabled ? 'on' : 'off'"
+              label="Update automatically"
+              data-test="automatic-updates"
+              @change="chooseAutomaticUpdates"
+            />
+          </div>
+        </div>
+
+        <div class="app-settings-row">
+          <div class="app-settings-row__copy">
+            <p class="app-settings-row__label">
               App version
             </p>
             <p
@@ -91,6 +134,13 @@ async function confirmReset(): Promise<void> {
             >
               {{ checked.version }} is the latest version
             </p>
+            <p
+              v-if="!enabled"
+              class="app-update-line"
+              data-test="update-off"
+            >
+              Automatic updates are off
+            </p>
           </div>
 
           <div class="app-settings-row__control app-settings-row__control--wide">
@@ -106,7 +156,7 @@ async function confirmReset(): Promise<void> {
               {{ restarting ? 'Restarting…' : 'Restart to update' }}
             </AppButton>
             <AppButton
-              v-else-if="checked?.kind !== 'failed'"
+              v-else-if="enabled && checked?.kind !== 'failed'"
               icon="refresh"
               :loading="checking"
               :disabled="checking"

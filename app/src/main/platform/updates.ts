@@ -1,12 +1,24 @@
 import { app, dialog } from 'electron'
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { spawn } from 'node:child_process'
-import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs'
+import { accessSync, constants } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createGitHubUpdateSource, MANIFEST_URL } from '../gateway/update'
-import { checkForUpdate, type StageUpdate, type UpdateOutcome, type UpdateSource } from '../updater/check'
+import {
+  checkForUpdate,
+  recheckPendingUpdate,
+  type StageUpdate,
+  type UpdateOutcome,
+  type UpdateSource
+} from '../updater/check'
 import { stageUpdateArchive, writeReplacementScript } from '../updater/install'
+import {
+  discardPendingUpdate,
+  readPendingUpdate,
+  refreshPendingBundle,
+  writePendingUpdate
+} from '../updater/pending'
 import { UPDATE_PUBLIC_KEY } from '../updater/public-key'
 import type { UpdateService } from '../updater/service'
 
@@ -89,6 +101,27 @@ export interface UpdateCheckerOptions {
   notifyReady(version: string): void
   /** Write the swap script, start it detached, and quit; the script relaunches the new bundle. */
   install(stagedBundle: string): void
+  /**
+   * A bundle staged by an earlier launch and restored from the pending cache. Rechecked against
+   * the published manifest before it is offered or installed on quit.
+   */
+  staged?: StagedUpdate | null
+  /** Whether automatic updates are on: off means no checks, no downloads and no install on quit. */
+  enabled?: boolean
+  /** Begin the swap without quitting — the dispose path. Throws when the swap cannot start. */
+  beginInstallOnDispose?(stagedBundle: string): void
+  /**
+   * A restored pending update was dropped as superseded, stale or unrestorable; its cache can
+   * go, and the version names whose notice any open window should forget.
+   */
+  onStagedCleared?(version: string): void
+  /**
+   * Rebuilds the restored bundle from its verified archive before the recheck judges it; answers
+   * null when nothing restorable remains, which drops the pending update like a discard.
+   */
+  restorePending?(): Promise<StagedUpdate | null>
+  /** This launch dismissed the staged version; the window must not replay its notice. */
+  onDismiss?(version: string): void
   showMessageBox(options: MessageBoxOptions): Promise<MessageBoxReturnValue>
   intervalMs?: number
   setInterval?: (callback: () => void, milliseconds: number) => ReturnType<typeof setInterval>
@@ -111,7 +144,19 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
   const unschedule = options.clearInterval ?? ((handle) => clearInterval(handle))
   const log = options.log ?? ((message, error) => console.warn(message, error ?? ''))
 
-  let staged: StagedUpdate | null = null
+  let staged: StagedUpdate | null = options.staged ?? null
+  // A restored bundle is rechecked against the published manifest once, at the first check:
+  // superseded or yanked, it is dropped and the fresh check below takes over. Until that verdict
+  // lands the bundle is not installable — `restored` stays set and every install path waits on
+  // (or, on quit, stands down for) the shared recheck promise.
+  let restored = staged !== null
+  let pendingRecheck: Promise<void> | null = null
+  let announced = false
+  let dismissedVersion: string | null = null
+  let enabled = options.enabled ?? true
+  // Bumped by every setEnabled: a check that started under the old setting compares its ticket
+  // on return and discards its result instead of announcing against the user's new choice.
+  let generation = 0
   let running: Promise<UpdateOutcome> | null = null
   let timer: ReturnType<typeof setInterval> | null = null
   // One restart dialog at a time: the launch check and a menu click while it is open share it.
@@ -120,8 +165,60 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
   // start a second installer after the first has already begun.
   let installing = false
 
+  /** The one answer while automatic updates are off; asked for, it explains the switch. */
+  async function whileOff(interactive: boolean): Promise<UpdateOutcome> {
+    if (interactive) {
+      await options.showMessageBox({
+        type: 'info',
+        title: 'Check for Updates',
+        message: `Duty Tracker ${options.currentVersion}`,
+        detail:
+          'Automatic updates are off. Turn them back on in Settings → Data to check for updates.'
+      })
+    } else {
+      log('[updates] automatic updates are off')
+    }
+
+    return { kind: 'failed', message: 'Automatic updates are off.' }
+  }
+
+  /**
+   * The switch moved while a check was in flight: a bundle that got staged anyway is cleared
+   * again, and nothing is announced — off was asked for, and off it stays.
+   */
+  function discardIfSwitchMoved(outcome: UpdateOutcome, runGeneration: number): boolean {
+    if (generation === runGeneration) {
+      return false
+    }
+
+    if (outcome.kind === 'ready') {
+      options.onStagedCleared?.(outcome.version)
+    }
+
+    log('[updates] automatic updates changed during the check; its result was discarded')
+
+    return true
+  }
+
   async function run(interactive: boolean): Promise<UpdateOutcome> {
+    const runGeneration = generation
+
+    if (!enabled) {
+      return whileOff(interactive)
+    }
+
+    await recheckRestored()
+
+    if (!enabled) {
+      return whileOff(false)
+    }
+
     if (staged !== null) {
+      if (!announced) {
+        announced = true
+        options.notifyReady(staged.version)
+      }
+
       if (interactive) {
         await offerRestart(staged.version)
       }
@@ -144,20 +241,25 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
       return { kind: 'failed', message: options.eligibility.detail }
     }
 
-    const outcome = await startCheck()
+    const outcome = await startCheck(runGeneration)
+
+    if (discardIfSwitchMoved(outcome, runGeneration)) {
+      return { kind: 'failed', message: 'Automatic updates are off.' }
+    }
 
     await reportOutcome(outcome, interactive)
 
     return outcome
   }
 
-  function startCheck(): Promise<UpdateOutcome> {
+  function startCheck(runGeneration: number): Promise<UpdateOutcome> {
     running ??= checkForUpdate({
       currentVersion: options.currentVersion,
       manifestUrl: MANIFEST_URL,
       publicKey: options.publicKey ?? UPDATE_PUBLIC_KEY,
       source: options.source,
-      stage: options.stage
+      stage: options.stage,
+      shouldDownload: () => enabled && generation === runGeneration
     }).finally(() => {
       running = null
     })
@@ -170,6 +272,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
     switch (outcome.kind) {
       case 'ready':
         staged = { version: outcome.version, bundle: outcome.bundle }
+        announced = true
         options.notifyReady(outcome.version)
 
         if (interactive) {
@@ -242,7 +345,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
       title: 'Update ready',
       message: `Duty Tracker ${version} is ready to install`,
       detail:
-        'Restart Duty Tracker when you are ready. Anything you have open stays open until then, so you can finish first.',
+        'Restart Duty Tracker when you are ready — or simply quit, and this update installs then and there. Anything you have open stays open until then, so you can finish first.',
       buttons: ['Restart to update', 'Later'],
       // Later is the default and the cancel action: a stray Return or Escape must not quit an app
       // with a form half filled in.
@@ -251,11 +354,81 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
     })
 
     if (answer.response === 0) {
-      install()
+      await install()
+    } else {
+      // Later is a dismissal like the notice's own Dismiss: this launch stops showing the
+      // update, in every window, and the quit install is untouched.
+      recordDismissal(version)
     }
   }
 
-  function install(): void {
+  /** The one-shot recheck of a restored pending update, shared by every caller that arrives. */
+  function recheckRestored(): Promise<void> {
+    if (staged === null || !restored) {
+      return Promise.resolve()
+    }
+
+    pendingRecheck ??= (async () => {
+      try {
+        // The bundle on disk is rebuilt from its verified archive before anything judges it:
+        // the seed validated the archive, this replaces whatever a partial purge left unpacked.
+        if (options.restorePending !== undefined) {
+          const refreshed = await options.restorePending()
+
+          if (refreshed === null) {
+            dropStaged()
+
+            return
+          }
+
+          staged = refreshed
+        }
+
+        const verdict = await recheckPendingUpdate({
+          currentVersion: options.currentVersion,
+          manifestUrl: MANIFEST_URL,
+          publicKey: options.publicKey ?? UPDATE_PUBLIC_KEY,
+          source: options.source,
+          pendingVersion: staged?.version ?? ''
+        })
+
+        if (verdict === 'discard') {
+          dropStaged()
+        }
+      } finally {
+        restored = false
+      }
+    })()
+
+    return pendingRecheck
+  }
+
+  /** Drops the staged update and tells the platform its cache (and any open notice) can go. */
+  function dropStaged(): void {
+    if (staged === null) {
+      return
+    }
+
+    const { version } = staged
+
+    staged = null
+    dismissedVersion = null
+    options.onStagedCleared?.(version)
+  }
+
+  function recordDismissal(version: string): void {
+    if (staged?.version !== version) {
+      return
+    }
+
+    dismissedVersion = version
+    options.onDismiss?.(version)
+  }
+
+  async function install(): Promise<void> {
+    // A restored bundle installs only once its recheck has kept it; a discard leaves nothing.
+    await recheckRestored()
+
     if (staged === null || installing) {
       return
     }
@@ -272,6 +445,34 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
     }
   }
 
+  /**
+   * The quit half of the same handoff: a staged bundle installs as the app quits, unless a manual
+   * restart already began the swap. While a restored bundle's recheck is still in flight the quit
+   * stands down instead: the pending update stays cached and the next launch rechecks and installs
+   * it on that quit. A swap that cannot start likewise leaves it in place — quitting must never
+   * fail because the cache could not be handed off.
+   */
+  function installOnDispose(): void {
+    if (
+      staged === null ||
+      restored ||
+      installing ||
+      !enabled ||
+      options.beginInstallOnDispose === undefined
+    ) {
+      return
+    }
+
+    installing = true
+
+    try {
+      options.beginInstallOnDispose(staged.bundle)
+    } catch (error) {
+      installing = false
+      log('[updates] the update could not be prepared for install on quit', error)
+    }
+  }
+
   return {
     check({ interactive = true } = {}) {
       return run(interactive).catch((error: unknown) => {
@@ -285,11 +486,27 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
     },
 
     status() {
-      return { version: options.currentVersion, staged: staged?.version ?? null }
+      return {
+        version: options.currentVersion,
+        staged: staged?.version ?? null,
+        dismissed: staged !== null && dismissedVersion === staged.version,
+        enabled
+      }
     },
 
     restart() {
-      install()
+      return install()
+    },
+
+    dismiss() {
+      if (staged !== null) {
+        recordDismissal(staged.version)
+      }
+    },
+
+    setEnabled(next: boolean) {
+      enabled = next
+      generation += 1
     },
 
     start() {
@@ -312,6 +529,8 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
     },
 
     dispose() {
+      installOnDispose()
+
       if (timer !== null) {
         unschedule(timer)
         timer = null
@@ -321,69 +540,111 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateServic
 }
 
 /**
- * The production wiring: version and paths from Electron, the GitHub source, `ditto` staging, and the
- * detached swap script. The window is told through `notifyReady`; everything else is fixed here.
+ * The Caches subdirectory a staged update waits in. Caches is the directory for content the app
+ * can regenerate — a downloaded update is exactly that: purgeable, excluded from backups, and
+ * recovered by downloading again. The name is the bundle identifier (`electron-builder.json`'s
+ * `appId`), the convention macOS expects under `~/Library/Caches`.
  */
-export function createPlatformUpdateChecker(options: { notifyReady(version: string): void }): UpdateService {
+export const UPDATE_CACHE_DIRECTORY = 'com.marcelorodrigo.dutytracker'
+
+/**
+ * The production wiring: version and paths from Electron, the GitHub source, `ditto` staging into
+ * the pending cache, and the detached swap script. The window is told through `notifyReady`;
+ * everything else is fixed here.
+ *
+ * A pending update restored at startup is seeded into the checker, which revalidates it against
+ * the published manifest at the launch check. Quitting with automatic updates on hands the staged
+ * bundle to the same script a manual restart uses; the script removes the pending cache when it
+ * is done — success or failure — so nothing else runs after the app to clean it up.
+ */
+export function createPlatformUpdateChecker(options: {
+  notifyReady(version: string): void
+  onDismiss?(version: string): void
+  onStagedCleared?(version: string): void
+  enabled?: boolean
+}): UpdateService {
   const executable = app.getPath('exe')
   const bundlePath = bundlePathFromExecutable(executable)
   const pid = process.pid
-  const stagingDirectories: string[] = []
-  let applying = false
+  const currentVersion = app.getVersion()
+  const pendingDirectory = join(
+    app.getPath('appData'),
+    '..',
+    'Caches',
+    UPDATE_CACHE_DIRECTORY,
+    'updater',
+    'pending'
+  )
+  const eligibility = updateEligibility({
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    bundlePath,
+    canWrite: (directory) => {
+      try {
+        accessSync(directory, constants.W_OK)
 
-  const service = createUpdateChecker({
-    currentVersion: app.getVersion(),
-    eligibility: updateEligibility({
-      isPackaged: app.isPackaged,
-      platform: process.platform,
-      bundlePath,
-      canWrite: (directory) => {
-        try {
-          accessSync(directory, constants.W_OK)
-
-          return true
-        } catch {
-          return false
-        }
+        return true
+      } catch {
+        return false
       }
-    }),
+    }
+  })
+  const restored = eligibility.eligible
+    ? readPendingUpdate(pendingDirectory, { currentVersion, publicKey: UPDATE_PUBLIC_KEY })
+    : null
+
+  const beginSwap = (stagedBundle: string): void => {
+    const scriptPath = join(tmpdir(), `duty-tracker-update-${String(pid)}.sh`)
+
+    // Preparation comes first: if the script cannot be written, nothing was spawned, so the
+    // staged bundle stays pending for a retry on the next launch.
+    writeReplacementScript(scriptPath, {
+      pid,
+      stagedBundle,
+      targetBundle: bundlePath,
+      pendingDirectory
+    })
+
+    const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
+
+    child.unref()
+  }
+
+  return createUpdateChecker({
+    currentVersion,
+    eligibility,
     source: createGitHubUpdateSource(),
-    stage: async (archive) => {
-      const staging = mkdtempSync(join(tmpdir(), 'duty-tracker-update-'))
+    stage: async (archive, manifest) => {
+      // A previous partial staging is this stage's rubbish; the marker is rewritten only once
+      // the new archive has unpacked, so a crash here leaves nothing restorable behind.
+      discardPendingUpdate(pendingDirectory)
 
-      stagingDirectories.push(staging)
+      const bundle = await stageUpdateArchive(archive, pendingDirectory)
 
-      return stageUpdateArchive(archive, staging)
+      writePendingUpdate(pendingDirectory, manifest)
+
+      return bundle
     },
     notifyReady: options.notifyReady,
+    onDismiss: options.onDismiss,
+    staged: restored,
+    enabled: options.enabled,
+    restorePending: () =>
+      refreshPendingBundle(pendingDirectory, {
+        currentVersion,
+        publicKey: UPDATE_PUBLIC_KEY
+      }),
+    onStagedCleared: (version) => {
+      discardPendingUpdate(pendingDirectory)
+      options.onStagedCleared?.(version)
+    },
     install: (stagedBundle) => {
-      const scriptPath = join(tmpdir(), `duty-tracker-update-${String(pid)}.sh`)
-
-      // Preparation comes first: if the script cannot be written, nothing is applying, so the
-      // staged bundle stays for a retry and an ordinary quit still removes it.
-      writeReplacementScript(scriptPath, { pid, stagedBundle, targetBundle: bundlePath })
-
-      const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
-
-      applying = true
-      child.unref()
+      beginSwap(stagedBundle)
       app.quit()
+    },
+    beginInstallOnDispose: (stagedBundle) => {
+      beginSwap(stagedBundle)
     },
     showMessageBox: (messageOptions) => dialog.showMessageBox(messageOptions)
   })
-
-  return {
-    ...service,
-    dispose() {
-      service.dispose()
-
-      // A staged archive the user did not install is this launch's rubbish. When the swap is
-      // running the script still needs it, so it is only removed on an ordinary quit.
-      if (!applying) {
-        for (const directory of stagingDirectories.splice(0)) {
-          rmSync(directory, { recursive: true, force: true })
-        }
-      }
-    }
-  }
 }

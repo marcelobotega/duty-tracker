@@ -22,6 +22,11 @@ export interface MainWindowController {
    * becoming ready in the background must not pop the window in front of someone.
    */
   send(command: AppCommand): void
+  /**
+   * Forgets a staged update the user dismissed this launch, so a window created later does not
+   * replay its notice. A newer staged version is unaffected.
+   */
+  forgetDismissedUpdate(version: string): void
   ownsSender(sender: unknown): boolean
 }
 
@@ -123,6 +128,12 @@ export function createMainWindowController(): MainWindowController {
 
       if (window !== null) {
         sendWhenLoaded(window, command)
+      }
+    },
+
+    forgetDismissedUpdate(version) {
+      if (pendingUpdate?.type === 'update-ready' && pendingUpdate.version === version) {
+        pendingUpdate = null
       }
     }
   }

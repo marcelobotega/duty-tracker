@@ -13,10 +13,15 @@ const {
   accessSync,
   mkdtempSync,
   rmSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
   spawnedChild,
   spawn,
   stageUpdateArchive,
   writeReplacementScript,
+  findApplicationBundle,
+  unpackArchive,
   updateFetch
 } = vi.hoisted(() => {
   const fakeApp = {
@@ -37,6 +42,11 @@ const {
     accessSync: vi.fn<(directory: string, mode: number) => undefined>(() => undefined),
     mkdtempSync: vi.fn<(prefix: string) => string>(() => '/tmp/duty-tracker-update-test'),
     rmSync: vi.fn<(directory: string, options: unknown) => undefined>(() => undefined),
+    existsSync: vi.fn<(_path: unknown) => boolean>(() => false),
+    readFileSync: vi.fn<(path: unknown, encoding?: unknown) => Buffer>(() => {
+      throw new Error('ENOENT')
+    }),
+    writeFileSync: vi.fn<(path: unknown, data: unknown) => undefined>(() => undefined),
     spawnedChild,
     spawn: vi.fn<
       (command: string, args: readonly string[], options: unknown) => { readonly unref: () => void }
@@ -48,6 +58,10 @@ const {
     writeReplacementScript: vi.fn<(scriptPath: string, options: unknown) => undefined>(
       () => undefined
     ),
+    findApplicationBundle: vi.fn((directory: string) => `${directory}/Duty Tracker.app`),
+    unpackArchive: vi.fn<(_archivePath: string, _destination: string) => Promise<undefined>>(
+      async () => undefined
+    ),
     updateFetch: vi.fn<(url: string, init?: unknown) => Promise<Response>>(
       async () => new Response('{}', { status: 404 })
     )
@@ -55,9 +69,22 @@ const {
 })
 
 vi.mock('electron', () => ({ app, dialog: { showMessageBox } }))
-vi.mock('node:fs', () => ({ accessSync, constants: { W_OK: 2 }, mkdtempSync, rmSync }))
+vi.mock('node:fs', () => ({
+  accessSync,
+  constants: { W_OK: 2 },
+  mkdtempSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  writeFileSync
+}))
 vi.mock('node:child_process', () => ({ spawn }))
-vi.mock('../../../src/main/updater/install', () => ({ stageUpdateArchive, writeReplacementScript }))
+vi.mock('../../../src/main/updater/install', () => ({
+  stageUpdateArchive,
+  writeReplacementScript,
+  findApplicationBundle,
+  unpackArchive
+}))
 vi.mock('../../../src/main/updater/public-key', () => ({ UPDATE_PUBLIC_KEY: trustedKey.current }))
 
 const keyPair = generateKeyPairSync('ed25519')
@@ -96,6 +123,10 @@ interface Harness {
   readonly checker: ReturnType<typeof createUpdateChecker>
   readonly notifyReady: ReturnType<typeof vi.fn>
   readonly install: ReturnType<typeof vi.fn>
+  readonly beginInstallOnDispose: ReturnType<typeof vi.fn>
+  readonly onDismiss: ReturnType<typeof vi.fn>
+  readonly onStagedCleared: ReturnType<typeof vi.fn>
+  readonly restorePending: ReturnType<typeof vi.fn>
   readonly fetchManifest: ReturnType<typeof vi.fn>
   readonly download: ReturnType<typeof vi.fn>
   readonly stage: ReturnType<typeof vi.fn>
@@ -110,10 +141,16 @@ function harness(
     eligibility?: ReturnType<typeof updateEligibility> | { eligible: true }
     manifest?: UpdateManifest
     downloadError?: Error
+    enabled?: boolean
+    staged?: { version: string; bundle: string } | null
   } = {}
 ): Harness {
   const notifyReady = vi.fn()
   const install = vi.fn()
+  const beginInstallOnDispose = vi.fn()
+  const onDismiss = vi.fn()
+  const onStagedCleared = vi.fn()
+  const restorePending = vi.fn(async () => overrides.staged ?? null)
   const fetchManifest = vi.fn(async () => overrides.manifest ?? manifest())
   const download = vi.fn(async () => {
     if (overrides.downloadError !== undefined) {
@@ -131,6 +168,10 @@ function harness(
   return {
     notifyReady,
     install,
+    beginInstallOnDispose,
+    onDismiss,
+    onStagedCleared,
+    restorePending,
     fetchManifest,
     download,
     stage,
@@ -146,6 +187,12 @@ function harness(
       stage,
       notifyReady,
       install,
+      staged: overrides.staged ?? null,
+      enabled: overrides.enabled,
+      beginInstallOnDispose,
+      onStagedCleared,
+      restorePending,
+      onDismiss,
       showMessageBox: show,
       setInterval: schedule,
       clearInterval: unschedule,
@@ -179,7 +226,10 @@ describe('the update checker', () => {
         cancelId: 1
       })
     )
-    // The harness answers "Later": nothing is swapped under the user.
+    // The harness answers "Later": nothing is swapped under the user — but the dismissal is
+    // recorded, so this launch stops showing the update in every window.
+    await vi.waitFor(() => expect(test.checker.status().dismissed).toBe(true))
+    expect(test.onDismiss).toHaveBeenCalledWith('1.1.0')
     expect(test.install).not.toHaveBeenCalled()
   })
 
@@ -200,7 +250,7 @@ describe('the update checker', () => {
 
     expect(test.install).not.toHaveBeenCalled()
 
-    test.checker.restart()
+    await test.checker.restart()
 
     expect(test.install).toHaveBeenCalledWith('/tmp/staged/Duty Tracker.app')
   })
@@ -240,8 +290,7 @@ describe('the update checker', () => {
     test.checker.check({ interactive: false })
     await vi.waitFor(() => expect(test.notifyReady).toHaveBeenCalled())
 
-    test.checker.restart()
-    test.checker.restart()
+    await Promise.all([test.checker.restart(), test.checker.restart()])
 
     expect(test.install).toHaveBeenCalledOnce()
   })
@@ -256,9 +305,11 @@ describe('the update checker', () => {
       throw new Error('the replacement script could not be written')
     })
 
-    expect(() => test.checker.restart()).toThrow('the replacement script could not be written')
+    await expect(test.checker.restart()).rejects.toThrow(
+      'the replacement script could not be written'
+    )
 
-    test.checker.restart()
+    await test.checker.restart()
 
     expect(test.install).toHaveBeenCalledTimes(2)
   })
@@ -358,12 +409,249 @@ describe('the update checker', () => {
   it('answers the running version and, once staged, the version waiting', async () => {
     const test = harness()
 
-    expect(test.checker.status()).toEqual({ version: '1.0.0', staged: null })
+    expect(test.checker.status()).toEqual({
+      version: '1.0.0',
+      staged: null,
+      dismissed: false,
+      enabled: true
+    })
 
     await test.checker.check({ interactive: false })
 
     // The pane says `1.1.0 is ready` from this, even when it never saw the notification.
-    expect(test.checker.status()).toEqual({ version: '1.0.0', staged: '1.1.0' })
+    expect(test.checker.status()).toEqual({
+      version: '1.0.0',
+      staged: '1.1.0',
+      dismissed: false,
+      enabled: true
+    })
+  })
+
+  it('installs a staged update on quit, exactly once, without asking again', async () => {
+    const test = harness()
+
+    await test.checker.check({ interactive: false })
+    test.checker.dispose()
+    test.checker.dispose()
+
+    expect(test.beginInstallOnDispose).toHaveBeenCalledOnce()
+    expect(test.beginInstallOnDispose).toHaveBeenCalledWith('/tmp/staged/Duty Tracker.app')
+    expect(test.install).not.toHaveBeenCalled()
+  })
+
+  it('records a dismissal in main, and the quit install happens anyway', async () => {
+    const test = harness()
+
+    await test.checker.check({ interactive: false })
+    test.checker.dismiss()
+
+    expect(test.onDismiss).toHaveBeenCalledWith('1.1.0')
+    expect(test.checker.status()).toEqual({
+      version: '1.0.0',
+      staged: '1.1.0',
+      dismissed: true,
+      enabled: true
+    })
+
+    test.checker.dispose()
+
+    expect(test.beginInstallOnDispose).toHaveBeenCalledOnce()
+  })
+
+  it('does not check while automatic updates are off, and says so when asked', async () => {
+    const test = harness({ enabled: false })
+
+    await expect(test.checker.check({ interactive: false })).resolves.toEqual({
+      kind: 'failed',
+      message: 'Automatic updates are off.'
+    })
+    expect(test.fetchManifest).not.toHaveBeenCalled()
+    expect(test.show).not.toHaveBeenCalled()
+
+    await test.checker.check({ interactive: true })
+
+    expect(test.show).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining('Automatic updates are off') })
+    )
+    expect(test.fetchManifest).not.toHaveBeenCalled()
+  })
+
+  it('keeps a staged update from installing on quit while off, though an explicit restart still does', async () => {
+    const test = harness()
+
+    await test.checker.check({ interactive: false })
+    test.checker.setEnabled(false)
+
+    expect(test.checker.status().enabled).toBe(false)
+
+    test.checker.dispose()
+
+    expect(test.beginInstallOnDispose).not.toHaveBeenCalled()
+
+    await test.checker.restart()
+
+    expect(test.install).toHaveBeenCalledWith('/tmp/staged/Duty Tracker.app')
+  })
+
+  it('offers a restored pending update after rechecking the manifest, without downloading it again', async () => {
+    const test = harness({ staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' } })
+
+    await expect(test.checker.check({ interactive: false })).resolves.toEqual({
+      kind: 'ready',
+      version: '1.1.0',
+      bundle: '/tmp/pending/Duty Tracker.app'
+    })
+
+    // One manifest fetch for the recheck; the archive is already on disk.
+    expect(test.fetchManifest).toHaveBeenCalledOnce()
+    expect(test.download).not.toHaveBeenCalled()
+    expect(test.stage).not.toHaveBeenCalled()
+    expect(test.notifyReady).toHaveBeenCalledWith('1.1.0')
+    expect(test.onStagedCleared).not.toHaveBeenCalled()
+  })
+
+  it('drops a restored pending update a newer release supersedes, and downloads that instead', async () => {
+    const test = harness({
+      staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' },
+      manifest: manifest({ version: '1.2.0' })
+    })
+
+    test.checker.dismiss()
+    await test.checker.check({ interactive: false })
+
+    expect(test.onStagedCleared).toHaveBeenCalledOnce()
+    expect(test.onStagedCleared).toHaveBeenCalledWith('1.1.0')
+    expect(test.download).toHaveBeenCalledOnce()
+    // The dismissal named the old version; the new staged one starts un-dismissed.
+    expect(test.checker.status()).toEqual({
+      version: '1.0.0',
+      staged: '1.2.0',
+      dismissed: false,
+      enabled: true
+    })
+  })
+
+  it('keeps a restored pending update when the recheck cannot reach the manifest', async () => {
+    const test = harness({ staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' } })
+
+    test.fetchManifest.mockRejectedValue(new Error('getaddrinfo ENOTFOUND'))
+
+    await test.checker.check({ interactive: false })
+
+    expect(test.checker.status().staged).toBe('1.1.0')
+    expect(test.download).not.toHaveBeenCalled()
+    expect(test.onStagedCleared).not.toHaveBeenCalled()
+  })
+
+  it('waits for the recheck before a restored bundle can be restarted into, and stands down on quit meanwhile', async () => {
+    const test = harness({ staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' } })
+    let release: (() => void) | undefined
+
+    test.fetchManifest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(manifest())
+        })
+    )
+
+    const restarting = test.checker.restart()
+
+    await Promise.resolve()
+    expect(test.install).not.toHaveBeenCalled()
+
+    // Quitting mid-recheck installs nothing: the pending update stays cached for the next launch.
+    test.checker.dispose()
+    expect(test.beginInstallOnDispose).not.toHaveBeenCalled()
+
+    release?.()
+    await restarting
+
+    expect(test.install).toHaveBeenCalledWith('/tmp/pending/Duty Tracker.app')
+  })
+
+  it('does not restart into a restored bundle the recheck discards', async () => {
+    const test = harness({
+      staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' },
+      manifest: manifest({ version: '1.2.0' })
+    })
+
+    await test.checker.restart()
+
+    expect(test.install).not.toHaveBeenCalled()
+    expect(test.onStagedCleared).toHaveBeenCalledOnce()
+    expect(test.checker.status().staged).toBeNull()
+  })
+
+  it('rebuilds a restored bundle from its archive before offering it', async () => {
+    const test = harness({ staged: { version: '1.1.0', bundle: '/tmp/pending/old/Duty Tracker.app' } })
+
+    test.restorePending.mockResolvedValue({
+      version: '1.1.0',
+      bundle: '/tmp/pending/rebuilt/Duty Tracker.app'
+    })
+
+    await test.checker.check({ interactive: false })
+    await test.checker.restart()
+
+    expect(test.restorePending).toHaveBeenCalledOnce()
+    expect(test.install).toHaveBeenCalledWith('/tmp/pending/rebuilt/Duty Tracker.app')
+  })
+
+  it('drops a restored update whose bundle cannot be rebuilt, and checks afresh', async () => {
+    const test = harness({ staged: { version: '1.1.0', bundle: '/tmp/pending/Duty Tracker.app' } })
+
+    test.restorePending.mockResolvedValue(null)
+
+    await test.checker.check({ interactive: false })
+
+    expect(test.onStagedCleared).toHaveBeenCalledWith('1.1.0')
+    expect(test.stage).toHaveBeenCalledOnce()
+    expect(test.checker.status().staged).toBe('1.1.0')
+  })
+
+  it('does not download an update turned off while its manifest was in flight', async () => {
+    const test = harness()
+    let release: (() => void) | undefined
+
+    test.fetchManifest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(manifest())
+        })
+    )
+
+    const checking = test.checker.check({ interactive: false })
+
+    test.checker.setEnabled(false)
+    release?.()
+
+    await expect(checking).resolves.toEqual({ kind: 'failed', message: 'Automatic updates are off.' })
+    expect(test.download).not.toHaveBeenCalled()
+    expect(test.notifyReady).not.toHaveBeenCalled()
+    expect(test.checker.status().staged).toBeNull()
+  })
+
+  it('discards a bundle staged by a check that was turned off mid-download', async () => {
+    const test = harness()
+    let release: (() => void) | undefined
+
+    test.download.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(ARCHIVE)
+        })
+    )
+
+    const checking = test.checker.check({ interactive: false })
+
+    await vi.waitFor(() => expect(test.download).toHaveBeenCalledOnce())
+    test.checker.setEnabled(false)
+    release?.()
+
+    await expect(checking).resolves.toEqual({ kind: 'failed', message: 'Automatic updates are off.' })
+    expect(test.onStagedCleared).toHaveBeenCalledWith('1.1.0')
+    expect(test.notifyReady).not.toHaveBeenCalled()
+    expect(test.checker.status().staged).toBeNull()
   })
 
   it('answers a quiet check with its outcome, so a caller can print it', async () => {
@@ -501,10 +789,10 @@ describe('the update checker', () => {
     expect(test.unschedule).toHaveBeenCalledOnce()
   })
 
-  it('restart() before anything is staged does nothing', () => {
+  it('restart() before anything is staged does nothing', async () => {
     const test = harness()
 
-    test.checker.restart()
+    await test.checker.restart()
 
     expect(test.install).not.toHaveBeenCalled()
   })
@@ -621,8 +909,9 @@ describe('update eligibility', () => {
 describe('the production wiring', () => {
   // The factory reads the real platform, so pin it to the one the updater handles; CI is Linux.
   const realPlatform = process.platform
-  const stagingDirectory = '/tmp/duty-tracker-update-test'
-  const stagedBundle = `${stagingDirectory}/unpacked/Duty Tracker.app`
+  // The fake app answers '/tmp' for appData, so the pending cache resolves beside it.
+  const pendingDirectory = '/Caches/com.marcelorodrigo.dutytracker/updater/pending'
+  const stagedBundle = `${pendingDirectory}/unpacked/Duty Tracker.app`
 
   function serveSignedUpdate(): void {
     updateFetch.mockImplementation(async (url: string) =>
@@ -639,6 +928,11 @@ describe('the production wiring', () => {
     app.isPackaged = true
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     accessSync.mockImplementation(() => undefined)
+    existsSync.mockImplementation(() => false)
+    readFileSync.mockImplementation(() => {
+      throw new Error('ENOENT')
+    })
+    writeFileSync.mockImplementation(() => undefined)
     updateFetch.mockImplementation(async () => new Response('{}', { status: 404 }))
     vi.stubGlobal('fetch', updateFetch)
   })
@@ -649,7 +943,7 @@ describe('the production wiring', () => {
     vi.unstubAllGlobals()
   })
 
-  it('stages a verified update from the real GitHub source, and removes the staging directory on dispose', async () => {
+  it('stages a verified update into the pending cache, records its manifest, and installs it on quit', async () => {
     serveSignedUpdate()
     const notifyReady = vi.fn()
     const checker = createPlatformUpdateChecker({ notifyReady })
@@ -661,15 +955,64 @@ describe('the production wiring', () => {
       MANIFEST_URL,
       'https://example.test/app.zip'
     ])
-    expect(mkdtempSync).toHaveBeenCalledWith(expect.stringContaining('duty-tracker-update-'))
+    expect(mkdtempSync).not.toHaveBeenCalled()
     expect(stageUpdateArchive).toHaveBeenCalledOnce()
     expect(Buffer.from(stageUpdateArchive.mock.calls[0]?.[0] as Uint8Array)).toEqual(ARCHIVE)
-    expect(stageUpdateArchive.mock.calls[0]?.[1]).toBe(stagingDirectory)
-    expect(checker.status()).toEqual({ version: '1.0.0', staged: '1.1.0' })
+    expect(stageUpdateArchive.mock.calls[0]?.[1]).toBe(pendingDirectory)
+    expect(writeFileSync).toHaveBeenCalledWith(
+      `${pendingDirectory}/pending.json`,
+      expect.stringContaining('"version":"1.1.0"')
+    )
+    expect(checker.status()).toEqual({
+      version: '1.0.0',
+      staged: '1.1.0',
+      dismissed: false,
+      enabled: true
+    })
 
+    const removals = rmSync.mock.calls.length
     checker.dispose()
 
-    expect(rmSync).toHaveBeenCalledWith(stagingDirectory, { recursive: true, force: true })
+    // Quitting hands the bundle to the detached script without quitting twice, and the pending
+    // cache is the script's to remove, not dispose's.
+    const scriptPath = join(tmpdir(), `duty-tracker-update-${String(process.pid)}.sh`)
+
+    expect(writeReplacementScript).toHaveBeenCalledWith(scriptPath, {
+      pid: process.pid,
+      stagedBundle,
+      targetBundle: '/Applications/Duty Tracker.app',
+      pendingDirectory
+    })
+    expect(spawn).toHaveBeenCalledWith('/bin/sh', [scriptPath], {
+      detached: true,
+      stdio: 'ignore'
+    })
+    expect(app.quit).not.toHaveBeenCalled()
+    expect(rmSync.mock.calls).toHaveLength(removals)
+  })
+
+  it('restores a pending update staged by an earlier launch without downloading it again', async () => {
+    serveSignedUpdate()
+    existsSync.mockImplementation((path) => String(path).endsWith('pending.json'))
+    readFileSync.mockImplementation((path) =>
+      String(path).endsWith('pending.json') ? Buffer.from(JSON.stringify(manifest())) : ARCHIVE
+    )
+    const notifyReady = vi.fn()
+    const checker = createPlatformUpdateChecker({ notifyReady })
+
+    expect(checker.status()).toEqual({
+      version: '1.0.0',
+      staged: '1.1.0',
+      dismissed: false,
+      enabled: true
+    })
+
+    await checker.check({ interactive: false })
+
+    // The launch recheck fetches the manifest alone; the archive on disk is reused.
+    expect(updateFetch.mock.calls.map((call) => String(call[0]))).toEqual([MANIFEST_URL])
+    expect(stageUpdateArchive).not.toHaveBeenCalled()
+    expect(notifyReady).toHaveBeenCalledWith('1.1.0')
   })
 
   it('writes the swap script, starts it detached and only then quits, keeping the staging directory for the script', async () => {
@@ -677,14 +1020,15 @@ describe('the production wiring', () => {
     const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
 
     await checker.check({ interactive: false })
-    checker.restart()
+    await checker.restart()
 
     const scriptPath = join(tmpdir(), `duty-tracker-update-${String(process.pid)}.sh`)
 
     expect(writeReplacementScript).toHaveBeenCalledWith(scriptPath, {
       pid: process.pid,
       stagedBundle,
-      targetBundle: '/Applications/Duty Tracker.app'
+      targetBundle: '/Applications/Duty Tracker.app',
+      pendingDirectory
     })
     expect(spawn).toHaveBeenCalledWith('/bin/sh', [scriptPath], {
       detached: true,
@@ -702,11 +1046,13 @@ describe('the production wiring', () => {
 
     checker.dispose()
 
-    // The detached script still needs the staged bundle, so dispose must leave it alone.
-    expect(rmSync).not.toHaveBeenCalled()
+    // The swap already began: dispose must not start a second one, and the pending cache is the
+    // detached script's to remove.
+    expect(writeReplacementScript).toHaveBeenCalledOnce()
+    expect(spawn).toHaveBeenCalledOnce()
   })
 
-  it('neither spawns nor quits when the swap script cannot be written, so dispose still cleans up', async () => {
+  it('neither spawns nor quits when the swap script cannot be written, and the quit retry starts the swap instead', async () => {
     serveSignedUpdate()
     const checker = createPlatformUpdateChecker({ notifyReady: vi.fn() })
 
@@ -716,13 +1062,17 @@ describe('the production wiring', () => {
       throw new Error('disk full')
     })
 
-    expect(() => checker.restart()).toThrow('disk full')
+    await expect(checker.restart()).rejects.toThrow('disk full')
     expect(spawn).not.toHaveBeenCalled()
     expect(app.quit).not.toHaveBeenCalled()
 
+    // The pending update survived the failed restart; quitting retries the handoff, and this
+    // time the script is written and spawned — still without a second quit.
     checker.dispose()
 
-    expect(rmSync).toHaveBeenCalledWith(stagingDirectory, { recursive: true, force: true })
+    expect(spawn).toHaveBeenCalledOnce()
+    expect(app.quit).not.toHaveBeenCalled()
+    expect(checker.status().staged).toBe('1.1.0')
   })
 
   it('probes the bundle folder for writability and explains a read-only install instead of fetching', async () => {

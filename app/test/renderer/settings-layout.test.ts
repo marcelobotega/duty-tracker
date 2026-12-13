@@ -31,7 +31,8 @@ async function mountAt(path = '/settings/profile') {
     'profile:get': () => success(PROFILE),
     'theme:get': () => success({ preference: 'system' }),
     'compensationRates:list': () => success(RATE_PAGE),
-    'update:status': () => success({ version: '1.3.0', staged: null }),
+    'update:status': () =>
+      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true }),
     'clock:now': () => success(NOW),
     'onCallPeriods:list': () => success(HISTORY_PAGE)
   })

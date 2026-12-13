@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   UpdateIntegrityError,
   checkForUpdate,
+  recheckPendingUpdate,
   type UpdateCheckOptions,
   type UpdateSource
 } from '../../../src/main/updater/check'
@@ -170,6 +171,16 @@ describe('checkForUpdate', () => {
     })
   })
 
+  it('does not download when the caller turned updates off while the manifest was in flight', async () => {
+    const setup = options({ shouldDownload: () => false })
+
+    const outcome = await checkForUpdate(setup.options)
+
+    expect(outcome).toEqual({ kind: 'failed', message: 'Automatic updates are off.' })
+    expect(setup.source.download).not.toHaveBeenCalled()
+    expect(setup.stage).not.toHaveBeenCalled()
+  })
+
   it('reports a staging failure instead of claiming an update is ready', async () => {
     const setup = options()
     setup.stage.mockRejectedValue(new Error('the update archive must contain exactly one .app'))
@@ -180,5 +191,49 @@ describe('checkForUpdate', () => {
       kind: 'failed',
       message: 'the update archive must contain exactly one .app'
     })
+  })
+})
+
+describe('recheckPendingUpdate', () => {
+  function recheck(setup: ReturnType<typeof options>, pendingVersion = '1.1.0') {
+    return recheckPendingUpdate({
+      currentVersion: '1.0.0',
+      manifestUrl: MANIFEST_URL,
+      publicKey,
+      source: setup.source as unknown as UpdateSource,
+      pendingVersion
+    })
+  }
+
+  it('keeps a pending update the published manifest still names', async () => {
+    const setup = options()
+
+    expect(await recheck(setup)).toBe('keep')
+    expect(setup.source.download).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a newer release supersedes', '1.2.0'],
+    ['the published manifest no longer names', '1.0.5'],
+    ['the running build has caught up with', '1.0.0']
+  ])('discards a pending update %s', async (_label, version) => {
+    const setup = options()
+    setup.source.fetchManifest.mockResolvedValue(manifest({ version }))
+
+    expect(await recheck(setup)).toBe('discard')
+  })
+
+  it('keeps the pending update when the manifest cannot be reached', async () => {
+    const setup = options()
+    setup.source.fetchManifest.mockRejectedValue(new Error('getaddrinfo ENOTFOUND'))
+
+    expect(await recheck(setup)).toBe('keep')
+  })
+
+  it('keeps the pending update when the fresh manifest cannot be trusted', async () => {
+    const setup = options()
+    setup.source.fetchManifest.mockResolvedValue(manifest({}, stranger.privateKey))
+
+    expect(await recheck(setup)).toBe('keep')
   })
 })

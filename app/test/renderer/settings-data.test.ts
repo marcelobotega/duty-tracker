@@ -5,7 +5,14 @@ import App from '~/App.vue'
 import { appRoutes } from '~/router'
 import { appPlugins } from './support/app'
 import { PROFILE } from './support/data'
-import { SET_UP, failure, installMockBridge, success, type BridgeHandler } from './support/mock-bridge'
+import {
+  SET_UP,
+  failure,
+  installMockBridge,
+  recording,
+  success,
+  type BridgeHandler
+} from './support/mock-bridge'
 
 /**
  * The data pane (#504, #612): the version, the update line, and the reset that returns the app to
@@ -22,7 +29,8 @@ async function mountDataScreen(
   installMockBridge({
     'setup:status': () => SET_UP,
     'profile:get': () => success(PROFILE),
-    'update:status': () => success({ version: '1.3.0', staged: null }),
+    'update:status': () =>
+      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true }),
     ...answers
   })
 
@@ -63,7 +71,8 @@ describe('the update line', () => {
   it('names a staged build and offers the restart, even if the floating notice was dismissed', async () => {
     const restart = vi.fn<BridgeHandler>(() => success(undefined))
     const wrapper = await mountDataScreen({
-      'update:status': () => success({ version: '1.3.0', staged: '1.4.0' }),
+      'update:status': () =>
+        success({ version: '1.3.0', staged: '1.4.0', dismissed: true, enabled: true }),
       'update:restart': restart
     })
 
@@ -75,6 +84,41 @@ describe('the update line', () => {
     await flushPromises()
 
     expect(restart).toHaveBeenCalledOnce()
+  })
+
+  it('offers the automatic-updates switch with the stored choice checked, and writes the new one', async () => {
+    const setEnabled = recording(
+      success({ version: '1.3.0', staged: null, dismissed: false, enabled: false })
+    )
+    const wrapper = await mountDataScreen({ 'update:setEnabled': setEnabled })
+
+    const control = wrapper.get('[data-test="automatic-updates"]')
+    const checked = control
+      .findAll('[data-slot="segmented-control-item"]')
+      .filter((item) => item.attributes('aria-checked') === 'true')
+
+    expect(checked).toHaveLength(1)
+    expect(checked[0]?.text()).toBe('On')
+
+    const off = control
+      .findAll('[data-slot="segmented-control-item"]')
+      .find((item) => item.text() === 'Off')
+
+    await off?.trigger('click')
+    await flushPromises()
+
+    expect(setEnabled).toHaveBeenCalledWith({ enabled: false })
+  })
+
+  it('offers no check while automatic updates are off, but still offers the restart of a staged build', async () => {
+    const wrapper = await mountDataScreen({
+      'update:status': () =>
+        success({ version: '1.3.0', staged: '1.4.0', dismissed: false, enabled: false })
+    })
+
+    expect(wrapper.get('[data-test="update-off"]').text()).toBe('Automatic updates are off')
+    expect(wrapper.find('[data-test="check-updates"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="update-restart"]').text()).toContain('Restart to update')
   })
 
   it('says the version is the latest only once a check has answered', async () => {

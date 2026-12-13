@@ -46,7 +46,12 @@ export const appCommandSchema = z.discriminatedUnion('type', [
    * A signed update has been downloaded and staged; the window's top right shows its non-blocking
    * notice. It carries the version so the notice names what is about to be installed.
    */
-  z.object({ type: z.literal('update-ready'), version: z.string().min(1) })
+  z.object({ type: z.literal('update-ready'), version: z.string().min(1) }),
+  /**
+   * The staged version's notice was dismissed in main (the renderer's Dismiss, or the restart
+   * dialog's Later): the window hides its notice for that version. Nothing is retained.
+   */
+  z.object({ type: z.literal('update-dismissed'), version: z.string().min(1) })
 ])
 
 export type AppCommand = z.infer<typeof appCommandSchema>

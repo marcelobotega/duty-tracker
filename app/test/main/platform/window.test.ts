@@ -313,6 +313,26 @@ describe('the commands main sends on its own (#507)', () => {
     expect(FakeWindow.instances[0]?.sent).toContainEqual({ type: 'update-ready', version: '1.1.0' })
   })
 
+  it('does not replay a dismissed update to a window created later in the same launch', () => {
+    const controller = createMainWindowController()
+
+    controller.send({ type: 'update-ready', version: '1.1.0' })
+    controller.forgetDismissedUpdate('1.1.0')
+    controller.show()
+
+    expect(FakeWindow.instances[0]?.sent).toEqual([])
+  })
+
+  it('keeps replaying an update whose version was not the dismissed one', () => {
+    const controller = createMainWindowController()
+
+    controller.send({ type: 'update-ready', version: '1.1.0' })
+    controller.forgetDismissedUpdate('1.2.0')
+    controller.show()
+
+    expect(FakeWindow.instances[0]?.sent).toContainEqual({ type: 'update-ready', version: '1.1.0' })
+  })
+
   it('does not replay a dismissed update when an existing window is simply reshown', () => {
     const controller = createMainWindowController()
 

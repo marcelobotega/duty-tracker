@@ -18,12 +18,27 @@ export interface UpdateService {
    * that will print it; the menu and tray ignore it.
    */
   check(options?: { interactive?: boolean }): Promise<UpdateOutcome>
-  /** The pane's two versions. It never reaches the network, so mounting Settings costs nothing. */
+  /**
+   * The pane's versions and switches. It never reaches the network, so mounting Settings costs
+   * nothing. `dismissed` names the staged version only while this launch remembers dismissing it.
+   */
   status(): UpdateStatus
-  /** Swaps the staged bundle in and relaunches. A no-op when nothing is staged. */
-  restart(): void
-  /** The launch check and the 4-hour interval. */
+  /**
+   * Swaps the staged bundle in and relaunches. A no-op when nothing is staged. A restored bundle
+   * installs only once its launch recheck has kept it, so the answer waits for that verdict.
+   */
+  restart(): Promise<void>
+  /** Records this launch's dismissal of the staged version; the quit install is unaffected. */
+  dismiss(): void
+  /** Turns automatic updates on or off for this launch; Settings persists the choice. */
+  setEnabled(enabled: boolean): void
+  /** The launch check (which also revalidates a restored pending update) and the 4-hour interval. */
   start(): void
+  /**
+   * Stops the timer and, when automatic updates are on and a bundle is staged, begins the swap
+   * the detached script finishes after this process exits: the next launch is the new version,
+   * without the user being asked again.
+   */
   dispose(): void
 }
 
@@ -35,8 +50,10 @@ export function noUpdateService(): UpdateService {
       kind: 'failed',
       message: 'This build does not check for updates.'
     }),
-    status: () => ({ version: '0.0.0', staged: null }),
-    restart() {},
+    status: () => ({ version: '0.0.0', staged: null, dismissed: false, enabled: false }),
+    async restart() {},
+    dismiss() {},
+    setEnabled() {},
     start() {},
     dispose() {}
   }

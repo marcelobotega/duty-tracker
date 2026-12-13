@@ -55,6 +55,36 @@ describe('the settings repository', () => {
     expect(store.settings.readTheme()).toBe('system')
   })
 
+  it('answers automatic updates on for a store that has never recorded the switch', () => {
+    expect(store.settings.readAutoUpdate()).toBe(true)
+  })
+
+  it('stores the automatic-updates switch as text and reads it back across a reopen', () => {
+    store.settings.writeAutoUpdate(false)
+
+    temp.close()
+    store = temp.open()
+
+    expect(store.settings.readAutoUpdate()).toBe(false)
+    expect(
+      store.database.get<{ value: string }>(
+        "SELECT value FROM app_setting WHERE key = 'automatic_updates'"
+      )
+    ).toEqual({ value: 'false' })
+
+    store.settings.writeAutoUpdate(true)
+
+    expect(store.settings.readAutoUpdate()).toBe(true)
+  })
+
+  it('answers the default for switch text this build does not know', () => {
+    store.database.run(
+      "INSERT INTO app_setting (key, value) VALUES ('automatic_updates', 'sometimes')"
+    )
+
+    expect(store.settings.readAutoUpdate()).toBe(true)
+  })
+
   it('answers the default for text this build does not know', () => {
     store.database.run(
       "INSERT INTO app_setting (key, value) VALUES ('theme_preference', 'sepia')"

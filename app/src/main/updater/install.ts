@@ -88,8 +88,10 @@ export async function stageUpdateArchive(
  * this pid to disappear. The old bundle is kept until the new one is in place, and put back when the
  * move fails, so a failed swap leaves a launchable app behind.
  *
- * On success it removes the archive it no longer needs and, when known, itself: nothing else runs
- * after the app quits, so this is the only place that can clean the staging directory up.
+ * On success it removes the staging directory it no longer needs and, when known, itself: nothing
+ * else runs after the app quits, so this is the only place that can clean the staging directory up.
+ * When the staging directory is named, a failed swap removes it too: the old bundle is back in
+ * place, and a pending update that could not be installed must not be retried on every next quit.
  */
 export function replacementScript(options: {
   pid: number
@@ -98,15 +100,25 @@ export function replacementScript(options: {
   relaunch?: string
   /** The verified archive inside the staging directory; derived from `stagedBundle` otherwise. */
   archivePath?: string
+  /**
+   * The staging directory holding the archive, the unpacked bundle and the pending marker. Named
+   * by the platform layer, which owns the cache path; removing it on success and on failure keeps
+   * a spent or broken pending update from being restored by the next launch.
+   */
+  pendingDirectory?: string
   /** The script's own path, so it can delete itself once the swap is done. */
   scriptPath?: string
 }): string {
   const backup = `${options.targetBundle}.updating`
   const relaunch = options.relaunch ?? 'open'
   const archivePath = options.archivePath ?? join(dirname(dirname(options.stagedBundle)), 'update.zip')
+  const stagingCleanup =
+    options.pendingDirectory === undefined
+      ? [`rm -f ${shellQuote(archivePath)}`]
+      : [`rm -rf ${shellQuote(options.pendingDirectory)}`]
   const cleanup = [
     `rm -rf ${shellQuote(backup)}`,
-    `rm -f ${shellQuote(archivePath)}`,
+    ...stagingCleanup,
     ...(options.scriptPath === undefined ? [] : [`rm -f ${shellQuote(options.scriptPath)}`])
   ]
 
@@ -116,6 +128,7 @@ export function replacementScript(options: {
     `while kill -0 ${String(options.pid)} 2>/dev/null; do sleep 0.2; done`,
     ...cleanup.slice(0, 1),
     `if ! mv ${shellQuote(options.targetBundle)} ${shellQuote(backup)}; then`,
+    ...stagingCleanup.map((line) => `  ${line}`),
     '  exit 1',
     'fi',
     `if ! mv ${shellQuote(options.stagedBundle)} ${shellQuote(options.targetBundle)}; then`,
@@ -123,6 +136,7 @@ export function replacementScript(options: {
     // bundle in place.
     `  rm -rf ${shellQuote(options.targetBundle)}`,
     `  mv ${shellQuote(backup)} ${shellQuote(options.targetBundle)}`,
+    ...stagingCleanup.map((line) => `  ${line}`),
     '  exit 1',
     'fi',
     ...cleanup,

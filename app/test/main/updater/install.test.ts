@@ -97,6 +97,21 @@ describe('the replacement script', () => {
     expect(script).toContain(`rm -f '/tmp/duty-tracker-update-4242.sh'`)
   })
 
+  it('removes the pending directory on success and on either failure, so none of them is retried', () => {
+    const script = replacementScript({
+      pid: 4242,
+      stagedBundle: '/cache/updater/pending/unpacked/Duty Tracker.app',
+      targetBundle: '/Users/someone/Applications/Duty Tracker.app',
+      pendingDirectory: '/cache/updater/pending',
+      scriptPath: '/tmp/duty-tracker-update-4242.sh'
+    })
+
+    // Once per failure branch, once on the success path: a spent or broken pending update is
+    // gone whichever way the swap went, and the next launch cannot restore it.
+    expect(script.match(/rm -rf '\/cache\/updater\/pending'/g)).toHaveLength(3)
+    expect(script).not.toContain(`rm -f '/cache/updater/pending/update.zip'`)
+  })
+
   it('quotes a path with an apostrophe so the shell does not end the string early', () => {
     expect(shellQuote("/Users/o'brien/Applications/Duty Tracker.app")).toBe(
       `'/Users/o'\\''brien/Applications/Duty Tracker.app'`

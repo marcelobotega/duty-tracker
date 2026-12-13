@@ -56,7 +56,8 @@ afterEach(() => {
 /**
  * The floating notice (#608): the window's one app-level surface, at the top right below the
  * title-bar band. It names the staged version and nothing earlier — main emits `update-ready`
- * once a build is on disk — and dismissal lasts the session.
+ * once a build is on disk — and dismissal is recorded in main for the launch, so it holds in
+ * every window while the staged update (and its install on quit) is untouched.
  */
 describe('the update notice', () => {
   it('stays away until an update has been staged', async () => {
@@ -72,7 +73,7 @@ describe('the update notice', () => {
     await flushPromises()
 
     expect(notice()?.textContent).toContain('Updated to v1.1.0')
-    expect(notice()?.textContent).toContain('Restart to apply.')
+    expect(notice()?.textContent).toContain('Restart to apply — or quit while automatic updates are on, and it installs then and there.')
     expect(notice()?.textContent).toContain('Restart')
     // Floated over the workspace, outside the sidebar: the column could not hold the row.
     expect(notice()?.closest('#app-sidebar')).toBeNull()
@@ -150,7 +151,27 @@ describe('the update notice', () => {
     expect(document.body.querySelectorAll('[data-test="update-restart"]')).toHaveLength(1)
   })
 
-  it('can be dismissed for the session without touching the staged update', async () => {
+  it('hides when main reports the version dismissed elsewhere (the restart dialog’s Later)', async () => {
+    await mountApp()
+
+    emitAppCommand({ type: 'update-ready', version: '1.1.0' })
+    await flushPromises()
+
+    expect(notice()).not.toBeNull()
+
+    emitAppCommand({ type: 'update-dismissed', version: '1.1.0' })
+    await flushPromises()
+
+    expect(notice()).toBeNull()
+  })
+
+  it('can be dismissed for the session without touching the staged update, and main is told', async () => {
+    const dismiss = recording(
+      success({ version: '1.3.0', staged: '1.1.0', dismissed: true, enabled: true })
+    )
+
+    installMockBridge({ ...APP_READS, 'update:dismiss': dismiss })
+
     await mountApp()
 
     emitAppCommand({ type: 'update-ready', version: '1.1.0' })
@@ -161,6 +182,7 @@ describe('the update notice', () => {
       ?.click()
     await flushPromises()
 
+    expect(dismiss).toHaveBeenCalledOnce()
     expect(notice()).toBeNull()
   })
 })

@@ -31,17 +31,21 @@ export interface AppTray {
  * The template image macOS paints in the menu-bar's own colour: black pixels whose alpha is the
  * glyph, so the same file reads correctly on a light and a dark menu bar.
  */
-export function trayIconPath(isPackaged: boolean, appPath: string, resourcesPath: string): string {
-  // The packaged path is where electron-builder puts `extraResources` (#508); the checkout keeps the
-  // same directory under the app root.
-  return isPackaged
-    ? join(resourcesPath, 'tray', 'dutyTemplate.png')
-    : join(appPath, 'resources', 'tray', 'dutyTemplate.png')
+/** Where electron-builder puts `extraResources` (#508). */
+export function packagedTrayIconPath(resourcesPath: string): string {
+  return join(resourcesPath, 'tray', 'dutyTemplate.png')
+}
+
+/** The checkout keeps the same directory under the app root. */
+export function checkoutTrayIconPath(appPath: string): string {
+  return join(appPath, 'resources', 'tray', 'dutyTemplate.png')
 }
 
 export function createAppTray(options: AppTrayOptions): AppTray {
   const icon = nativeImage.createFromPath(
-    trayIconPath(app.isPackaged, app.getAppPath(), process.resourcesPath)
+    app.isPackaged
+      ? packagedTrayIconPath(process.resourcesPath)
+      : checkoutTrayIconPath(app.getAppPath())
   )
   // The filename already ends in `Template`; saying it again is harmless and keeps the intent
   // explicit if the asset is ever renamed.

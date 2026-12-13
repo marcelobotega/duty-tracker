@@ -53,7 +53,8 @@ vi.mock('electron', () => ({
   nativeImage: { createFromPath }
 }))
 
-const { TRAY_ID, createAppTray, trayIconPath } = await import('../../../src/main/platform/tray')
+const { TRAY_ID, createAppTray, packagedTrayIconPath, checkoutTrayIconPath } =
+  await import('../../../src/main/platform/tray')
 
 const PERIOD = {
   id: 7,
@@ -111,9 +112,13 @@ describe('the tray icon', () => {
   })
 
   it('finds the packaged icon beside the app resources', () => {
-    expect(trayIconPath(true, '/app', '/Applications/Duty Tracker.app/Contents/Resources')).toBe(
+    expect(packagedTrayIconPath('/Applications/Duty Tracker.app/Contents/Resources')).toBe(
       '/Applications/Duty Tracker.app/Contents/Resources/tray/dutyTemplate.png'
     )
+  })
+
+  it('finds the checkout icon under the app root', () => {
+    expect(checkoutTrayIconPath('/app')).toBe('/app/resources/tray/dutyTemplate.png')
   })
 
   it('shows the status as a tooltip and refreshes it every minute', () => {

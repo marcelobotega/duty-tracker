@@ -74,6 +74,17 @@ is written to a folder the account owns, and a `curl` download carries no `com.a
 attribute, so there is nothing for Gatekeeper to assess. A `.zip` fetched in a browser is the other
 path, and macOS quarantines that one, so its first launch goes through *Open Anyway*.
 
+Options travel after `sh -s --` (a bare `| sh` discards them): `sh -s -- --help` prints usage and
+exits, `sh -s -- --version 0.1.8` reads that tag's own `latest.json` instead of the latest release's —
+the same size/SHA-256 checks, against the pinned release — and `sh -s -- --no-launch` installs without
+opening the app. An unknown option or a malformed `--version` (anything but `MAJOR.MINOR.PATCH`, a
+leading `v` aside) prints usage to stderr and exits 2 without downloading anything. Progress steps go
+to stderr (a curl progress bar only when stderr is a terminal; color likewise only on terminal streams,
+and `NO_COLOR`/`TERM=dumb` disable it outright), and the result with the next steps goes to
+stdout. When an install already exists the installer names its version (`Replacing Duty Tracker 0.1.8
+with 0.1.9`) by reading the bundle's `Info.plist`, but still reinstalls — re-running the command is the
+repair path when an update cannot replace the bundle, pinned or not.
+
 The installer checks the download against the manifest; unlike the updater it cannot verify the
 manifest's ed25519 signature (that needs the compiled-in public key), so TLS to the release host is
 what authenticates a first install. The installer is safe to re-run; that is also the fallback when

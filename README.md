@@ -84,7 +84,9 @@ curl -fsSL https://github.com/marcelorodrigo/duty-tracker/releases/latest/downlo
 ```
 
 The same command is the way back if the app reports a failed update: it replaces the installed copy
-and keeps your data. To uninstall, delete `~/Applications/Duty Tracker.app` — and
+and keeps your data. Pass options after `sh -s --` — `sh -s -- --help` lists them all: `--version
+0.1.8` installs that release instead of the latest (the way back to a known-good copy), and
+`--no-launch` installs without opening the app. To uninstall, delete `~/Applications/Duty Tracker.app` — and
 `~/Library/Application Support/Duty Tracker` too, only if the data should go with it.
 
 Windows and Linux builds are not released yet (#514, #515).

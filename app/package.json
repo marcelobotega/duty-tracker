@@ -35,7 +35,7 @@
     "icons:tray": "node scripts/make-tray-icons.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "^1.89.0",
+    "@lucide/vue": "^1.90.0",
     "@pinia/colada": "^2.0.2",
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/vue": "^0.1.0-beta.25",

@@ -31,9 +31,10 @@ APPLICATIONS_DIR="${DUTY_TRACKER_APPLICATIONS_DIR:-$HOME/Applications}"
 # NO_COLOR / TERM=dumb opt out of color entirely; each helper additionally paints only onto a
 # terminal stream, so piped output stays plain and logs parse cleanly.
 if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != 'dumb' ]; then
-  accent="$(printf '\033[34m')"
-  danger="$(printf '\033[31m')"
-  good="$(printf '\033[32m')"
+  # Bold variants, not the dim base colors: those are barely legible on dark themes.
+  accent="$(printf '\033[1;34m')"
+  danger="$(printf '\033[1;31m')"
+  good="$(printf '\033[1;32m')"
   reset="$(printf '\033[0m')"
 else
   accent=''
@@ -215,12 +216,10 @@ else
   size_display="$size bytes"
 fi
 info "Downloading Duty Tracker $version ($size_display)"
-download_progress='-s'
-if [ -t 2 ]; then
-  download_progress='--progress-bar'
-fi
 archive="$work/update.zip"
-curl -fL "$download_progress" --connect-timeout 10 --retry 3 --retry-delay 2 --retry-all-errors "$url" -o "$archive" ||
+# No `--progress-bar`: curl draws it as wide as the terminal and appends its error text to the bar's
+# line, so a failed download wraps and drifts over the next lines. `-s` keeps every message whole.
+curl -fsSL --connect-timeout 10 --retry 3 --retry-delay 2 --retry-all-errors "$url" -o "$archive" ||
   fail "could not download $url"
 
 actual_size="$(wc -c <"$archive" | tr -d '[:space:]')"

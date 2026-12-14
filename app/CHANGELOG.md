@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.9...v0.1.10) (2026-12-14)
+
+
+### Bug Fixes
+
+* **app:** give the install script a proper interface ([#720](https://github.com/marcelorodrigo/duty-tracker/issues/720)) ([197ecc0](https://github.com/marcelorodrigo/duty-tracker/commit/197ecc0a8b4d7d268b3055a90e5d040a99d9a44f))
+
 ## [0.1.9](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.8...v0.1.9) (2026-12-13)
 
 

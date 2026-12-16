@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.11](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.10...v0.1.11) (2026-12-14)
+
+
+### Bug Fixes
+
+* **app:** legible installer colors and no drifting download bar ([#728](https://github.com/marcelorodrigo/duty-tracker/issues/728)) ([a00f0aa](https://github.com/marcelorodrigo/duty-tracker/commit/a00f0aaad610f516791affb81f333bb969246894))
+
 ## [0.1.10](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.9...v0.1.10) (2026-12-14)
 
 

@@ -37,6 +37,9 @@ export const operationNames = [
   'compensationRates:update',
   'compensationRates:delete',
   'calendarFeed:preview',
+  // The window's clipboard: main owns the write because the renderer denies every Chromium
+  // permission check, and a copied report is the MyHR extension's paste.
+  'clipboard:writeText',
   // Settings → Data (#612): the version line, the check it asks for, and the swap the staged build
   // offers. The menu, the tray and the launch timer keep checking in main.
   'update:status',

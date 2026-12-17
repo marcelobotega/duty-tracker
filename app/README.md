@@ -564,7 +564,8 @@ all.
 - **Operations.** The bridge exposes profile create/get/update/delete; period list/get/create/update/
   delete and holiday read/replace; day-entry, earnings and report calculations; rate list/create/
   update/delete; incident log/list/get/update/delete and overtime calculation; calendar-feed preview;
-  clock read; first-run status/complete/reset; and the appearance preference's read/write.
+  clock read; first-run status/complete/reset; the appearance preference's read/write; and the one
+  clipboard write the report's copy uses (`clipboard:writeText`).
   Profile days answer in calendar order whichever order the request used. Pagination takes `page`
   and `size` with documented defaults and bounds, and `sort` accepts `field`, `-field`,
   `field,asc|desc` or several sort keys joined with `;`. Sort fields are restricted by a whitelist;
@@ -877,7 +878,9 @@ The renderer is a Vue application with hash-based routing, Pinia state and the `
   (`Monday-Saturday`, `Sunday/Holiday`) because that is a cell a reader matches against a dropdown,
   and an allowance line keeps the screen's `50% allowance`, because MyHR offers two option names for
   a bracket and the report does not know which one a reader's form shows. The action slot holds
-  `Enter in MyHR`, which opens the report's walk. Fixed column widths are dimensioned where they
+  `Copy for MyHR`, which serializes the answer as JSON and writes it through `clipboard:writeText`
+  (the renderer's `navigator.clipboard` is denied with every other permission), and `Enter in MyHR`,
+  which opens the report's walk. Fixed column widths are dimensioned where they
   are declared, in each segment's `STANDBY_COLUMNS`: a fixed column is its longest printable
   line — a two-digit day's date (`25 May 2026`), `Wednesday`, the hours figure with its
   `Capped at 15h` badge before it on one line, and the amount figure — plus the cell's 12 px

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import AppAlert from '~/components/AppAlert.vue'
 import AppBadge from '~/components/AppBadge.vue'
 import AppButton from '~/components/AppButton.vue'
 import AppDataDisplay from '~/components/AppDataDisplay.vue'
 import ReportWalkSheet from '~/components/ReportWalkSheet.vue'
+import { useMyhrCopy } from '~/composables/useMyhrCopy'
 import { useOnCallPeriodReport } from '~/composables/useOnCallPeriodReport'
 import { useReportWalk } from '~/composables/useReportWalk'
 import type { DataDisplayColumn } from '~/types/data-display'
@@ -20,7 +21,8 @@ import {
 
 /**
  * The `Report` segment (#610, #613): the minimal summary, the one fixed time-for-time note, the
- * standby and overtime displays, and the walk the header's `Enter in MyHR` opens. No total.
+ * standby and overtime displays, and the walk the header's `Enter in MyHR` opens. The same answer
+ * arms the header's `Copy for MyHR`. No total.
  *
  * The report is one answer from `onCallPeriods:getReport` — the day entries, the holidays the
  * calculation priced and the overtime lines already grouped by date, option and allowance
@@ -35,6 +37,13 @@ const props = defineProps<{ periodId: number }>()
 
 const { report, pending, error, refetch } = useOnCallPeriodReport(() => props.periodId)
 const { open } = useReportWalk()
+const { setReport, reset: resetCopy } = useMyhrCopy()
+
+// The header's `Copy for MyHR` copies this answer, so the module-owned value follows the query: the
+// first answer arms the action, a period change replaces the value, and a failed read clears it.
+watch(report, setReport, { immediate: true })
+
+onBeforeUnmount(resetCopy)
 
 // The Earnings segment's standby widths: the longest date, `Wednesday`, and the hours figure
 // with its `Capped at 15h` badge before it, each plus the cell padding (see that segment's

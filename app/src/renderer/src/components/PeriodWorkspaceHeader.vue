@@ -9,7 +9,8 @@ import { formatDate, formatDateTime, periodStatus } from '~/utils/dates'
 /**
  * The period workspace's header (#610, #611, #613): the range, the exact handover, the one state
  * badge, the segment's actions and the only navigation inside a period. `Report` swaps the incident
- * action for `Enter in MyHR`, the walk's keyboard-first primary control.
+ * action for `Copy for MyHR` and `Enter in MyHR`, the walk's keyboard-first primary control. The
+ * copy is the same answer as JSON, for the MyHR extension's paste.
  *
  * It is one component because `Current` and `/oncall/:id` are one workspace: the current screen
  * resolves which period is current, this draws it, and the segment control is what tells the two
@@ -26,17 +27,20 @@ const props = withDefaults(
     selected: string
     /** A period that has not started cannot hold an incident, so the header offers no action for one. */
     canLog?: boolean
+    /** The report segment's answer is loaded, so there is something to copy for MyHR. */
+    canCopy?: boolean
     /** The title and line the header carries when there is no period to draw. */
     heading?: string
     subheading?: string
   }>(),
-  { period: undefined, canLog: false, heading: '', subheading: '' }
+  { period: undefined, canLog: false, canCopy: false, heading: '', subheading: '' }
 )
 
 const emit = defineEmits<{
   select: [name: string]
   log: []
   walk: []
+  copy: []
   edit: []
 }>()
 
@@ -85,6 +89,15 @@ const handover = computed(() =>
       </div>
 
       <div class="app-workspace__actions">
+        <AppButton
+          v-if="period && selected === 'period-report'"
+          icon="copy"
+          data-test="copy-for-myhr"
+          :disabled="!canCopy"
+          @click="emit('copy')"
+        >
+          Copy for MyHR
+        </AppButton>
         <AppButton
           v-if="period && selected === 'period-report'"
           variant="primary"

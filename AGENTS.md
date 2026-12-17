@@ -18,6 +18,9 @@ packaging, updater.
   app's golden suite replays, so they live at the repo root and CI is path-filtered on `fixtures/**`.
 - `.agents/skills/` — vendored agent skills (`tailwindcss`, `vitest`, `vue-best-practices`,
   `ui-sdk`), pinned by `skills-lock.json`. They apply to the renderer.
+- `extension/` — a zero-build Manifest V3 Chrome extension for MyHR, with no server and no HTTP
+  requests: it pastes the report JSON copied by the app's `Copy for MyHR`. Tested by
+  `./extension/test.sh`; the live browser suite is `extension/e2e/myhr-e2e.js`.
 - `.github/` — CI, release and PR-title workflows.
 
 Always `cd app` first. Nothing builds from the repo root.

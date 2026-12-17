@@ -79,8 +79,9 @@ When you are called to act on an incident, log when it started and stopped. The 
 
 ### Generate an HR submission report
 
-At the end of the on-call period, open the Report segment for the entries to enter in MyHR. **Enter
-in MyHR** walks through them one at a time:
+At the end of the on-call period, open the Report segment for the entries to enter in MyHR. **Copy
+for MyHR** copies the whole report as JSON to the clipboard, ready for a MyHR helper that pastes it;
+**Enter in MyHR** walks through the entries one at a time:
 
 - One entry per standby day, with its plan (`NL Allowances - Standby allowance`), option, date, and hours
 - One entry per overtime block, with its plan (`NL Overtime Hours`), option, date, and hours

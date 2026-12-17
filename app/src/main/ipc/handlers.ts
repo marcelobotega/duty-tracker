@@ -19,6 +19,7 @@ import type { UpdateOutcome } from '../updater/check'
 import type { UpdateCheckResult } from '../../contract/update'
 import { createThemeHandlers, type ThemeApplier } from '../usecase/theme'
 import { createUpdateSettingsHandlers } from '../usecase/update-settings'
+import { writeClipboardText } from '../platform/clipboard'
 
 /**
  * The operations this build answers, each wired to the use case that implements it. `OperationHandlers`
@@ -36,7 +37,8 @@ export function createHandlers(
   calendarFeed: CalendarFeedGateway,
   applyTheme: ThemeApplier,
   updates: UpdateService = noUpdateService(),
-  onSidebarState: (open: boolean | null) => void = () => {}
+  onSidebarState: (open: boolean | null) => void = () => {},
+  writeClipboard: (text: string) => void = writeClipboardText
 ): OperationHandlers {
   return {
     ...createProfileHandlers(store.profile, clock),
@@ -108,6 +110,11 @@ export function createHandlers(
     ...createUpdateSettingsHandlers(store.settings, updates),
     'sidebar:set': ({ open }) => {
       onSidebarState(open)
+    },
+    // The one write that leaves the app's own data: the report's JSON goes to the system clipboard,
+    // where the MyHR extension pastes it.
+    'clipboard:writeText': ({ text }) => {
+      writeClipboard(text)
     }
   }
 }

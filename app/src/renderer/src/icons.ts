@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Clock,
   Coins,
+  Copy,
   Database,
   Download,
   Ellipsis,
@@ -65,6 +66,8 @@ export const ICONS = {
   incident: FileText,
   earnings: Coins,
   report: ClipboardList,
+  /** Repeating a value into another surface: the report that is pasted into MyHR. */
+  copy: Copy,
   information: Info,
   /** An address no screen answers. */
   notFound: FileQuestion,

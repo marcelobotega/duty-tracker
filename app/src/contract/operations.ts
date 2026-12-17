@@ -218,6 +218,12 @@ export const operations = {
   'sidebar:set': {
     input: z.object({ open: z.boolean().nullable() }),
     output: z.void()
+  },
+  // The clipboard write the report's `Copy for MyHR` asks for. The text is the report's JSON as the
+  // MyHR extension reads it, and an empty paste is not a value.
+  'clipboard:writeText': {
+    input: z.object({ text: z.string().min(1) }),
+    output: z.void()
   }
 } as const satisfies Record<OperationName, unknown>
 

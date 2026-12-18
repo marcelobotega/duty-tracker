@@ -15,8 +15,7 @@ import (
 )
 
 // Maximum calendar-feed response size in bytes, and the two request deadlines: connection plus
-// headers, then the full body. These are the same numbers as the Electron gateway's
-// JdkClientHttpRequestFactory connection and read deadlines.
+// headers, then the full body.
 const (
 	MaxBodyBytes   = 1024 * 1024
 	ConnectTimeout = 5 * time.Second

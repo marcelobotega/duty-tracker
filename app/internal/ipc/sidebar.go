@@ -13,7 +13,7 @@ type SenderTrust interface {
 }
 
 // SidebarService receives the renderer's sidebar open/closed reports. Only the main window is
-// trusted; a report from any other sender is silently ignored, matching the Electron registrar.
+// trusted; a report from any other sender is silently ignored.
 type SidebarService struct {
 	trust          SenderTrust
 	onSidebarState func(open *bool)

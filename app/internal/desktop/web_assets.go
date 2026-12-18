@@ -22,8 +22,7 @@ type WebAssetsOptions struct {
 }
 
 // WebAssets owns the CSP policy and the asset request chain: request-target origin check, renderer
-// path containment and the fixed-origin dev proxy. It is the app-owned replacement for the
-// Electron protocol handler's containment rules (#741, #768).
+// path containment and the fixed-origin dev proxy (#741, #768).
 type WebAssets struct {
 	options   WebAssetsOptions
 	policy    string

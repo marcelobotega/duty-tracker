@@ -12,8 +12,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// DataDirectoryName is the folder inside the framework data-home path that holds the database,
-// matching the existing Electron userData directory so user data survives the migration.
+// DataDirectoryName is the folder inside the framework data-home path that holds the database. The
+// name is fixed so an existing installation keeps finding its data.
 const DataDirectoryName = "Duty Tracker"
 
 // DatabasePath appends Duty Tracker and the database file to the framework data-home path

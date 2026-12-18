@@ -10,9 +10,8 @@ import (
 )
 
 // The parser's cases, one .ics file per case. The feed is the input, so it lives beside the
-// renderer fixtures where a reader can diff it against a real one; the files are unchanged from the
-// Electron app's suite. The clock is 2026-01-15T10:00:00Z, whose Europe/Amsterdam wall clock is
-// 11:00.
+// renderer fixtures where a reader can diff it against a real one. The clock is
+// 2026-01-15T10:00:00Z, whose Europe/Amsterdam wall clock is 11:00.
 const calendarFeedFixtureDir = "../../frontend/test/fixtures/calendar-feed"
 
 var calendarFeedClock = mustFixedClock("2026-01-15T10:00:00Z")

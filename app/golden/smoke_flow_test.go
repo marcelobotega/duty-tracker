@@ -12,10 +12,10 @@ import (
 )
 
 // TestSmokeFlowThroughRealServices proves the in-app smoke's expected figures and report shape
-// through the real store and IPC service methods, for a fresh migration seed and for a copy of the
-// pre-existing Electron 0.1.11 database (#769).
+// through the real store and IPC service methods, for a fresh migration seed and for a copy of a
+// pre-existing v3 database (#769).
 func TestSmokeFlowThroughRealServices(t *testing.T) {
-	legacy, err := os.ReadFile("../internal/store/testdata/electron-0.1.11.db")
+	legacy, err := os.ReadFile("../internal/store/testdata/legacy-v3.db")
 	if err != nil {
 		t.Fatalf("read legacy fixture: %v", err)
 	}

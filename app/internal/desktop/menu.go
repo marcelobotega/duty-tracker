@@ -33,7 +33,7 @@ const (
 )
 
 // MenuItemSpec is one row of the application menu. Accelerators use Wails' syntax (`Ctrl+Cmd+S`,
-// not Electron's `Control+Command+S`).
+// not `Control+Command+S`).
 type MenuItemSpec struct {
 	ID          string
 	Label       string

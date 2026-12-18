@@ -192,7 +192,7 @@ func TestApplicationMenuPinsEveryShortcutInWailsSyntax(t *testing.T) {
 			continue
 		}
 		if strings.Contains(item.Accelerator, "Control") || strings.Contains(item.Accelerator, "Command") {
-			t.Errorf("accelerator %q uses Electron's Control/Command spelling", item.Accelerator)
+			t.Errorf("accelerator %q uses Control/Command instead of Wails' Ctrl/Cmd", item.Accelerator)
 		}
 		accelerators = append(accelerators, item.Accelerator)
 	}

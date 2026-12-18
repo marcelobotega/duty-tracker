@@ -242,29 +242,6 @@ parent must be writable) and uses `$TMPDIR` for helper files. On a failed swap o
 validation the framework restores the installed bundle from its `.bak` copy. No update touches the
 SQLite database.
 
-### One-time migration for Electron 0.1.11 clients
-
-The last legacy release was Electron 0.1.11. The first Wails release publishes a pure Wails Update
-Manifest only; it carries no legacy manifest fields and is not signed with the old key. An installed
-Electron 0.1.11 client fetches `latest.json`, fails its old schema check and stays working on its
-current build — it is not broken.
-
-Migration is a documented one-time manual step:
-
-1. Quit Duty Tracker.
-2. Re-run the install command once (`curl ... | sh`), or use the versioned install command.
-
-The installer replaces `~/Applications/Duty Tracker.app` in place (same bundle identifier
-`com.marcelorodrigo.dutytracker`, same product/binary/bundle name `Duty Tracker`, single top-level
-`.app`), preserves the database at
-`~/Library/Application Support/Duty Tracker/duty-tracker.db`, and opens the Wails build. The
-existing database is migrated by the same embedded migrations without moving or resetting data; a
-v3 database gets a `.v3.bak` copy after a WAL checkpoint before migration 4 runs. No Gatekeeper
-prompt appears. On the first Wails launch, the app removes only the obsolete legacy updater cache
-subtree `~/Library/Caches/com.marcelorodrigo.dutytracker/updater/`, leaving WebKit caches and the
-data directory untouched. There is no `docs/migration/` directory; this section and the ticket
-specification are the migration guidance.
-
 ### Rollback and recovery
 
 The updater refuses older versions and offers no in-app downgrade or previous-version UI. Rely on
@@ -272,9 +249,7 @@ the framework's backup/restore on a failed swap, and fix a bad release forward. 
 options:
 
 - Re-run the install command to repair/replace the bundle; user data is kept.
-- Reinstall a prior Wails release with `install.sh --version <x.y.z>` (or its published zip);
-  the published 0.1.11 zip remains the legacy manual path if a return to that build is ever
-  required.
+- Reinstall a prior Wails release with `install.sh --version <x.y.z>` (or its published zip).
 - If the store cannot be opened or upgraded, the app creates no window and shows one "Quit" error
   dialog after the run loop starts, logging the underlying error to stderr; restore the database
   from the `.v<n>.bak` copy or a manual backup after quitting.

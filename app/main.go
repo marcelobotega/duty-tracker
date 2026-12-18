@@ -336,12 +336,12 @@ func main() {
 	app.RegisterService(application.NewServiceWithOptions(externalService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(clipboardService, serviceOptions))
 
-	// The old Electron updater staged a bundle in the bundle-id Caches directory. Remove only that
+	// An older build staged pending updates in the bundle-id Caches directory. Remove only that
 	// obsolete updater subtree on launch, leaving WKWebView caches untouched (#738). Smoke runs stay
 	// isolated from the account's caches as well as its database.
 	if !smokeArgs.Enabled {
-		if err := internalupdater.CleanupObsoleteElectronUpdater(application.Path(application.PathCacheHome)); err != nil {
-			log.Printf("[startup] obsolete Electron updater cleanup: %v", err)
+		if err := internalupdater.CleanupObsoleteUpdaterCache(application.Path(application.PathCacheHome)); err != nil {
+			log.Printf("[startup] obsolete updater cache cleanup: %v", err)
 		}
 	}
 

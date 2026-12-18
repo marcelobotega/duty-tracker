@@ -30,6 +30,8 @@ for file in "${files[@]}"; do
   node --check "$file"
   echo "    ok  $rel"
 done
+bash -n "$SCRIPT_DIR/safari/build.sh"
+echo "    ok  safari/build.sh"
 
 node -e "JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'))" "$SCRIPT_DIR/manifest.json"
 echo "    ok  manifest.json"

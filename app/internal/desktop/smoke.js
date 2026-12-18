@@ -26,7 +26,10 @@ async function runSmoke() {
   function plainDecimal(text) {
     const value = String(text)
     if (!value.includes('.')) return value
-    return value.replace(/0+$/, '').replace(/\.$/, '')
+    let end = value.length
+    while (end > 0 && value[end - 1] === '0') end--
+    const trimmed = value.slice(0, end)
+    return trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed
   }
 
   function formatDate(date) {

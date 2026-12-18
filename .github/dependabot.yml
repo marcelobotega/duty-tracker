@@ -6,6 +6,12 @@ updates:
     schedule:
       interval: weekly
 
+  # The Go backend (go.mod and go.sum at app/).
+  - package-ecosystem: gomod
+    directory: /app
+    schedule:
+      interval: weekly
+
   # GitHub Actions
   - package-ecosystem: github-actions
     directory: /

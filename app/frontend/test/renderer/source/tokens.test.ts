@@ -19,7 +19,7 @@ const STYLESHEET_PREFIX = `${relative(RENDERER, STYLESHEETS)}/`
 
 const tokensCss = stripComments(readFileSync(join(STYLESHEETS, 'tokens.css'), 'utf8'))
 
-// The sixteen semantics, in the order `docs/design/tokens.md` names them. The list is the
+// The seventeen semantics, in the order `docs/design/tokens.md` names them. The list is the
 // contract's, not the stylesheet's: a new semantic must be added here as well as to the doc.
 const SEMANTICS = [
   'canvas',
@@ -34,6 +34,7 @@ const SEMANTICS = [
   'scrim',
   'attention',
   'attention-wash',
+  'update',
   'ok',
   'ok-wash',
   'err',

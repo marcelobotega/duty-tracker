@@ -44,10 +44,9 @@ func InternalOrigin(devServerURL string) string {
 	return "wails://" + parsed.Host
 }
 
-// AppRequestTarget returns the path and query of a request for the app's own Wails origin. It is
-// the Go port of the Electron handler's appRequestTarget: another scheme or host (including a
-// look-alike host) has no target, and only the path and query are ever handed to the asset
-// handler or the dev proxy.
+// AppRequestTarget returns the path and query of a request for the app's own Wails origin. Another
+// scheme or host (including a look-alike host) has no target, and only the path and query are ever
+// handed to the asset handler or the dev proxy.
 func AppRequestTarget(requestURL, origin string) (RequestTarget, bool) {
 	requested, err := url.Parse(requestURL)
 	if err != nil || requested.User != nil {

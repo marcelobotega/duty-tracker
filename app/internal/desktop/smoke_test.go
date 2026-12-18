@@ -215,3 +215,11 @@ func TestAttachSmokeScriptInjectsOnceOnNavigationFinished(t *testing.T) {
 		t.Error("stopping AttachSmokeScript did not release the window listener")
 	}
 }
+
+func TestAttachSmokeScriptWithNilWindowReturnsNoop(t *testing.T) {
+	stop := AttachSmokeScript(nil)
+	if stop == nil {
+		t.Fatal("AttachSmokeScript(nil) returned a nil stop function")
+	}
+	stop()
+}

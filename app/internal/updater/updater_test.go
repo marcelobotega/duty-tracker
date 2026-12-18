@@ -47,7 +47,7 @@ func TestPublicKeyReturnsACopy(t *testing.T) {
 	}
 }
 
-func TestCleanupRemovesOnlyTheObsoleteElectronUpdaterSubtree(t *testing.T) {
+func TestCleanupRemovesOnlyTheObsoleteUpdaterSubtree(t *testing.T) {
 	cacheHome := t.TempDir()
 	bundleCaches := filepath.Join(cacheHome, CacheBundleID)
 	webKitFile := filepath.Join(bundleCaches, "WebKit", "NetworkCache", "entry")
@@ -63,8 +63,8 @@ func TestCleanupRemovesOnlyTheObsoleteElectronUpdaterSubtree(t *testing.T) {
 		}
 	}
 
-	if err := CleanupObsoleteElectronUpdater(cacheHome); err != nil {
-		t.Fatalf("CleanupObsoleteElectronUpdater: %v", err)
+	if err := CleanupObsoleteUpdaterCache(cacheHome); err != nil {
+		t.Fatalf("CleanupObsoleteUpdaterCache: %v", err)
 	}
 
 	if _, err := os.Stat(filepath.Join(bundleCaches, "updater")); !os.IsNotExist(err) {
@@ -76,7 +76,7 @@ func TestCleanupRemovesOnlyTheObsoleteElectronUpdaterSubtree(t *testing.T) {
 		}
 	}
 
-	if err := CleanupObsoleteElectronUpdater(cacheHome); err != nil {
+	if err := CleanupObsoleteUpdaterCache(cacheHome); err != nil {
 		t.Fatalf("second cleanup: %v", err)
 	}
 }
@@ -100,8 +100,8 @@ func TestCleanupDoesNotFollowASymlinkedUpdaterDirectory(t *testing.T) {
 		t.Skipf("symlink unsupported: %v", err)
 	}
 
-	if err := CleanupObsoleteElectronUpdater(cacheHome); err != nil {
-		t.Fatalf("CleanupObsoleteElectronUpdater: %v", err)
+	if err := CleanupObsoleteUpdaterCache(cacheHome); err != nil {
+		t.Fatalf("CleanupObsoleteUpdaterCache: %v", err)
 	}
 
 	if _, err := os.Stat(outsideFile); err != nil {
@@ -113,7 +113,7 @@ func TestCleanupDoesNotFollowASymlinkedUpdaterDirectory(t *testing.T) {
 }
 
 func TestCleanupRequiresACacheHome(t *testing.T) {
-	if err := CleanupObsoleteElectronUpdater(""); err == nil {
-		t.Fatal("CleanupObsoleteElectronUpdater(\"\") succeeded, want an error")
+	if err := CleanupObsoleteUpdaterCache(""); err == nil {
+		t.Fatal("CleanupObsoleteUpdaterCache(\"\") succeeded, want an error")
 	}
 }

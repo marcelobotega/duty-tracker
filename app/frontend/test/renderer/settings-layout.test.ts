@@ -8,7 +8,7 @@ import { HISTORY_PAGE, NOW, PROFILE, RATE_PAGE } from './support/data'
 import { SET_UP, installMockBridge, success } from './support/mock-bridge'
 
 /**
- * Settings (#676): four panes and one navigation surface. While a pane is open the shell's sidebar
+ * Settings (#676): five panes and one navigation surface. While a pane is open the shell's sidebar
  * holds the Settings navigation instead of the source list, so the workspace is a document with a
  * single `h1` naming the pane rather than a screen with a tab strip under its title.
  */
@@ -21,7 +21,13 @@ const PANES = [
     path: '/settings/feed',
     text: 'Incident.io calendar feed URL'
   },
-  { label: 'Data', route: 'settings-data', path: '/settings/data', text: 'Start over' }
+  { label: 'Data', route: 'settings-data', path: '/settings/data', text: 'Start over' },
+  {
+    label: 'Updates',
+    route: 'settings-updates',
+    path: '/settings/updates',
+    text: 'Current version'
+  }
 ] as const
 
 async function mountAt(path = '/settings/profile') {
@@ -86,7 +92,7 @@ afterEach(() => {
 })
 
 describe('the Settings sidebar', () => {
-  it('replaces the lockup and the source list with Back, the heading and the four panes', async () => {
+  it('replaces the lockup and the source list with Back, the heading and the five panes', async () => {
     const { wrapper } = await mountAt()
     const nav = settingsNav(wrapper)
 

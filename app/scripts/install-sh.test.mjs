@@ -445,14 +445,14 @@ describe('scripts/install.sh', () => {
     assert.equal(readFileSync(join(installed, 'Contents/MacOS/bundle'), 'utf8').trim(), 'bundle 1')
   })
 
-  it('replaces an Electron-era bundle in place and preserves the database directory', () => {
+  it('replaces an existing bundle in place and preserves the database directory', () => {
     const files = workspace()
     const installed = join(files.applications, 'Duty Tracker.app')
     const dataDir = join(files.home, 'Library/Application Support/Duty Tracker')
     const database = join(dataDir, 'duty-tracker.db')
 
     mkdirSync(join(installed, 'Contents/Resources'), { recursive: true })
-    writeFileSync(join(installed, 'Contents/Resources/app.asar'), 'old electron')
+    writeFileSync(join(installed, 'Contents/Resources/app.asar'), 'old bundle')
     mkdirSync(dataDir, { recursive: true })
     writeFileSync(database, 'existing duty history')
 

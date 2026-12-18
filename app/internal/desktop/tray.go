@@ -39,26 +39,31 @@ func (t *timeTicker) Stop()                  { t.ticker.Stop() }
 
 // TrayOptions wires the tray to its store read, window actions and platform factory.
 type TrayOptions struct {
-	ReadCurrent  func() CurrentOnCall
-	Actions      TrayMenuActions
-	ToggleWindow func()
-	NewTray      func() (TrayRuntime, error)
-	NewTicker    func(time.Duration) TrayTicker
-	BuildMenu    func(rows []TrayMenuRow) *application.Menu
-	Icon         []byte
+	ReadCurrent     func() CurrentOnCall
+	ReadUpdateReady func() bool
+	Actions         TrayMenuActions
+	ToggleWindow    func()
+	NewTray         func() (TrayRuntime, error)
+	NewTicker       func(time.Duration) TrayTicker
+	BuildMenu       func(rows []TrayMenuRow, ready bool) *application.Menu
+	Icon            []byte
+	UpdateIcon      []byte
 }
 
 // AppTray is the menu-bar extra (#506): left click toggles the window, right click opens its
 // status menu, and a ticker plus window-focus events refresh the status.
 type AppTray struct {
-	mu        sync.Mutex
-	runtime   TrayRuntime
-	options   TrayOptions
-	icon      []byte
-	buildMenu func(rows []TrayMenuRow) *application.Menu
-	ticker    TrayTicker
-	done      chan struct{}
-	destroyed bool
+	mu          sync.Mutex
+	runtime     TrayRuntime
+	options     TrayOptions
+	icon        []byte
+	updateIcon  []byte
+	iconApplied bool
+	lastReady   bool
+	buildMenu   func(rows []TrayMenuRow, ready bool) *application.Menu
+	ticker      TrayTicker
+	done        chan struct{}
+	destroyed   bool
 }
 
 // CreateAppTray builds the status item. A setup failure destroys the half-built runtime so no
@@ -82,9 +87,15 @@ func CreateAppTray(options TrayOptions) (tray *AppTray, err error) {
 	if len(icon) == 0 {
 		icon = TrayIconPNG()
 	}
+	updateIcon := options.UpdateIcon
+	if len(updateIcon) == 0 {
+		updateIcon = TrayUpdateIconPNG()
+	}
 	buildMenu := options.BuildMenu
 	if buildMenu == nil {
-		buildMenu = BuildWailsTrayMenu
+		buildMenu = func(rows []TrayMenuRow, _ bool) *application.Menu {
+			return BuildWailsTrayMenu(rows)
+		}
 	}
 	newTicker := options.NewTicker
 	if newTicker == nil {
@@ -94,11 +105,12 @@ func CreateAppTray(options TrayOptions) (tray *AppTray, err error) {
 	}
 
 	result := &AppTray{
-		runtime:   runtime,
-		options:   options,
-		icon:      append([]byte(nil), icon...),
-		buildMenu: buildMenu,
-		done:      make(chan struct{}),
+		runtime:    runtime,
+		options:    options,
+		icon:       append([]byte(nil), icon...),
+		updateIcon: append([]byte(nil), updateIcon...),
+		buildMenu:  buildMenu,
+		done:       make(chan struct{}),
 	}
 
 	defer func() {
@@ -109,7 +121,6 @@ func CreateAppTray(options TrayOptions) (tray *AppTray, err error) {
 		}
 	}()
 
-	runtime.SetTemplateIcon(result.icon)
 	runtime.OnClick(func() {
 		if options.ToggleWindow != nil {
 			options.ToggleWindow()
@@ -144,7 +155,8 @@ func (t *AppTray) loop() {
 	}
 }
 
-// Refresh rereads the current period and installs a fresh menu, so the next open cannot be stale.
+// Refresh rereads the current period and update-ready state and installs a fresh menu and icon,
+// so the next open cannot be stale.
 func (t *AppTray) Refresh() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -152,8 +164,19 @@ func (t *AppTray) Refresh() {
 		return
 	}
 
-	rows := TrayMenuTemplate(t.options.ReadCurrent(), t.options.Actions)
-	menu := t.buildMenu(rows)
+	ready := t.options.ReadUpdateReady != nil && t.options.ReadUpdateReady()
+	if !t.iconApplied || ready != t.lastReady {
+		icon := t.icon
+		if ready {
+			icon = t.updateIcon
+		}
+		t.runtime.SetTemplateIcon(icon)
+		t.iconApplied = true
+		t.lastReady = ready
+	}
+
+	rows := TrayMenuTemplate(t.options.ReadCurrent(), t.options.Actions, ready)
+	menu := t.buildMenu(rows, ready)
 	t.runtime.SetMenu(menu)
 }
 

@@ -15,8 +15,8 @@ type Migration struct {
 	SQL     string
 }
 
-// Migrations are every migration the app knows, in the order they are applied. The SQL files are
-// embedded unchanged from the Electron store, so both apps write the same schema.
+// Migrations are every migration the app knows, in the order they are applied. The SQL files stay
+// fixed once shipped, so an existing database upgrades to the same schema.
 var Migrations = []Migration{
 	{Version: 1, Name: "schema", SQL: readMigration("001-schema.sql")},
 	{Version: 2, Name: "seed", SQL: readMigration("002-seed.sql")},

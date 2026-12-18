@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Settings' four panes and their layout consume the `App*` layer only (#612): no Nuxt UI tag and no
- * Nuxt UI import may survive in any of them. The four panes are one list (#676), so the sidebar and
+ * Settings' five panes and their layout consume the `App*` layer only (#612): no Nuxt UI tag and no
+ * Nuxt UI import may survive in any of them. The five panes are one list (#676), so the sidebar and
  * the layout that titles the pane read `SETTINGS_PANES` rather than naming a route each.
  *
  * It is a source check rather than a render assertion, because a bare `UButton` renders as happily
@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest'
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), '../../../src/pages')
 const COMPONENTS = join(PAGES, '../components')
 
-/** The layout, its sidebar navigation, its four panes, and the components the panes render. */
+/** The layout, its sidebar navigation, its five panes, and the components the panes render. */
 const SCREENS: readonly { file: string, path: string }[] = [
   { file: 'SettingsLayout.vue', path: join(PAGES, 'SettingsLayout.vue') },
   { file: 'SettingsSourceList.vue', path: join(COMPONENTS, 'SettingsSourceList.vue') },
@@ -24,6 +24,7 @@ const SCREENS: readonly { file: string, path: string }[] = [
   { file: 'SettingsAllowancePage.vue', path: join(PAGES, 'SettingsAllowancePage.vue') },
   { file: 'SettingsFeedPage.vue', path: join(PAGES, 'SettingsFeedPage.vue') },
   { file: 'SettingsDataPage.vue', path: join(PAGES, 'SettingsDataPage.vue') },
+  { file: 'SettingsUpdatesPage.vue', path: join(PAGES, 'SettingsUpdatesPage.vue') },
   { file: 'ProfileForm.vue', path: join(COMPONENTS, 'ProfileForm.vue') },
   { file: 'AllowanceTable.vue', path: join(COMPONENTS, 'AllowanceTable.vue') },
   { file: 'AllowanceCell.vue', path: join(COMPONENTS, 'AllowanceCell.vue') }
@@ -75,7 +76,7 @@ describe('the one list of panes (#676)', () => {
   it('is `SETTINGS_PANES` in the destinations module', () => {
     const destinations = readFileSync(join(PAGES, '../destinations.ts'), 'utf8')
 
-    expect(destinations.match(/name: 'settings-/g) ?? []).toHaveLength(4)
+    expect(destinations.match(/name: 'settings-/g) ?? []).toHaveLength(5)
   })
 
   it.each([
@@ -83,13 +84,13 @@ describe('the one list of panes (#676)', () => {
     ['the sidebar', SIDEBAR]
   ])('%s names no pane route of its own', (_file, source) => {
     expect(source).toContain("from '~/destinations'")
-    expect(source).not.toMatch(/settings-(profile|allowance|feed|data)/)
+    expect(source).not.toMatch(/settings-(profile|allowance|feed|data|updates)/)
   })
 
-  it('names the four pane routes in the route map and the list only', () => {
+  it('names the five pane routes in the route map and the list only', () => {
     // The palette, the shell and the sidebar read the list; only the router may spell a route out.
     const naming = rendererFiles(join(PAGES, '..'))
-      .filter((file) => /settings-(profile|allowance|feed|data)/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /settings-(profile|allowance|feed|data|updates)/.test(readFileSync(file, 'utf8')))
       .map((file) => file.slice(file.lastIndexOf('/') + 1))
       .sort()
 

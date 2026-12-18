@@ -4,7 +4,7 @@ import { RouterView, useRoute } from 'vue-router'
 import { SETTINGS_PANES } from '~/destinations'
 
 /**
- * `/settings` (#612, #676): a destination of four panes whose navigation is the shell's sidebar, not
+ * `/settings` (#612, #676): a destination of five panes whose navigation is the shell's sidebar, not
  * this document. The panes are `SETTINGS_PANES`, and the sidebar draws the same list, so a pane is
  * named in exactly one place.
  *

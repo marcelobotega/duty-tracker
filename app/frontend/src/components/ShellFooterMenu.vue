@@ -12,6 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '~/components/AppIcon.vue'
 import { useSidebar } from '~/composables/useSidebar'
+import { useUpdatesStore } from '~/composables/useUpdates'
 import { SETTINGS_PANES } from '~/destinations'
 
 /**
@@ -23,6 +24,8 @@ import { SETTINGS_PANES } from '~/destinations'
 const route = useRoute()
 const router = useRouter()
 const sidebar = useSidebar()
+const updates = useUpdatesStore()
+const updateReady = computed(() => updates.ready)
 
 const TRIGGER_ID = 'settings-menu-trigger'
 
@@ -127,6 +130,12 @@ watch(anchored, (shown) => {
               data-test="settings-menu-trigger"
             >
               <AppIcon name="settings" />
+              <span
+                v-if="updateReady"
+                class="app-notice-dot app-shell__footer-dot"
+                data-test="update-dot"
+                aria-hidden="true"
+              />
             </MenuTrigger>
           </template>
         </TooltipTrigger>
@@ -165,6 +174,12 @@ watch(anchored, (shown) => {
             <AppIcon :name="pane.icon" />
           </MenuItemIcon>
           {{ pane.label }}
+          <span
+            v-if="pane.updateReadyDot === true && updateReady"
+            class="app-notice-dot app-menu__item-dot"
+            data-test="update-dot"
+            aria-hidden="true"
+          />
         </MenuItem>
       </MenuContent>
     </Menu>

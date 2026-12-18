@@ -28,9 +28,7 @@ export function useAppCommands(router: Router): void {
   const stop = window.api.commands.on((command) => {
     switch (command.type) {
       case 'navigate':
-        if (isAppDestination(command.destination)) {
-          void router.push({ name: DESTINATION_ROUTES[command.destination] })
-        }
+        navigateTo(router, command.destination)
 
         return
       case 'new-period':
@@ -59,30 +57,48 @@ export function useAppCommands(router: Router): void {
 
         return
       case 'log-incident':
-        if (typeof command.periodId === 'number') {
-          void router.push({
-            name: 'period',
-            params: { id: command.periodId },
-            // The detail screen opens its incident dialog and clears this, so a reload does not
-            // reopen it.
-            query: { incident: 'new' }
-          })
-        }
+        openIncidentFor(router, command.periodId)
 
         return
       case 'open-report':
-        if (typeof command.periodId === 'number') {
-          void router.push({
-            name: 'period-report',
-            params: { id: command.periodId }
-          })
-        }
+        openReportFor(router, command.periodId)
 
         return
     }
   })
 
   onScopeDispose(stop)
+}
+
+function navigateTo(router: Router, destination: string | null | undefined): void {
+  if (isAppDestination(destination)) {
+    void router.push({ name: DESTINATION_ROUTES[destination] })
+  }
+}
+
+function openIncidentFor(router: Router, periodId: number | null | undefined): void {
+  if (typeof periodId !== 'number') {
+    return
+  }
+
+  void router.push({
+    name: 'period',
+    params: { id: periodId },
+    // The detail screen opens its incident dialog and clears this, so a reload does not
+    // reopen it.
+    query: { incident: 'new' }
+  })
+}
+
+function openReportFor(router: Router, periodId: number | null | undefined): void {
+  if (typeof periodId !== 'number') {
+    return
+  }
+
+  void router.push({
+    name: 'period-report',
+    params: { id: periodId }
+  })
 }
 
 /**

@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '~/components/AppIcon.vue'
+import { useUpdatesStore } from '~/composables/useUpdates'
 import { SETTINGS_PANES } from '~/destinations'
 
 /**
  * Settings' navigation (#676), drawn in the shell's sidebar in place of the source list while a pane
- * is open: Back to app, the nav's name, and the four panes.
+ * is open: Back to app, the nav's name, and the five panes.
  *
  * A pane is a link, not a mode: a deep link, a reload and open-in-new-window all keep working, and
  * the current one is `--ink` at weight 500 like a current destination — the source list's row, so
@@ -15,6 +17,8 @@ const props = defineProps<{ returnTo: string | null }>()
 
 const route = useRoute()
 const router = useRouter()
+const updates = useUpdatesStore()
+const updateReady = computed(() => updates.ready)
 
 /** Where a history back would land, in the same spelling `returnTo` keeps. None on a fresh mount. */
 function previousAddress(): string | null {
@@ -82,6 +86,12 @@ function backToApp(): void {
         class="app-source-list__icon"
       />
       <span class="app-source-list__label">{{ pane.label }}</span>
+      <span
+        v-if="pane.updateReadyDot === true && updateReady"
+        class="app-notice-dot app-source-list__dot"
+        data-test="update-dot"
+        aria-hidden="true"
+      />
     </RouterLink>
   </nav>
 </template>

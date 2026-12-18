@@ -187,14 +187,16 @@ mirror and no renderer preflight validation.
   (`appearance_darwin.go`) sets `NSApp` appearance to Aqua/DarkAqua/nil; the window canvas colour
   resolves from the preference and tokens (`WindowCanvas`) and repaints on theme writes and OS
   theme changes. No window recreation.
-- Tray: embedded alpha template icon, left click toggles the window, right click opens the status
-  menu, 60 s Go ticker plus window-focus refresh, destroyed on quit, no-tray fallback quits on the
-  last window close. Accepted deviations: no tray tooltip (Wails' `SetTooltip` is a no-op on
-  macOS) and macOS's default menu-bar position each launch (no autosave API).
+- Tray: embedded alpha template icon with a badge variant swapped in while an update is ready, left
+  click toggles the window, right click opens the status menu, 60 s Go ticker plus window-focus
+  refresh, destroyed on quit, no-tray fallback quits on the last window close. Accepted deviations:
+  no tray tooltip (Wails' `SetTooltip` is a no-op on macOS) and macOS's default menu-bar position
+  each launch (no autosave API).
 - Menu: App/File/Edit/View/Window/Help roles and accelerators in Wails syntax (`Ctrl+Cmd+S`),
-  dynamic rebuild when sidebar state changes, native About panel fed by `Info.plist`, Help opens
-  the repository through `external:open`; "Check for Updates…" calls the updater off the main
-  thread. Debug Reload/Developer Tools appear only when unpackaged.
+  dynamic rebuild when sidebar state or update-ready state changes, native About panel fed by
+  `Info.plist`, Help opens the repository through `external:open`; "Check for Updates…" runs the
+  headless updater off the main thread and becomes "Restart & Apply Update…" while an update is
+  ready. Debug Reload/Developer Tools appear only when unpackaged.
 - Dialogs: `internal/desktop/dialogs.go` caps every dialog at four buttons (macOS limit), maps
   title/message and default/cancel explicitly, and uses a channel only where an answer is awaited.
   A store open/migrate failure creates no window and shows one default "Quit" error dialog after
@@ -208,11 +210,17 @@ mirror and no renderer preflight validation.
   allowlist; `target="_blank"` is gone. Keep the threat-model note in mind: same-frame navigation
   away from `wails://` is not prevented or observed on Wails v3.1.x, so CSP + app-owned templates
   with no untrusted/remote content are the containment boundary.
-- Updater: Wails `app.Updater` with the endpoint provider against the pure Wails Update Manifest
-  (`releases/latest/download/latest.json`), the embedded PKIX PEM public key
-  `internal/updater/updater.pub.pem`, fail-closed verification (SHA-512 digest + Ed25519ph
-  signature over the digest) and Wails' built-in update window. No periodic check, no install on
-  quit, no persisted skip and no automatic-updates switch. First Wails launch removes only the
+- Updater: Wails `app.Updater` with `updater.WindowNone` (no framework window), the endpoint
+  provider against the pure Wails Update Manifest (`raw.githubusercontent.com/marcelorodrigo/duty-tracker/updates/latest.json`
+  in packaged builds, an offline provider in development/`--smoke` so those never hit the network),
+  the embedded PKIX PEM public key `internal/updater/updater.pub.pem` and fail-closed verification
+  (SHA-512 digest + Ed25519ph signature over the digest). `internal/desktop/updates.go` owns the
+  schedule: one launch check after first-run setup completes, then hourly while the app runs, plus
+  the persisted `automatic_updates` switch (default on, `app_setting`) and the typed `app:update`
+  status event (`contract.UpdateStatus`); `updates:status`, `updates:check`, `updates:apply` and
+  `updates:setAutomatic` are the IPC operations. The tray/menu row and template icon follow the
+  ready state; the renderer shows the Updates pane, one persistent update toast and the yellow
+  attention dots. No install on quit and no persisted skip. First Wails launch removes only the
   obsolete cache subtree `~/Library/Caches/com.marcelorodrigo.dutytracker/updater/`; WKWebView
   caches and the database are untouched. `AppVersion` is injected from `frontend/package.json` at
   package time (fallback `0.0.0-dev` in direct builds). The release job generates the manifest

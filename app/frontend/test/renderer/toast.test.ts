@@ -88,6 +88,33 @@ describe('the toaster', () => {
     expect(shown()).not.toContain('Incident was not saved')
   })
 
+  it('shows the ready update persistently with Restart & Apply and Dismiss', async () => {
+    vi.useFakeTimers()
+    toaster = createToaster()
+    const applied = vi.fn()
+    toaster('Update ready', {
+      variant: 'update',
+      description: 'Version 1.2.0 is ready to install',
+      apply: applied
+    })
+
+    render(toaster)
+    await flushPromises()
+
+    expect(shown()).toContain('Update ready')
+    expect(shown()).toContain('Version 1.2.0 is ready to install')
+    await vi.advanceTimersByTimeAsync(SUCCESS_DURATION * 10)
+    await flushPromises()
+    expect(shown()).toContain('Update ready')
+
+    const action = wrapper?.findAll('button').find((button) => button.text() === 'Restart & Apply')
+    expect(action).toBeDefined()
+    await action?.trigger('click')
+    await flushPromises()
+
+    expect(applied).toHaveBeenCalledTimes(1)
+  })
+
   it('dismisses a success on its own after four seconds, with no action', async () => {
     vi.useFakeTimers()
     toaster = createToaster()

@@ -84,7 +84,7 @@ const rows = computed(() =>
     startLabel: formatDateTime(period.startDateTime),
     endLabel: formatDateTime(period.endDateTime),
     holidaysLabel:
-      period.holidays
+      (period.holidays ?? [])
         .map((holiday) => holiday.name || `Holiday ${formatDate(holiday.date)}`)
         .join(', ') || undefined
   }))

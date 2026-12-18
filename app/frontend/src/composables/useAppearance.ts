@@ -1,6 +1,6 @@
 import { useQuery } from '@pinia/colada'
 import { computed, type ComputedRef } from 'vue'
-import type { ThemePreference } from '~/contract/theme'
+import { isThemePreference, type ThemePreference } from '~/contract/theme'
 import { themeQuery, useSetTheme } from '~/queries/theme'
 
 export interface UseAppearanceResult {
@@ -22,7 +22,11 @@ export function useAppearance(): UseAppearanceResult {
   const { mutateAsync, isLoading } = useSetTheme()
 
   return {
-    preference: computed<ThemePreference>(() => data.value?.preference ?? 'system'),
+    preference: computed<ThemePreference>(() => {
+      const stored = data.value?.preference
+
+      return isThemePreference(stored) ? stored : 'system'
+    }),
     saving: computed(() => isLoading.value),
     error: computed(() => (state.value.error as Error | null) ?? null),
     async choose(preference: ThemePreference): Promise<void> {

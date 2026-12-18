@@ -55,43 +55,36 @@ const NODE_BUILTINS = [
 
 // One pattern for the specifiers a component may not import at all, static or dynamic. `\/` is an
 // escaped slash: this string becomes the body of an esquery regex (`[value=/.../]`).
-const RESTRICTED_MODULE_PATTERN = `^(node:|electron($|\\/)|(${[...NODE_BUILTINS].join('|')})($|\\/))`
+const RESTRICTED_MODULE_PATTERN = `^(node:|(${[...NODE_BUILTINS].join('|')})($|\\/))`
 
-// The renderer's two reaches it may not make directly: Node and Electron sit behind a named IPC
-// operation (#487). The pattern list is shared so the icon vocabulary's exception keeps the same
-// block on both sides.
+// The renderer reaches Go only through the bound operations, never Node or a direct transport. The
+// pattern list is shared so the icon vocabulary's exception keeps the same block on both sides.
 const RENDERER_IMPORT_RULES = [
   {
     regex: `^(node:|(${[...NODE_BUILTINS].join('|')})($|/))`,
     message:
-      'The renderer has no Node.js: filesystem, process and network work belongs to the main process behind an IPC operation (#487).'
-  },
-  {
-    regex: '^electron($|/)',
-    message:
-      'The sandboxed renderer reaches the main process through a named IPC operation (#487), never Electron directly.'
+      'The renderer has no Node.js: filesystem, process and network work belongs to Go behind a bound operation (#487).'
   }
 ]
 
-// Reading the clock is `src/main/domain/clock.ts`'s job (#488): a `new Date()` in a use case is a
-// time a test cannot freeze, and a wall-clock value the machine's zone can shift. Tests are exempt
-// because a fixed instant is exactly what they need to build.
+// Reading the clock is Go's job (#488): a `new Date()` in the renderer is a time a test cannot
+// freeze, and a wall-clock value the machine's zone can shift. Tests are exempt because a fixed
+// instant is exactly what they need to build.
 const CLOCK_SYNTAX = [
   {
     selector: "NewExpression[callee.name='Date']",
     message:
-      'Read the time through the injected Clock (src/main/domain/clock.ts), never `new Date()` (#488).'
+      'Read the time through the injected Clock in Go, never `new Date()` (#488).'
   },
   {
     selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
     message:
-      'Read the time through the injected Clock (src/main/domain/clock.ts), never `Date.now()` (#488).'
+      'Read the time through the injected Clock in Go, never `Date.now()` (#488).'
   }
 ]
 
 export default defineConfig([
-  // `test/fixtures` is deliberately wrong code: dependency-cruiser is what judges it.
-  globalIgnores(['out/**', 'dist/**', 'bindings/**', 'coverage/**', 'test/fixtures/**', 'playwright-report/**', 'test-results/**']),
+  globalIgnores(['dist/**', 'bindings/**', 'coverage/**']),
   js.configs.recommended,
   tseslint.configs.recommended,
   pluginVue.configs['flat/recommended'],
@@ -106,32 +99,27 @@ export default defineConfig([
     }
   },
   {
-    files: [
-      'src/main/**/*.ts',
-      'src/preload/**/*.ts',
-      'scripts/**/*.mjs',
-      '*.config.mts?',
-      'playwright.config.ts',
-      'e2e/**/*.ts',
-      '.dependency-cruiser.cjs',
-      'test/main/**/*.ts'
-    ],
+    files: ['*.config.mts?', '.dependency-cruiser.cjs', 'eslint.config.mjs'],
     languageOptions: {
       globals: globals.node
     }
   },
   {
-    // The rendering side of the rule, which the renderer block below re-lists next to its own
-    // expression; `ignores` keeps the port itself, the one legitimate reader.
+    // Source checks read the renderer's files as text; they run under Vitest on Node.
+    files: ['test/renderer/source/**/*.ts'],
+    languageOptions: {
+      globals: globals.node
+    }
+  },
+  {
     files: ['src/**/*.ts', 'src/**/*.vue'],
-    ignores: ['src/main/domain/clock.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...CLOCK_SYNTAX]
     }
   },
   {
     files: ['src/**/*.{ts,vue}', 'test/renderer/**/*.{ts,vue}', 'test/browser/**/*.{ts,vue}'],
-    ignores: ['src/main/**', 'src/preload/**'],
+    ignores: ['test/renderer/source/**'],
     languageOptions: {
       globals: globals.browser
     },
@@ -163,7 +151,7 @@ export default defineConfig([
         {
           selector: `ImportExpression > Literal[value=/${RESTRICTED_MODULE_PATTERN}/]`,
           message:
-            'Dynamic imports of Node and Electron are as blocked as static ones: the renderer reaches the main process through a named IPC operation (#487).'
+            'Dynamic imports of Node are as blocked as static ones: the renderer reaches Go through a bound operation (#487).'
         },
         {
           selector: "ImportExpression > Literal[value='@lucide/vue']",
@@ -178,7 +166,7 @@ export default defineConfig([
     // Sonar's S5906 caught `expect(x.length).toBe(n)` in a pull request after the push, because
     // this rule was not in the lane that runs before it (`pnpm lint`). The rule is mechanical, so
     // it lives here rather than in CODING_STANDARDS.md.
-    files: ['test/renderer/**/*.{ts,vue}', 'test/browser/**/*.{ts,vue}', 'test/main/**/*.ts'],
+    files: ['test/renderer/**/*.{ts,vue}', 'test/browser/**/*.{ts,vue}'],
     plugins: { vitest: pluginVitest },
     rules: {
       'vitest/prefer-to-have-length': 'error'
@@ -186,7 +174,7 @@ export default defineConfig([
   },
   {
     // The one file that names a glyph: it imports each concept's icon by name, and the map is what
-    // makes the bundle exactly the concepts. Node and Electron stay banned here as everywhere else.
+    // makes the bundle exactly the concepts. Node stays banned here as everywhere else.
     files: ['src/icons.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: RENDERER_IMPORT_RULES }],
@@ -196,7 +184,7 @@ export default defineConfig([
         {
           selector: `ImportExpression > Literal[value=/${RESTRICTED_MODULE_PATTERN}/]`,
           message:
-            'Dynamic imports of Node and Electron are as blocked as static ones: the renderer reaches the main process through a named IPC operation (#487).'
+            'Dynamic imports of Node are as blocked as static ones: the renderer reaches Go through a bound operation (#487).'
         }
       ]
     }

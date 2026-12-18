@@ -115,7 +115,7 @@ describe('Quick Open', () => {
         calls++
 
         return calls === 1
-          ? success({ ...HISTORY_PAGE, content: [HISTORY_PAGE.content[0]!], totalPages: 2 })
+          ? success({ ...HISTORY_PAGE, content: [(HISTORY_PAGE.content ?? [])[0]!], totalPages: 2 })
           : new Promise(() => {})
       },
       'incidents:list': () =>

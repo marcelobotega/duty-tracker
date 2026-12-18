@@ -5,11 +5,10 @@ dist/
 frontend/dist/*
 !frontend/dist/index.html
 coverage/
+coverage.out
 *.log
 .DS_Store
 .secrets/
-playwright-report/
-test-results/
 
 # Wails
 /app

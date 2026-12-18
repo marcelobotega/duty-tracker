@@ -66,7 +66,7 @@ export function createWailsBridge(): WailsBridge {
   }) as WailsBridge
 }
 
-/** Installs the frozen adapter as window.api. The switch PR invokes this before Vue mounts. */
+/** Installs the frozen adapter as window.api; `main.ts` calls this before Vue mounts. */
 export function installBridge(): WailsBridge {
   const bridge = createWailsBridge()
 

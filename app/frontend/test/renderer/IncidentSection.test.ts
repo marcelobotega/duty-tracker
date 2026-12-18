@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Incident } from '../../src/contract/incident'
-import type { OperationName } from '../../src/contract/operations'
+import type { WailsOperationName } from '~/bridge/operationNames'
 import IncidentSection from '~/components/IncidentSection.vue'
 import { appPlugins } from './support/app'
 import { INCIDENT, INCIDENT_OVERTIME, PERIOD } from './support/data'
@@ -50,7 +50,7 @@ function page(incidents: readonly Incident[], pageNumber: number, totalPages: nu
   }
 }
 
-async function mountSection(answers: Partial<Record<OperationName, BridgeHandler>>) {
+async function mountSection(answers: Partial<Record<WailsOperationName, BridgeHandler>>) {
   installMockBridge({
     'incidents:list': () => success(page([INCIDENT], 0, 1)),
     'incidents:calculate': () => success(INCIDENT_OVERTIME),

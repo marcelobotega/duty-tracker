@@ -9,8 +9,8 @@
   "include": [
     "test/renderer/**/*.ts",
     "test/browser/**/*.ts",
+    "test/fixtures/*.ts",
     "src/**/*.ts",
     "src/**/*.vue"
-  ],
-  "exclude": ["src/main/**", "src/preload/**"]
+  ]
 }

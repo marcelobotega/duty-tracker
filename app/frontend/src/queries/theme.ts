@@ -1,5 +1,5 @@
 import { defineMutation, defineQueryOptions, useMutation, useQueryCache } from '@pinia/colada'
-import type { ThemePreference, ThemeSettings } from '~/contract/theme'
+import { isThemePreference, type ThemePreference, type ThemeSettings } from '~/contract/theme'
 import { api, call, reportFailure } from '~/api'
 import { writeColorScheme } from '~/color-scheme'
 import { QUERY_KEYS } from '~/queries/keys'
@@ -30,7 +30,7 @@ export const useSetTheme = defineMutation(() => {
     mutation: (preference: ThemePreference) => call(() => api().theme.set({ preference })),
     onSuccess: (settings: ThemeSettings, _preference: ThemePreference, context) => {
       reconcileWrite(queryCache, key, context.generation, { confirmed: settings })
-      writeColorScheme(settings.preference)
+      writeColorScheme(isThemePreference(settings.preference) ? settings.preference : 'system')
     },
     onError: (error: unknown, _preference: ThemePreference, context) => {
       reconcileWrite(queryCache, key, context.generation, { previous: context.previous })

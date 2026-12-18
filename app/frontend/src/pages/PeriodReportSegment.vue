@@ -131,12 +131,12 @@ const NOTE =
               <dt>Holidays</dt>
               <dd>
                 <ul
-                  v-if="report.holidays.length > 0"
+                  v-if="(report.holidays ?? []).length > 0"
                   class="app-report-summary__holidays"
                   data-test="holidays"
                 >
                   <li
-                    v-for="holiday in report.holidays"
+                    v-for="holiday in report.holidays ?? []"
                     :key="holiday.date"
                   >
                     {{ holiday.name || 'Holiday' }}

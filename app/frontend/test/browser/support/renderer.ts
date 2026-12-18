@@ -7,7 +7,7 @@ import { vi } from 'vitest'
 import App from '~/App.vue'
 import { usePeriodSheet } from '~/composables/usePeriodSheet'
 import { useSidebar } from '~/composables/useSidebar'
-import type { OperationName } from '~/contract/operations'
+import type { WailsOperationName } from '~/bridge/operationNames'
 import { createAppRouter } from '~/router'
 import { HISTORY_PAGE, NOW, PERIOD, PROFILE, RATE_PAGE } from '../../renderer/support/data'
 import {
@@ -19,7 +19,7 @@ import {
 
 /** A period list with no rows, so Current offers the create action instead of a workspace. */
 export const EMPTY_PAGE = {
-  content: [],
+  content: [] as const,
   page: 0,
   size: 20,
   totalElements: 0,
@@ -28,11 +28,11 @@ export const EMPTY_PAGE = {
 
 /**
  * The real renderer's bridge stub in a browser test: the same operations the happy-dom suites
- * answer, through the real `createBridge`, so the app reaches `window.api` exactly as it does in
- * the window. A suite overrides only the answers its scenario needs.
+ * answer, through the adapter's operation table, so the app reaches `window.api` exactly as it does
+ * in the window. A suite overrides only the answers its scenario needs.
  */
 export function installDefaultBridge(
-  overrides: Partial<Record<OperationName, BridgeHandler>> = {}
+  overrides: Partial<Record<WailsOperationName, BridgeHandler>> = {}
 ): void {
   installMockBridge({
     'setup:status': () => SET_UP,
@@ -43,8 +43,6 @@ export function installDefaultBridge(
     'profile:get': () => success(PROFILE),
     'compensationRates:list': () => success(RATE_PAGE),
     'theme:get': () => success({ preference: 'system' }),
-    'update:status': () =>
-      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true }),
     'sidebar:set': () => success(null),
     ...overrides
   })

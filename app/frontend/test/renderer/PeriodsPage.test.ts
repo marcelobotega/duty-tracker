@@ -124,7 +124,7 @@ describe('the ledger', () => {
 
       return success(
         sort === 'startDateTime'
-          ? { ...HISTORY_PAGE, content: [...HISTORY_PAGE.content].reverse() }
+          ? { ...HISTORY_PAGE, content: [...(HISTORY_PAGE.content ?? [])].reverse() }
           : HISTORY_PAGE
       )
     })
@@ -165,7 +165,7 @@ describe('the ledger', () => {
 
         return new Promise((resolve) => {
           release = () =>
-            resolve(success({ ...HISTORY_PAGE, content: [...HISTORY_PAGE.content].reverse() }))
+            resolve(success({ ...HISTORY_PAGE, content: [...(HISTORY_PAGE.content ?? [])].reverse() }))
         })
       }
     })
@@ -292,7 +292,7 @@ describe('the ledger', () => {
             ? HISTORY_PAGE
             : {
                 ...HISTORY_PAGE,
-                content: HISTORY_PAGE.content.filter((period) => period.id !== PERIOD.id),
+                content: (HISTORY_PAGE.content ?? []).filter((period) => period.id !== PERIOD.id),
                 totalElements: HISTORY_PAGE.totalElements - 1
               }
         ),

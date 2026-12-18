@@ -84,9 +84,7 @@ describe('the sidebar footer’s Settings control (#677)', () => {
     expect(control.classes()).toEqual(
       expect.arrayContaining(['app-button', 'app-button--ghost', 'app-button--icon'])
     )
-    // The footer's only control: the update notice floats at the top right instead.
     expect(control.element.closest('.app-shell__sidebar')).not.toBeNull()
-    expect(wrapper.findAll('.app-shell__sidebar [data-test="update-notice"]')).toHaveLength(0)
   })
 
   it('opens a menu of exactly the four panes, in the sidebar’s order, each with its glyph', async () => {

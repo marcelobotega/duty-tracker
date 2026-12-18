@@ -405,7 +405,7 @@ describe('useCalendarFeed', () => {
 
     await flushPromises()
 
-    const event = CALENDAR_FEED.upcoming[0]!
+    const event = CALENDAR_FEED.upcoming![0]!
 
     await result.logIncident(event)
     expect(log).toHaveBeenCalledWith({
@@ -428,7 +428,7 @@ describe('useCalendarFeed', () => {
     await flushPromises()
 
     // The mutation toasted the refusal; the event stays in the list and the row is not left spinning.
-    await result.logIncident(CALENDAR_FEED.upcoming[0]!)
+    await result.logIncident(CALENDAR_FEED.upcoming![0]!)
     expect(result.logging.value).toBe(false)
   })
 
@@ -444,7 +444,7 @@ describe('useCalendarFeed', () => {
 
     await flushPromises()
 
-    await result.logIncident(CALENDAR_FEED.upcoming[0]!)
+    await result.logIncident(CALENDAR_FEED.upcoming![0]!)
     expect(log).not.toHaveBeenCalled()
   })
 })

@@ -12,6 +12,7 @@ import {
   ThemeService
 } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/ipc/index.js'
 import { ExternalService } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/desktop/index.js'
+import type { WailsOperationName } from './operationNames'
 import type {
   CalendarFeedPreview,
   ClockNowResponse,
@@ -51,9 +52,6 @@ import type {
  * The operations the Go services currently answer, mapped to their generated Wails binding
  * functions. One entry per operation: the compiler rejects an operation added to the signature
  * table without a mapping, a mapping to a renamed/changed generated method, and an extra key.
- *
- * Later vertical slices add their operations and generated models here; until the switch PR the
- * Electron preload remains the packaged bridge.
  */
 type GeneratedOperationSignatures = {
   readonly 'profile:create': (input: EngineerProfileInput) => Promise<EngineerProfileResponse>
@@ -95,7 +93,11 @@ type GeneratedOperationSignatures = {
   readonly 'incidents:delete': (input: IncidentRequest) => Promise<void>
 }
 
-export type WailsOperationName = keyof GeneratedOperationSignatures
+type OperationTable = {
+  readonly [Name in WailsOperationName]: GeneratedOperationSignatures[Name]
+}
+
+export type { WailsOperationName } from './operationNames'
 
 export const wailsOperations = {
   'profile:create': ProfileService.Create,
@@ -131,7 +133,7 @@ export const wailsOperations = {
   'incidents:calculate': IncidentService.Calculate,
   'incidents:update': IncidentService.Update,
   'incidents:delete': IncidentService.Delete
-} satisfies GeneratedOperationSignatures
+} satisfies OperationTable
 
 export type WailsOperationInput<Name extends WailsOperationName> =
   Parameters<GeneratedOperationSignatures[Name]> extends [infer Input, ...unknown[]]

@@ -1,6 +1,4 @@
 allowBuilds:
-  electron: true
-  electron-winstaller: false
   vue-demi: false
 minimumReleaseAgeExclude:
   - '@pinia/colada@2.0.1'

@@ -65,9 +65,7 @@ beforeEach(() => {
     'incidents:list': () => success({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }),
     'profile:get': () => success(PROFILE),
     'compensationRates:list': () => success(RATE_PAGE),
-    'theme:get': () => success({ preference: 'system' }),
-    'update:status': () =>
-      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true })
+    'theme:get': () => success({ preference: 'system' })
   })
 })
 

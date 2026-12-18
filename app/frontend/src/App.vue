@@ -11,21 +11,14 @@ import SetupGate from '~/components/SetupGate.vue'
 import ShellFooterMenu from '~/components/ShellFooterMenu.vue'
 import SourceList from '~/components/SourceList.vue'
 import ToastRegion from '~/components/ToastRegion.vue'
-import UpdateNotice from '~/components/UpdateNotice.vue'
 import { useAppCommands } from '~/composables/useAppCommands'
 import { useSetup } from '~/composables/useSetup'
 import { useSidebar, SIDEBAR_WIDTH } from '~/composables/useSidebar'
-import { useUpdateReady } from '~/composables/useUpdateReady'
 import { isSettingsRoute } from '~/destinations'
 
 // The tray and the application menu reach the window as commands (#506); this is where the shell
 // subscribes, once, for as long as it is mounted.
 useAppCommands(useRouter())
-
-// Above the gate on purpose: the update subscription must exist while the first-run wizard is up, or
-// a build staged before the shell mounted would never be announced (#507). Only the notice itself is
-// drawn in the shell.
-const { version, restarting, restart, dismiss } = useUpdateReady()
 
 const route = useRoute()
 const sidebar = useSidebar()
@@ -269,15 +262,6 @@ onBeforeUnmount(() => {
       <main class="app-shell__workspace">
         <RouterView />
       </main>
-
-      <!-- The staged update (#608), floated at the window's top right: the source-list column
-           is too narrow for its glyph, version and two actions together. -->
-      <UpdateNotice
-        :version="version"
-        :restarting="restarting"
-        @restart="restart"
-        @dismiss="dismiss"
-      />
     </div>
   </SetupGate>
 

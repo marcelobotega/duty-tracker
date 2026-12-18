@@ -10,7 +10,7 @@ import { appPlugins } from './support/app'
  * props are intent, and the surface is a class in `assets/css/app.css`.
  *
  * The native behaviours (the focus trap, the inert background, Escape, the backdrop, focus return)
- * come from the dialog part and are asserted in `e2e/` against a real Chromium.
+ * come from the dialog part and are asserted in `test/browser/` against a real Chromium.
  * Here, through the stubs in `support/environment.ts`, the suite proves that the part mounts, takes
  * focus, reports a dismissal to `v-model:open`, and refuses one while `dismissible` is false.
  */

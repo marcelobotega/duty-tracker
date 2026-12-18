@@ -1,12 +1,12 @@
-import type { DutyTrackerBridge } from '~/contract/bridge'
+import type { WailsBridge } from '~/bridge'
 
 declare global {
   interface Window {
     /**
-     * What the preload exposes (`src/preload/index.ts`). The renderer has no other route to the
-     * main process: no Node, no Electron, no generic invoke.
+     * The renderer bridge installed by `~/bridge` over the generated Wails bindings. The renderer
+     * has no other route to Go: no Node, no generic invoke.
      */
-    readonly api: DutyTrackerBridge
+    readonly api: WailsBridge
   }
 }
 

@@ -1,5 +1,5 @@
 import { vi, type Mock } from 'vitest'
-import type { OperationName } from '../../../src/contract/operations'
+import type { WailsOperationName } from '~/bridge/operationNames'
 import type { ErrorCode, FieldIssue, Result } from '../../../src/contract/result'
 import type { SetupStatus } from '../../../src/contract/setup'
 import { installOperationsBridge } from './bridge'
@@ -9,10 +9,12 @@ export type BridgeHandler = (payload: unknown) => Result<unknown> | Promise<Resu
 
 /**
  * Installs a bridge that answers the operations a test names and rejects the rest. The bridge is
- * built by the real `createBridge`, so a channel the contract does not declare has no method to
- * call, exactly as in the window.
+ * built from the adapter's operation table, so an operation the table does not declare has no
+ * method to call, exactly as in the window.
  */
-export function installMockBridge(answers: Partial<Record<OperationName, BridgeHandler>>): void {
+export function installMockBridge(
+  answers: Partial<Record<WailsOperationName, BridgeHandler>>
+): void {
   installOperationsBridge((channel, payload) => {
     const handler = answers[channel]
 

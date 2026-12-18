@@ -1,6 +1,10 @@
 import { defineMutation, defineQueryOptions, useMutation, useQueryCache } from '@pinia/colada'
-import type { OnCallPeriod, OnCallPeriodList } from '~/contract/on-call-period'
-import type { OperationInput } from '~/contract/operations'
+import type {
+  NewOnCallPeriod,
+  OnCallPeriod,
+  OnCallPeriodList,
+  OnCallPeriodUpdate
+} from '~/contract/on-call-period'
 import { api, call, reportFailure, reportSuccess } from '~/api'
 import { periodListChanged } from '~/composables/usePeriodListRevision'
 import { QUERY_KEYS } from '~/queries/keys'
@@ -27,7 +31,7 @@ export const onCallPeriodQuery = (periodId: number) =>
   })
 
 /** `'YYYY-MM-DDTHH:MM'` at the store's precision, as the operation's schema requires. */
-export type CreateOnCallPeriodVars = OperationInput<'onCallPeriods:create'>
+export type CreateOnCallPeriodVars = NewOnCallPeriod
 
 export const useCreateOnCallPeriod = defineMutation(() => {
   return useMutation({
@@ -38,7 +42,7 @@ export const useCreateOnCallPeriod = defineMutation(() => {
   })
 })
 
-export type UpdateOnCallPeriodVars = OperationInput<'onCallPeriods:update'>
+export type UpdateOnCallPeriodVars = OnCallPeriodUpdate
 
 export const useUpdateOnCallPeriod = defineMutation(() => {
   const queryCache = useQueryCache()

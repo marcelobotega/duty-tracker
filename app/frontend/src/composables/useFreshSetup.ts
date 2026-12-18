@@ -51,7 +51,9 @@ export function useFreshSetup(options: UseFreshSetupOptions): UseFreshSetupResul
   // Empty rather than the seeded value: the seed's rate is a placeholder (`1.00`, the domain's floor),
   // and a first run that could be finished by pressing a button without reading it would ask nothing.
   const hourlyRate = ref('')
-  const workingDays = ref<DayOfWeek[]>([...options.profile.workingDays])
+  const workingDays = ref<DayOfWeek[]>(
+    DAYS_OF_WEEK.filter((day) => options.profile.workingDays?.includes(day) === true)
+  )
   const fieldErrors = ref<Record<string, string>>({})
   const saving = ref(false)
 

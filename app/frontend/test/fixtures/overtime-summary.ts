@@ -1,12 +1,12 @@
 import type { OvertimeEntry } from '../../src/contract/overtime'
 
 /**
- * The inputs and the one sentence `hoursSummary` (`src/main/usecase/incident/calculate.ts`) builds
+ * The inputs and the one sentence `hoursSummary` (`internal/usecase/incident_calculate.go`) builds
  * from them. Earnings incident lines and the standalone `incidents:calculate` answer both carry
  * that sentence; the window prints it and builds nothing itself.
  *
- * The entries are contract-shaped — the text the operation answers with, at scale 4; the main
- * suite builds its `Decimal` entries from the same text. `test/fixtures` holds inputs, not test code.
+ * The entries are contract-shaped — the text the operation answers with, at scale 4; the Go suite
+ * builds its decimal entries from the same text. `test/fixtures` holds inputs, not test code.
  */
 
 /** One base line of a segment priced at no allowance slot. */

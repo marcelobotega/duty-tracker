@@ -79,7 +79,9 @@ export interface UseProfileFormResult {
 }
 
 export function useProfileForm(options: UseProfileFormOptions): UseProfileFormResult {
-  const workingDays = ref<DayOfWeek[]>([...options.profile.workingDays])
+  const workingDays = ref<DayOfWeek[]>(
+    DAYS_OF_WEEK.filter((day) => options.profile.workingDays?.includes(day) === true)
+  )
   const workStartTime = ref(minuteOf(options.profile.workStartTime))
   const workEndTime = ref(minuteOf(options.profile.workEndTime))
   const hourlyRate = ref(options.profile.hourlyRate)

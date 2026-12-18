@@ -244,7 +244,7 @@ describe('the period sheet', () => {
             ? HISTORY_PAGE
             : {
                 ...HISTORY_PAGE,
-                content: HISTORY_PAGE.content.filter((period) => period.id !== PERIOD.id),
+                content: (HISTORY_PAGE.content ?? []).filter((period) => period.id !== PERIOD.id),
                 totalElements: HISTORY_PAGE.totalElements - 1
               }
 

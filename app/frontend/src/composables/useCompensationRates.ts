@@ -30,7 +30,7 @@ export function useCompensationRates() {
   const { mutateAsync: createRate } = useCreateCompensationRate()
 
   async function updateRate(id: number, percentage: string): Promise<void> {
-    const target = data.value?.content.find((rate) => rate.id === id)
+    const target = (data.value?.content ?? []).find((rate) => rate.id === id)
 
     if (target === undefined) {
       // The row the cell was rendered from is no longer in the table, so nothing was written. The

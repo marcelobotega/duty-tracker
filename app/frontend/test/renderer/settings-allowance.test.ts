@@ -62,7 +62,7 @@ function percentageOf(dayType: OvertimeDayType, hour: number): number {
   return hour >= 18 ? 35 : 0
 }
 
-function page(content: readonly CompensationRate[]): CompensationRateList {
+function page(content: readonly CompensationRate[]): CompensationRateList & { content: CompensationRate[] } {
   return {
     content: [...content],
     page: 0,

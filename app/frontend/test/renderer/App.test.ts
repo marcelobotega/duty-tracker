@@ -38,7 +38,7 @@ afterEach(() => {
 /**
  * The shell (#608): the window's frame, not a screen. The header, its theme button and its settings
  * button are gone — the source list is the only navigation — and the three things the contract fixes
- * are the three destinations, the empty title-bar band and the floating update notice.
+ * are the three destinations, the empty title-bar band and the one toast region.
  */
 describe('the shell', () => {
   it('offers exactly the three stateless destinations', async () => {
@@ -92,14 +92,6 @@ describe('the shell', () => {
     // control, not a window button.
     expect(wrapper.find('a[aria-label="Settings"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label^="Switch to "]').exists()).toBe(false)
-  })
-
-  it('keeps no update notice in the sidebar while nothing is staged', async () => {
-    const { wrapper } = await mountApp()
-
-    // The notice floats at the top right when a build is staged; the sidebar never carries it.
-    expect(wrapper.find('#app-sidebar [data-test="update-notice"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="update-notice"]').exists()).toBe(false)
   })
 
   it('mounts the one toast region', async () => {

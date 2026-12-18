@@ -5,7 +5,6 @@ import App from '~/App.vue'
 import { appRoutes } from '~/router'
 import { appPlugins } from './support/app'
 import { HISTORY_PAGE, NOW, PROFILE, RATE_PAGE } from './support/data'
-import { emitAppCommand } from './support/bridge'
 import { SET_UP, installMockBridge, success } from './support/mock-bridge'
 
 /**
@@ -31,8 +30,6 @@ async function mountAt(path = '/settings/profile') {
     'profile:get': () => success(PROFILE),
     'theme:get': () => success({ preference: 'system' }),
     'compensationRates:list': () => success(RATE_PAGE),
-    'update:status': () =>
-      success({ version: '1.3.0', staged: null, dismissed: false, enabled: true }),
     'clock:now': () => success(NOW),
     'onCallPeriods:list': () => success(HISTORY_PAGE)
   })
@@ -98,18 +95,6 @@ describe('the Settings sidebar', () => {
     expect(wrapper.find('nav[aria-label="Destinations"]').exists()).toBe(false)
     // One `h1` per screen, and it names the pane rather than the destination.
     expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Profile'])
-  })
-
-  it('keeps the update notice out of the sidebar, floated at the top right', async () => {
-    const { wrapper } = await mountAt()
-
-    emitAppCommand({ type: 'update-ready', version: '1.3.0' })
-    await flushPromises()
-
-    const notice = wrapper.get('[data-test="update-notice"]')
-
-    expect(notice.element.closest('#app-sidebar')).toBeNull()
-    expect(notice.element.closest('.app-shell')).not.toBeNull()
   })
 
   it.each(PANES)('marks the $label row and titles the workspace with it', async ({ label, path, text }) => {

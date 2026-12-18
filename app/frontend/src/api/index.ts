@@ -1,4 +1,4 @@
-import type { DutyTrackerBridge } from '~/contract/bridge'
+import type { WailsBridge } from '~/bridge'
 import type { Result } from '~/contract/result'
 import { ApiError } from './errors'
 
@@ -15,11 +15,11 @@ export {
 export { reportFailure, reportSuccess } from './toast'
 
 /**
- * The renderer's only door to the main process: the preload bridge, typed by the shared contract.
+ * The renderer's only door to the Go services: the bridge adapter typed by the shared contract.
  * Read through a function rather than captured once, so a test can install a stub bridge before the
  * first call.
  */
-export function api(): DutyTrackerBridge {
+export function api(): WailsBridge {
   return window.api
 }
 

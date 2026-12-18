@@ -18,7 +18,7 @@ jobs:
   check:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       SONAR_TOKEN_APP: ${{ secrets.SONAR_TOKEN_APP }}
     steps:
@@ -53,53 +53,28 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev libwayland-dev
-      - name: Install the pinned Wails CLI
+      - name: Install the pinned Wails CLI and golangci-lint
         run: |
           version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Generate Wails bindings
-        run: node scripts/wails-bindings.mjs
-      - name: Check Wails bindings freshness
-        run: node scripts/wails-bindings.mjs --check
-      - name: Verify (lint, typecheck, arch, tests, build)
+      - name: Verify (full Wails gate)
         working-directory: app/frontend
         run: pnpm verify
-      - name: Check Go formatting
-        run: |
-          files="$(gofmt -l .)"
-          if [ -n "$files" ]; then
-            echo "Unformatted Go files:"
-            echo "$files"
-            exit 1
-          fi
-      - name: Vet Go packages
-        run: go vet ./...
-      - name: Lint Go packages
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16.0
-          working-directory: app
-      - name: Test Go packages
-        run: go test ./...
-      - name: Build Go packages
-        run: go build ./...
       - name: SonarQube Scan
         if: env.SONAR_TOKEN_APP != ''
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
-          projectBaseDir: app/frontend
+          projectBaseDir: app
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_APP }}
 
-  # `pnpm package` + the smoke test need `codesign`, so they run on macOS.
+  # `wails3 package` needs `codesign` and a real Wails window, so packaging and the smoke run on macOS.
   e2e:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
     runs-on: macos-latest
     timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: app/frontend
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,6 +91,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -123,48 +99,23 @@ jobs:
           go-version-file: app/go.mod
           cache-dependency-path: app/go.sum
       - name: Install the pinned Wails CLI
-        working-directory: app
         run: |
           version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Generate Wails bindings
-        working-directory: app
-        run: node scripts/wails-bindings.mjs
       - name: Package the app
-        run: pnpm package
-      - name: Smoke test the packaged app
-        run: pnpm test:e2e
-
-  wails:
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          show-progress: false
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: app/frontend/package.json
-      - name: Set up Node.js (with pnpm cache)
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-          cache-dependency-path: app/frontend/pnpm-lock.yaml
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: app/go.mod
-          cache-dependency-path: app/go.sum
-      - name: Install the pinned Wails CLI
+        run: wails3 package GOOS=darwin GOARCH=arm64
+      - name: Verify the ad-hoc signature and absence of hardened runtime
         run: |
-          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
-          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Package and smoke test the Wails app
-        working-directory: app
-        run: node scripts/smoke-packaged.mjs
+          app="bin/Duty Tracker.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          echo "$signature"
+          echo "$signature" | grep -q 'Identifier=com.marcelorodrigo.dutytracker'
+          echo "$signature" | grep -q 'flags=.*adhoc'
+          if echo "$signature" | grep -q 'flags=.*runtime'; then
+            echo "::error::the ad-hoc bundle must not enable the hardened runtime"
+            exit 1
+          fi
+      - name: Smoke test the packaged app
+        run: node scripts/smoke-packaged.mjs --no-package

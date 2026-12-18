@@ -1,17 +1,14 @@
 /**
- * The envelope every operation answers with. Electron's IPC transport copies an error's message
- * and little else, so a thrown error cannot carry a code across the boundary: the code travels in
- * the result instead, and nothing thrown ever crosses it.
+ * The renderer-owned result envelope. The Go services return values and reject promises with a
+ * structured error; the bridge adapter in `~/bridge` maps both into this envelope so `call()` in
+ * `~/api` has one shape to unwrap.
  */
 
 /**
  * The complete set of failures an operation may report. A code that is not here cannot be sent.
  *
- * One code per domain error (`src/main/domain/errors.ts`), plus the two the boundary itself raises:
- * `VALIDATION_FAILED` for a payload its Zod schema rejected, and `INTERNAL` for a bug. The names stay
- * stable because they are the contract with the UI, and `PROFILE_MISSING` is already
- * documented that way. Written as data so the set can be checked at runtime — `errors.test.ts` fails
- * if a domain error has no code or a code has no error.
+ * The Go contract enumerates the same codes; the adapter uses this set to reject an unrecognised
+ * cause as INTERNAL instead of leaking it.
  */
 export const ERROR_CODES = [
   'VALIDATION_FAILED',
@@ -79,30 +76,13 @@ export function success<Data>(data: Data): Success<Data> {
   return { ok: true, data }
 }
 
-export function failure(code: ErrorCode, message: string, details?: readonly FieldIssue[]): Failure {
+export function failure(
+  code: ErrorCode,
+  message: string,
+  details?: readonly FieldIssue[]
+): Failure {
   return {
     ok: false,
     error: details === undefined ? { code, message } : { code, message, details }
-  }
-}
-
-/**
- * A failure the app means to report. Anything else that reaches the boundary is a bug and becomes
- * `INTERNAL`, so a use case says what it means rather than leaking whatever it caught.
- */
-export class AppError extends Error {
-  readonly code: ErrorCode
-
-  readonly details: readonly FieldIssue[] | undefined
-
-  constructor(
-    code: ErrorCode,
-    message: string,
-    options: { readonly details?: readonly FieldIssue[]; readonly cause?: unknown } = {}
-  ) {
-    super(message, { cause: options.cause })
-    this.name = 'AppError'
-    this.code = code
-    this.details = options.details
   }
 }

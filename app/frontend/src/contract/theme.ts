@@ -1,13 +1,12 @@
-import { z } from 'zod'
+import type { ThemeSettings as GeneratedThemeSettings } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/contract/index.js'
 
-export const themePreferenceSchema = z.enum(['system', 'light', 'dark'])
+/** The three appearance preferences the Settings control offers. */
+export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const
 
-export type ThemePreference = z.infer<typeof themePreferenceSchema>
+export type ThemePreference = (typeof THEME_PREFERENCES)[number]
 
-export const themeSettingsSchema = z.object({ preference: themePreferenceSchema })
-
-export type ThemeSettings = z.infer<typeof themeSettingsSchema>
+export type ThemeSettings = GeneratedThemeSettings
 
 export function isThemePreference(value: string | undefined): value is ThemePreference {
-  return value !== undefined && themePreferenceSchema.safeParse(value).success
+  return value !== undefined && (THEME_PREFERENCES as readonly string[]).includes(value)
 }

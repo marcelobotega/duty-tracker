@@ -16,10 +16,6 @@ export const QUERY_KEYS = {
     root: () => ['theme'] as const
   },
   /** This build's version and the staged one, for Settings → Data (#612). */
-  update: {
-    root: () => ['update'] as const,
-    status: () => [...QUERY_KEYS.update.root(), 'status'] as const
-  },
   calendarFeed: {
     root: () => ['calendarFeed'] as const,
     preview: () => [...QUERY_KEYS.calendarFeed.root(), 'preview'] as const

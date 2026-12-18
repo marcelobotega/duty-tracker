@@ -6,15 +6,13 @@ const AppCommandChannel = "app:command"
 
 // The command discriminators carried by AppCommandPayload.Type.
 const (
-	AppCommandNavigate        = "navigate"
-	AppCommandNewPeriod       = "new-period"
-	AppCommandQuickOpen       = "quick-open"
-	AppCommandWindowState     = "window-state"
-	AppCommandToggleSidebar   = "toggle-sidebar"
-	AppCommandLogIncident     = "log-incident"
-	AppCommandOpenReport      = "open-report"
-	AppCommandUpdateReady     = "update-ready"
-	AppCommandUpdateDismissed = "update-dismissed"
+	AppCommandNavigate      = "navigate"
+	AppCommandNewPeriod     = "new-period"
+	AppCommandQuickOpen     = "quick-open"
+	AppCommandWindowState   = "window-state"
+	AppCommandToggleSidebar = "toggle-sidebar"
+	AppCommandLogIncident   = "log-incident"
+	AppCommandOpenReport    = "open-report"
 )
 
 // AppCommandPayload is the typed payload of the app:command event. Go has no discriminated union,
@@ -25,5 +23,4 @@ type AppCommandPayload struct {
 	Destination *string `json:"destination,omitempty"`
 	Fullscreen  *bool   `json:"fullscreen,omitempty"`
 	PeriodID    *int    `json:"periodId,omitempty"`
-	Version     *string `json:"version,omitempty"`
 }

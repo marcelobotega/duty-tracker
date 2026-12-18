@@ -16,7 +16,7 @@
    win over components.ui-sdk and over ui-sdk without an !important; the one !important in the tree
    is base.css's reduced-motion reset, which has to reach an unlayered transition.
 
-   Tailwind compiles through its own Vite plugin (`tailwindcss()` in `electron.vite.config.mts` and
+   Tailwind compiles through its own Vite plugin (`tailwindcss()` in `vite.config.ts` and
    `vitest.config.mts`). No UI library stylesheet is imported, and none may be: one that owned the
    --color-*, --text-*, --radius-* and --font-* namespaces tokens.css clears could not be loaded with
    it. */

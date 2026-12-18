@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { OnCallPeriod } from '../../src/contract/on-call-period'
-import type { OperationName } from '../../src/contract/operations'
+import type { WailsOperationName } from '~/bridge/operationNames'
 import App from '~/App.vue'
 import { appRoutes } from '~/router'
 import { appPlugins } from './support/app'
@@ -36,7 +36,7 @@ const NO_INCIDENTS = {
 /** The bridge every screen of the workspace needs, with one answer per test overridden. */
 function answers(
   period: OnCallPeriod = PERIOD,
-  extra: Partial<Record<OperationName, BridgeHandler>> = {}
+  extra: Partial<Record<WailsOperationName, BridgeHandler>> = {}
 ) {
   return {
     'setup:status': () => SET_UP,

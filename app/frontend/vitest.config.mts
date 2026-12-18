@@ -15,18 +15,6 @@ export default defineConfig({
     outputFile: { json: './coverage/test-results.json' },
     projects: [
       {
-        resolve: {
-          alias: {
-            '~': sourceRoot
-          }
-        },
-        test: {
-          name: 'main',
-          include: ['test/main/**/*.{test,spec}.ts'],
-          environment: 'node'
-        }
-      },
-      {
         plugins: [vue(), tailwindcss()],
         resolve: {
           alias: {

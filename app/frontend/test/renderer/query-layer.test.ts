@@ -112,7 +112,7 @@ describe('the period operations', () => {
   it('signals the ledger when the holiday set lands, but not when it is refused', async () => {
     const revision = usePeriodListRevision()
     const before = revision.value
-    const vars = { periodId: PERIOD.id, holidays: PERIOD.holidays }
+    const vars = { periodId: PERIOD.id, holidays: PERIOD.holidays ?? [] }
 
     installMockBridge({ 'onCallPeriods:replaceHolidays': () => success(PERIOD.holidays) })
 

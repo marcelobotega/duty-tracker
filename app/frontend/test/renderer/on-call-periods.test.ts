@@ -518,7 +518,7 @@ describe('useOnCallPeriodForm', () => {
 
     expect(result.holidays.value).toEqual(stored.holidays)
 
-    result.removeHoliday(stored.holidays[0]!.date)
+    result.removeHoliday(stored.holidays![0]!.date)
 
     await result.save()
     await flushPromises()
@@ -528,12 +528,11 @@ describe('useOnCallPeriodForm', () => {
     expect(update).not.toHaveBeenCalled()
     expect(replace).toHaveBeenCalledWith({
       id: stored.id,
-      holidays: [stored.holidays[1]]
+      holidays: [stored.holidays![1]]
     })
 
-    // The rows are reactive where the form keeps them; the preload structured-clones the payload for
-    // `ipcRenderer.invoke`, and a Proxy cannot be cloned. This is the assertion the window would fail
-    // with "An object could not be cloned" while a mock bridge passed.
+    // The rows are reactive where the form keeps them; the bridge serialises the payload as plain
+    // JSON, so this assertion catches a Proxy escaping into the request.
     const [payload] = replace.mock.calls[0] as [{ holidays: Holiday[] }]
     expect(() => structuredClone(payload)).not.toThrow()
   })

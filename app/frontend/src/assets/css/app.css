@@ -887,8 +887,7 @@ a.app-button {
 
 /* ---- ShellFooterMenu ----------------------------------------------------------------------- */
 
-/* The footer's one chrome row (#677): a 28 px ghost control under the update notice, pinned to the
-   bottom edge. The row keeps its height whether or not a build is staged, so the list never moves. */
+/* The footer's one chrome row (#677): a 28 px ghost control pinned to the bottom edge. */
 .app-shell__footer-menu {
   display: flex;
   align-items: center;
@@ -1128,7 +1127,7 @@ a.app-button {
 /* The sidebar toggle sits below the band (#766): WKWebView has no drag opt-out, so a control in
    the band would move the window on a drag. It stays reachable at the leading edge when the
    sidebar is hidden. Wails' MacTitleBarHiddenInset puts the traffic lights 1 pt right and 4 pt
-   lower than Electron did; that accepted deviation is recorded in internal/desktop. */
+   lower than the previous shell; that accepted deviation is recorded in internal/desktop. */
 .app-sidebar-toggle {
   position: absolute;
   left: 8px;
@@ -1348,33 +1347,8 @@ a.app-button {
   flex: 0 0 auto;
 }
 
-/* ---- UpdateNotice -------------------------------------------------------------------------- */
-
-/* The staged update (#608): a ui-sdk Toast on its own region, top end below the title-bar
-   band. The region part positions it; this only offsets it under the band and lifts the toast
-   off the workspace. */
-.app-update-toast-region {
-  margin-top: calc(var(--titlebar-height) + 8px);
-  margin-right: 12px;
-}
-
-.app-update-toast {
-  flex-wrap: wrap;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
-}
-
-/* Title and description take the first line beside the glyph; the actions wrap under them. */
-.app-update-toast .app-toast__body {
-  flex: 1 1 calc(100% - 24px);
-}
-
-.app-update-toast .app-toast__dismiss {
-  margin-left: auto;
-}
-
 /* Below 1080 px the source list becomes a 64 px icon rail in place: same rows, same accessible
-   names, no drawer and no third state (`docs/design/screens.md`). The floating update notice is
-   unaffected: it is no longer the column's to fit. */
+   names, no drawer and no third state (`docs/design/screens.md`). */
 @media (max-width: 1079px) {
   .app-shell__sidebar-inner {
     padding-inline: 4px;
@@ -2158,8 +2132,8 @@ a.app-button {
   line-height: var(--text-11--line-height);
 }
 
-/* A control that closes a row the section's own content starts: the update line's button and the
-   feed's Refresh sit at the row's end, not in a second row of their own. */
+/* A control that closes a row the section's own content starts, such as the feed's Refresh, sits
+   at the row's end rather than in a second row of its own. */
 .app-pane__push {
   margin-left: auto;
 }
@@ -2285,14 +2259,6 @@ a.app-button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* The sentence the updater can promise: `1.4.0 is ready` or `1.3.0 is the latest version`. */
-.app-update-line {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-13);
-  line-height: var(--text-13--line-height);
 }
 
 /* ---- Quick Open (#614) --------------------------------------------------------------------- */

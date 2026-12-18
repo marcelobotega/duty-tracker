@@ -6,8 +6,9 @@ import { h } from 'vue'
 
 /**
  * The environment guard: without `test/renderer/support/environment.ts` the capability check answers
- * `false` and the popup takes a path the window never runs. The native behaviour itself is `e2e/`'s
- * to prove, against a real Chromium. The popover needs no Pinia, query cache or theme, so it mounts
+ * `false` and the popup takes a path the window never runs. The native behaviour itself is
+ * `test/browser/`'s to prove, against a real Chromium. The popover needs no Pinia, query cache or
+ * theme, so it mounts
  * without `support/app.ts`.
  */
 describe('a ui-sdk popup in the renderer test DOM', () => {

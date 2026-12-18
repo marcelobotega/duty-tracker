@@ -1,6 +1,5 @@
 import { defineMutation, defineQueryOptions, useMutation, useQueryCache } from '@pinia/colada'
-import type { CompensationRateList } from '~/contract/compensation-rate'
-import type { OperationInput } from '~/contract/operations'
+import type { CompensationRateInput, CompensationRateList } from '~/contract/compensation-rate'
 import { api, call, isApiError, reportFailure, reportSuccess } from '~/api'
 import { invalidateCalculations } from '~/queries/calculations'
 import { QUERY_KEYS } from '~/queries/keys'
@@ -32,7 +31,7 @@ export const useUpdateCompensationRate = defineMutation(() => {
       const previous = queryCache.getQueryData<CompensationRateList>(key)
 
       if (previous) {
-        const content = previous.content.map((rate) =>
+        const content = (previous.content ?? []).map((rate) =>
           rate.id === vars.id ? { ...rate, percentage: vars.percentage } : rate
         )
         queryCache.setQueryData(key, { ...previous, content })
@@ -61,7 +60,7 @@ export const useUpdateCompensationRate = defineMutation(() => {
   })
 })
 
-export type CreateCompensationRateVars = OperationInput<'compensationRates:create'>
+export type CreateCompensationRateVars = CompensationRateInput
 
 /**
  * A create answers one row, so the cached page is marked stale rather than patched: the new slot's

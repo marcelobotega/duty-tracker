@@ -39,9 +39,11 @@ interface WalkEntry {
 }
 
 const entries = computed<WalkEntry[]>(() => {
-  const holidays = new Map(props.report.holidays.map((holiday) => [holiday.date, holiday.name]))
+  const holidays = new Map(
+    (props.report.holidays ?? []).map((holiday) => [holiday.date, holiday.name])
+  )
   const standby = STANDBY_RATE_TYPES.flatMap((rateType) =>
-    props.report.standbyLines
+    (props.report.standbyLines ?? [])
       .filter((line) => line.rateType === rateType)
       .sort((left, right) => left.date.localeCompare(right.date))
       .map((line) => ({
@@ -52,7 +54,7 @@ const entries = computed<WalkEntry[]>(() => {
         hours: plainDecimalText(line.hours)
       }))
   )
-  const overtime = props.report.overtimeLines.map((line) => ({
+  const overtime = (props.report.overtimeLines ?? []).map((line) => ({
     plan: OVERTIME_PLAN,
     option: overtimeOptionLabel(line),
     date: line.date,

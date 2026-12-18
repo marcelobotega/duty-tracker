@@ -1,4 +1,4 @@
-import type { ThemePreference } from '~/contract/theme'
+import { isThemePreference, type ThemePreference } from '~/contract/theme'
 import { api, call } from '~/api'
 
 /**
@@ -20,5 +20,5 @@ export function writeColorScheme(
 export async function readColorScheme(root: HTMLElement = document.documentElement): Promise<void> {
   const { preference } = await call(() => api().theme.get())
 
-  writeColorScheme(preference, root)
+  writeColorScheme(isThemePreference(preference) ? preference : 'system', root)
 }

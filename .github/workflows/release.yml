@@ -23,7 +23,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: app/frontend
+    working-directory: app
 
 jobs:
   release-please:
@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 30
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || needs.release-please.outputs.tag }}
-      DUTY_TRACKER_SIGNING_KEY: ${{ secrets.DUTY_TRACKER_SIGNING_KEY }}
+      WAILS_UPDATER_PRIVATE_KEY: ${{ secrets.WAILS_UPDATER_PRIVATE_KEY }}
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,8 +60,8 @@ jobs:
 
       - name: Check the signing secret is present
         run: |
-          if [ -z "$DUTY_TRACKER_SIGNING_KEY" ]; then
-            echo "::error::DUTY_TRACKER_SIGNING_KEY is not set. Add it under Settings -> Secrets and variables -> Actions, then re-run."
+          if [ -z "$WAILS_UPDATER_PRIVATE_KEY" ]; then
+            echo "::error::WAILS_UPDATER_PRIVATE_KEY is not set. Generate a keypair with wails3 updater genkey, add the private key under Settings -> Secrets and variables -> Actions, then re-run."
             exit 1
           fi
 
@@ -75,53 +75,79 @@ jobs:
           node-version-file: '.nvmrc'
           cache: pnpm
           cache-dependency-path: app/frontend/pnpm-lock.yaml
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
 
       - name: Check the tag is the package version
         id: version
         run: |
           version="${TAG#v}"
-          if [ "$version" != "$(node -p "require('./package.json').version")" ]; then
+          if [ "$version" != "$(node -p "require('./frontend/package.json').version")" ]; then
             echo "::error::tag $TAG does not match app/frontend/package.json version $version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Package the app
-        run: pnpm package
-      - name: Smoke test the packaged app
-        run: pnpm test:e2e
+      - name: Install the pinned Wails CLI
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Check the signed bundle
+      - name: Package the app
+        run: wails3 package GOOS=darwin GOARCH=arm64
+
+      - name: Smoke test the packaged app
+        run: node scripts/smoke-packaged.mjs --no-package
+
+      - name: Check the signed bundle and archive it
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
+          app="bin/Duty Tracker.app"
           archive="dist/DutyTracker-$VERSION-arm64.zip"
-          app="dist/mac-arm64/Duty Tracker.app"
-          test -f "$archive"
-          test -z "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
+          mkdir -p dist
           codesign --verify --deep --strict "$app"
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'flags=.*adhoc' > /dev/null
-          codesign -d --entitlements - "$app" 2>/dev/null | grep -E 'disable-library-validation' > /dev/null
-          if codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'flags=.*runtime' > /dev/null; then
-            echo "::error::hardened runtime would break the updater's bundle swap"
+          signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          echo "$signature" | grep -q 'Identifier=com.marcelorodrigo.dutytracker'
+          echo "$signature" | grep -q 'flags=.*adhoc'
+          if echo "$signature" | grep -q 'flags=.*runtime'; then
+            echo "::error::the ad-hoc bundle must not enable the hardened runtime"
             exit 1
           fi
+          ditto -c -k --keepParent --norsrc --noextattr "$app" "$archive"
+          test -f "$archive"
+          test -z "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
           unpacked="$(mktemp -d)"
           ditto -x -k "$archive" "$unpacked"
           codesign --verify --deep --strict "$unpacked/Duty Tracker.app"
 
-      - name: Sign the release manifest
+      - name: Generate and sign the Wails Update Manifest
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          node ../scripts/sign-manifest.mjs \
-            --archive "dist/DutyTracker-$VERSION-arm64.zip" \
-            --version "$VERSION" \
-            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/DutyTracker-$VERSION-arm64.zip" \
-            --out dist/latest.json
+          set -eu
+          key="$RUNNER_TEMP/updater.key"
+          (umask 077 && printf '%s' "$WAILS_UPDATER_PRIVATE_KEY" > "$key")
+          wails3 updater manifest \
+            -version "$VERSION" \
+            -channel stable \
+            -key "$key" \
+            -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            -output dist/latest.json \
+            "dist/DutyTracker-$VERSION-arm64.zip"
+          rm -f "$key"
+          wails3 updater verify \
+            -manifest dist/latest.json \
+            -publickey internal/updater/updater.pub.pem \
+            -dir dist
 
       - name: Publish the release
         env:
@@ -129,7 +155,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
-          assets=("dist/DutyTracker-$VERSION-arm64.zip" dist/latest.json ../scripts/install.sh)
+          assets=("dist/DutyTracker-$VERSION-arm64.zip" dist/latest.json scripts/install.sh)
           is_draft="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
           if [ "$is_draft" = true ]; then
             # release-please's draft: fill it, verify it carries exactly these assets, publish last.

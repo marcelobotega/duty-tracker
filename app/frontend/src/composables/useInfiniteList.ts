@@ -99,7 +99,7 @@ export function useInfiniteList<Item>(
 
     const seen = new Set(items.value.map(getKey))
 
-    for (const item of page.content) {
+    for (const item of page.content ?? []) {
       const key = getKey(item)
 
       if (!seen.has(key)) {

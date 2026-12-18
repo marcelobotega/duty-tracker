@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { CalendarFeedPreview } from '../../src/contract/calendar-feed'
 import type { EngineerProfile } from '../../src/contract/profile'
-import type { OperationName } from '../../src/contract/operations'
+import type { WailsOperationName } from '~/bridge/operationNames'
 import type { Result } from '../../src/contract/result'
 import SettingsFeedPage from '~/pages/SettingsFeedPage.vue'
 import { appRoutes } from '~/router'
@@ -38,8 +38,8 @@ type Answer = (payload: unknown) => Result<unknown> | Promise<Result<unknown>>
 
 /** The bridge the screen needs, with one answer per test overridden. */
 function answers(
-  extra: Partial<Record<OperationName, Answer>> = {}
-): Partial<Record<OperationName, Answer>> {
+  extra: Partial<Record<WailsOperationName, Answer>> = {}
+): Partial<Record<WailsOperationName, Answer>> {
   return {
     'clock:now': () => success(NOW),
     'onCallPeriods:list': () => success(HISTORY_PAGE),
@@ -50,7 +50,7 @@ function answers(
 }
 
 async function mountSettingsFeedPage(
-  extra: Partial<Record<OperationName, Answer>> = {}
+  extra: Partial<Record<WailsOperationName, Answer>> = {}
 ): Promise<Awaited<ReturnType<typeof mount>>> {
   const handlers = answers(extra)
 

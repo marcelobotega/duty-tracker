@@ -12,7 +12,6 @@ import {
   Clock,
   Coins,
   Database,
-  Download,
   Ellipsis,
   FileQuestion,
   FileText,
@@ -53,10 +52,8 @@ export const ICONS = {
   create: Plus,
   edit: Pencil,
   delete: Trash2,
-  /** Ask the source again: a failed read, the feed, an update check. */
+  /** Ask the source again: a failed read or the feed. */
   refresh: RefreshCw,
-  /** A staged update, which is not a refresh: the bundle already exists. */
-  update: Download,
   periodActive: Radio,
   periodScheduled: CalendarClock,
   periodEnded: History,

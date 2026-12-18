@@ -40,9 +40,8 @@ export const useSaveHolidays = defineMutation(() => {
       call(() =>
         api().onCallPeriods.replaceHolidays({
           id: vars.periodId,
-          // The rows come from `ref`/`reactive` state, so they are Proxies. The preload hands the
-          // payload to `ipcRenderer.invoke`, which structured-clones it, and a Proxy cannot be
-          // cloned: plain copies are what crosses the boundary.
+          // The rows come from `ref`/`reactive` state, so they are Proxies. The bridge serialises
+          // the payload as plain JSON, so plain copies are what crosses the boundary.
           holidays: vars.holidays.map((holiday) => ({ date: holiday.date, name: holiday.name }))
         })
       ),
@@ -55,11 +54,11 @@ export const useSaveHolidays = defineMutation(() => {
       )
       reportFailure(error, 'Failed to save holidays')
     },
-    onSuccess: (saved: Holiday[], _vars: SaveHolidaysVars, context) => {
+    onSuccess: (saved: Holiday[] | null, _vars: SaveHolidaysVars, context) => {
       const periodId = context.periodId ?? _vars.periodId
 
       reconcileWrite(queryCache, QUERY_KEYS.holidays.byPeriod(periodId), context.generation, {
-        confirmed: saved
+        confirmed: saved ?? []
       })
       // The period's own answer carries its holidays, so the detail screen's cached period is stale
       // the moment the set changes. The invalidate refetches an active entry: without it the detail

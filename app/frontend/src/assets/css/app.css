@@ -1,0 +1,2322 @@
+/* app.css — the App* component classes and the shell's geometry.
+   The contract is docs/design/wrappers.md (#601) for the wrappers and docs/design/shell.md and
+   screens.md (#608) for the frame around them. main.css imports it, so the wrapper suites prove the
+   contracts without a rendered stylesheet.
+   Semantics only: every colour, radius, size and text step here is a token from tokens.css. */
+
+/* ---- AppButton ---------------------------------------------------------------------------- */
+
+.app-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+
+/* A `to` is an anchor; without this it keeps the browser's underline and reads as a link. */
+a.app-button {
+  text-decoration: none;
+}
+
+.app-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-button--primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.app-button--secondary {
+  border-color: var(--rule-strong);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.app-button--secondary:hover:not(:disabled):not([data-disabled]):not([aria-busy='true']) {
+  background: var(--hover);
+}
+
+.app-button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.app-button--ghost:hover:not(:disabled):not([data-disabled]):not([aria-busy='true']) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.app-button--destructive {
+  border-color: var(--err);
+  background: var(--panel);
+  color: var(--err);
+}
+
+.app-button--destructive:hover:not(:disabled):not([data-disabled]):not([aria-busy='true']) {
+  background: var(--err-wash);
+}
+
+.app-button--compact {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-button--icon {
+  width: 34px;
+  padding: 0;
+}
+
+.app-button--icon.app-button--compact {
+  width: 32px;
+}
+
+.app-button:disabled,
+.app-button[data-disabled],
+.app-button[aria-disabled='true'] {
+  border-color: var(--muted);
+  background: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.app-button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.app-button__label {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---- AppField ----------------------------------------------------------------------------- */
+
+.app-field {
+  display: grid;
+  gap: 6px;
+}
+
+.app-field__label {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.app-field__description {
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  text-wrap: pretty;
+}
+
+.app-field__error {
+  color: var(--err);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+/* The one field surface, everywhere a value is typed: the slotted control, the wrapped
+   hourly-rate input, the allowance grid's lone editor, and the date/time roots — one height,
+   one border, one radius, one padding, so no screen can drift its own copy. A descendant
+   combinator would reach into a part's internals — `AppDateTimeField`'s segments are inputs
+   too — and crush the segments into 20 px boxes with the year clipped, so the scope is the
+   slot's direct node (`>`), plus the named wrappings: the prefix span, whose input `AppField`
+   still puts the id on (see `withId` there), and the date/time roots themselves (their
+   segments keep their own size, below). */
+.app-field > :where(input, textarea, select),
+.app-field__prefix-control > input,
+.app-allowance__input,
+.app-datetime :is([data-slot='date-picker-input'], [data-slot='time-input']),
+.app-field [data-slot='time-input'] {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+/* Hover says "editable": the field deepens a step and its edge firms up, so the pointer
+   knows a click will land in text before it tries. Focus keeps its own ring and wins. */
+.app-field > :where(input, textarea, select):hover:not(:disabled):not(:focus-visible),
+.app-field__prefix-control > input:hover:not(:disabled):not(:focus-visible),
+.app-allowance__input:hover:not(:disabled):not(:focus-visible),
+.app-datetime :is([data-slot='date-picker-input'], [data-slot='time-input']):hover:not(:focus-within),
+.app-field [data-slot='time-input']:hover:not(:focus-within) {
+  border-color: var(--muted);
+  background: var(--hover);
+}
+
+/* One soft ring, not two: the border takes the focus ink and a faint halo hugs it. The full
+   offset outline the base floor draws is right for buttons and links, but on a text field it
+   stacked a second, floating border outside the first. The border itself stays the 3:1 focus
+   edge; the halo is only emphasis. */
+.app-field > :where(input, textarea, select):focus-visible,
+.app-field__prefix-control > input:focus-visible,
+.app-allowance__input:focus-visible,
+.app-datetime :is([data-slot='time-input']):has(:focus-visible),
+.app-field [data-slot='time-input']:has(:focus-visible),
+.app-datetime [data-slot='date-picker-input']:focus-visible {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
+.app-field [data-invalid] > :where(input, textarea, select),
+.app-field > :where(input, textarea, select)[aria-invalid='true'],
+.app-field[data-invalid] .app-datetime :is([data-slot='date-picker-input'], [data-slot='time-input']),
+.app-field[data-invalid] [data-slot='time-input'],
+.app-datetime [data-slot='date-picker'][data-invalid] [data-slot='date-picker-input'] {
+  border-color: var(--err);
+}
+
+/* ---- AppDateTimeField ---------------------------------------------------------------------- */
+
+.app-datetime {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+
+.app-datetime__date {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-datetime__time {
+  flex: 0 0 auto;
+}
+
+/* The date text takes the row's remaining width, and its calendar trigger sits inside the
+   field's end, out of flow — so the field reads as one surface, like a settings field with
+   its prefix glyph. The text's end padding keeps the caret clear of the trigger. */
+.app-datetime .app-datetime__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-end: 44px;
+}
+
+.app-datetime [data-slot='date-picker-trigger'] {
+  /* Absolute, as the time field's clock trigger is: in flow, its negative margin left free
+     space in this row that the date text's flex-grow swallowed, pushing the date box past
+     its own end and over the gap into the time box beside it. `margin: 0` also clears the
+     part's own negative-margin placement, layered under this sheet. Inset below the field's
+     full height, so at 28 px the trigger's hover wash cannot reach the field's rounded
+     corner. */
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: calc(var(--radius-sm) - 1px);
+}
+
+/* The active segment is a wash of the row's hover, not a solid block: the segment under the
+   caret reads as selected without shouting, and its text stays the field's ink. Both segment
+   kinds, and the placeholder and selection of the focused one: ui-sdk's own focus ink is its
+   primary-foreground, the canvas colour, which is near-black on the dark scheme's wash. */
+.app-field :is([data-slot='date-input-segment'], [data-slot='time-input-segment']):focus {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.app-field :is([data-slot='date-input-segment'], [data-slot='time-input-segment']):focus::placeholder {
+  color: var(--ink);
+}
+
+.app-field :is([data-slot='date-input-segment'], [data-slot='time-input-segment']):focus::selection {
+  color: var(--ink);
+}
+
+/* The calendar popup is a panel like the menus, lifted by the same floating shadow, with room
+   for the grid. */
+.app-datetime__calendar {
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.1);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.app-datetime__calendar-heading {
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+}
+
+.app-datetime__calendar-grid {
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.app-datetime__calendar-weekday {
+  width: 34px;
+  padding-bottom: 4px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  text-align: center;
+}
+
+.app-datetime__calendar-day {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  text-align: center;
+  cursor: pointer;
+}
+
+.app-datetime__calendar-day:hover:not([data-disabled]):not([data-selected]) {
+  background: var(--hover);
+}
+
+.app-datetime__calendar-day[data-today] {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+.app-datetime__calendar-day[data-selected] {
+  background: var(--ink);
+  color: var(--canvas);
+  font-weight: 500;
+}
+
+.app-datetime__calendar-day[data-outside] {
+  color: var(--muted);
+}
+
+.app-datetime__calendar-day[data-disabled] {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ---- AppTimeInput ------------------------------------------------------------------------- */
+
+/* Room for the clock trigger at the field's end, as the date text clears its calendar trigger. */
+.app-time {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.app-time [data-slot='time-input'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-end: 40px;
+}
+
+/* Inset inside the field's end, too small for its hover wash to reach the field's edge. */
+.app-time__trigger {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: calc(var(--radius-sm) - 1px);
+  color: var(--muted);
+}
+
+/* The picker panel is the calendar popup's panel, lifted by the same shadow. */
+.app-time-picker {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.1);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.app-time-picker__heading {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  text-align: center;
+}
+
+.app-time-picker__column {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 52px;
+  max-height: 216px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.app-time-picker__option {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.app-time-picker__option:hover {
+  background: var(--hover);
+}
+
+.app-time-picker__option[data-selected] {
+  background: var(--ink);
+  color: var(--canvas);
+  font-weight: 500;
+}
+
+/* ---- AppAlert ----------------------------------------------------------------------------- */
+
+.app-alert {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.app-alert[data-tone='ok'] {
+  border-left-color: var(--ok);
+}
+
+.app-alert[data-tone='attention'] {
+  border-left-color: var(--attention);
+}
+
+.app-alert[data-tone='err'] {
+  border-left-color: var(--err);
+}
+
+.app-alert__title {
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+}
+
+.app-alert__description {
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-alert__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---- AppBadge ----------------------------------------------------------------------------- */
+
+.app-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+.app-badge[data-tone='ok'] {
+  background: var(--ok-wash);
+  color: var(--ok);
+}
+
+.app-badge[data-tone='attention'] {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.app-badge[data-tone='err'] {
+  background: var(--err-wash);
+  color: var(--err);
+}
+
+.app-badge[data-tone='neutral'] {
+  background: var(--panel);
+  color: var(--muted);
+}
+
+/* ---- AppDialog ---------------------------------------------------------------------------- */
+
+/* A sheet, not a centred modal: it hangs under the 44 px title-bar band and the window dims behind
+   it. The part puts both elements in the top layer; the geometry is the contract's, so the UA's
+   `[popover]` centring is written over here. */
+.app-dialog {
+  position: fixed;
+  inset: var(--titlebar-height) 0 auto;
+  width: 560px;
+  max-width: calc(100vw - 48px);
+  margin: 0 auto;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  transition: opacity 160ms, translate 160ms;
+}
+
+.app-dialog:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 -8px;
+}
+
+.app-dialog[data-size='compact'] {
+  width: 480px;
+}
+
+.app-dialog[data-size='large'] {
+  width: 680px;
+}
+
+.app-dialog__title {
+  color: var(--ink);
+  font-size: var(--text-15);
+  font-weight: 600;
+  line-height: var(--text-15--line-height);
+  letter-spacing: -0.015em;
+}
+
+.app-dialog__body {
+  margin-top: 8px;
+}
+
+.app-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* The period sheet's delete, apart at the footer's start edge. */
+.app-period-sheet__delete {
+  margin-right: auto;
+}
+
+.app-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--scrim);
+  transition: opacity 160ms;
+}
+
+.app-dialog__backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+/* ---- ToastRegion / Toast ------------------------------------------------------------------ */
+
+/* The one loud surface: bottom end of the window, and only ever about a write. The part owns where
+   the region sits; this file owns how wide it is and what a toast looks like. */
+.app-toast-region {
+  width: 320px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.app-toast {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.app-toast__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-toast__title {
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+}
+
+.app-toast__description {
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-toast + .app-toast {
+  margin-top: 8px;
+}
+
+/* The failure's Dismiss is AppButton's ghost compact shape; this only places it in the row.
+   web.css sizes toast-close as a 28px icon button with a drawn ×; a labelled close is neither. */
+.app-toast__dismiss {
+  flex: none;
+  width: auto;
+}
+
+.app-toast__dismiss::before {
+  content: none;
+}
+
+/* ---- AppDataDisplay ----------------------------------------------------------------------- */
+
+/* A designed table, still a real one (#604). The width stops at 1100 px so the window adds canvas
+   rather than drift, and `fixed` layout is what makes a too-long value truncate instead of widening
+   its column. */
+.app-data-display {
+  width: 100%;
+  max-width: 1100px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-data-display__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--text-12);
+  font-weight: 500;
+  line-height: var(--text-12--line-height);
+  letter-spacing: var(--tracking-label);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.app-data-display__head[data-align='end'] {
+  text-align: right;
+}
+
+/* One line, always: a row is 44 px — air above and below the figure, the same height the
+   fields beside the tables now carry — and a value that does not fit truncates with the
+   tooltip the cell's text carries. */
+.app-data-display__cell {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule);
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.app-data-display__cell[data-align='end'] {
+  text-align: right;
+}
+
+.app-data-display__cell--figure {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The whole row, and the only hover. */
+.app-data-display__row:hover {
+  background: var(--hover);
+}
+
+/* The report's second row height: a rate type above the days it prices. */
+.app-data-display__group th {
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  letter-spacing: var(--tracking-label);
+  text-align: start;
+}
+
+.app-data-display__empty {
+  height: 44px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.app-data-display__total-label {
+  height: 48px;
+  padding: 0 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  text-align: start;
+}
+
+.app-data-display__total-amount {
+  height: 48px;
+  padding: 0 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-15);
+  font-weight: 500;
+  line-height: var(--text-15--line-height);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A sortable header is a button in the 36 px head, not a select above the table: one control, in the
+   place the sort applies to (`docs/design/screens.md`). The indicator is the chevron the vocabulary
+   already draws, turned over for the opposite order. */
+.app-data-display__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.app-data-display__sort:hover {
+  color: var(--ink);
+}
+
+.app-data-display__sort-icon[data-direction='ascending'] {
+  rotate: 180deg;
+}
+
+/* The row's range is the link; the wash around it is not (`docs/design/data-display.md`). */
+.app-data-display__link {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-data-display__link:hover {
+  text-decoration: underline;
+}
+
+/* A stretched link: its programme covers the row, so anywhere on the row follows it. */
+.app-data-display__row:has(.app-periods-link) {
+  position: relative;
+}
+
+.app-periods-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.app-periods-link {
+  cursor: pointer;
+}
+
+/* The trigger fades in on hover/focus; the popup never fades with the row. */
+.app-data-display__actions-column {
+  width: 44px;
+}
+
+.app-data-display__actions {
+  position: relative;
+  width: 44px;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: center;
+}
+
+.app-data-display__row .app-data-display__actions > *:not([data-slot='menu-content']) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+
+.app-data-display__row:hover .app-data-display__actions > *:not([data-slot='menu-content']),
+.app-data-display__row:focus-within .app-data-display__actions > *:not([data-slot='menu-content']),
+.app-data-display__row .app-data-display__actions .app-menu__trigger--open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.app-data-display__total-actions {
+  border-top: 1px solid var(--rule);
+}
+
+.app-data-display__total-inline-label {
+  margin-right: 8px;
+}
+
+.app-tooltip {
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
+}
+
+/* ---- AppMenu ------------------------------------------------------------------------------- */
+
+/* The row's own menu (#611): the trigger wears AppButton's compact ghost shape, and the popup is a
+   panel on the rule with the same quiet item rhythm as the tables. */
+.app-menu {
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.app-menu__item {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  cursor: pointer;
+}
+
+.app-menu__item:is(:hover, [data-highlighted]) {
+  background: var(--hover);
+}
+
+.app-menu__item--destructive {
+  color: var(--err);
+}
+
+/* A pane's glyph is a marker beside the word, not a second label: muted like the sidebar's. The
+   margin is the glyph's own, so a text-only menu keeps its exact #611 rhythm. */
+.app-menu__item [data-slot='menu-item-icon'] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-inline-end: 8px;
+  color: var(--muted);
+}
+
+/* The pane the window is on (#677): ink at weight 500, the same treatment a current source-list
+   row carries, so the shortcut says where it will not take you. */
+.app-menu__item--current {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ---- ShellFooterMenu ----------------------------------------------------------------------- */
+
+/* The footer's one chrome row (#677): a 28 px ghost control pinned to the bottom edge. */
+.app-shell__footer-menu {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 4px;
+}
+
+.app-shell__footer-trigger {
+  flex: 0 0 auto;
+}
+
+/* The popup grows out of its trigger: from the bottom-start corner, rising the last 36 px into
+   place. The part has already put it in the top layer, above the shell, so the sidebar's own scroll
+   area cannot clip it. It is a destination list, not a row action set, so it takes the roomier
+   rhythm below — a fixed 240 px width and a shadow that lifts it off the sidebar — where the row
+   menus keep their compact 28 px rows. */
+.app-menu--corner {
+  width: 240px;
+  padding: 6px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.1);
+  transform-origin: bottom left;
+  transition: transform 180ms ease-out, opacity 120ms ease-out;
+}
+
+.app-menu--corner .app-menu__item {
+  height: auto;
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.app-menu--corner .app-menu__item [data-slot='menu-item-icon'] {
+  margin-inline-end: 12px;
+}
+
+.app-menu--corner[data-starting-style] {
+  opacity: 0;
+  transform: translateY(36px);
+}
+
+/* Shorter on the way out, and non-interactive while it leaves, so a closing menu never eats a
+   click meant for what is under it. */
+.app-menu--corner[data-ending-style] {
+  opacity: 0;
+  transform: translateY(36px);
+  pointer-events: none;
+  transition: transform 150ms ease-out, opacity 120ms ease-out;
+}
+
+/* A resting cursor must not flash a hover wash on whichever item the rise passes over: the
+   entering flag clears on the first real pointer movement inside the menu. */
+.app-menu--corner[data-entering] .app-menu__item:is(:hover, [data-highlighted]) {
+  background: transparent;
+}
+
+/* The anchor is leaving the screen (the sidebar is being hidden): no exit to watch, and no gesture
+   eaten by a popup that is already gone. */
+.app-menu--corner.app-menu--instant,
+.app-menu--corner.app-menu--instant[data-ending-style] {
+  pointer-events: none;
+  transition: none;
+}
+
+/* Reduced motion carries no translate at all, not even a near-zero one: only the fade is left. */
+@media (prefers-reduced-motion: reduce) {
+  .app-menu--corner,
+  .app-menu--corner[data-ending-style] {
+    transition: opacity 120ms ease-out;
+  }
+
+  .app-menu--corner[data-starting-style],
+  .app-menu--corner[data-ending-style] {
+    transform: none;
+  }
+}
+
+/* ---- A document destination and its empty pane ---------------------------------------------- */
+
+/* `Periods` (and the destinations #612 fills) are documents in a scrolling workspace: a title and
+   its action, then the content. The display's sticky header is what survives the scroll. */
+.app-page {
+  display: flex;
+  flex-direction: column;
+  max-width: 1100px;
+}
+
+.app-page__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0 12px;
+}
+
+.app-page__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-20);
+  font-weight: 600;
+  line-height: var(--text-20--line-height);
+  letter-spacing: -0.015em;
+}
+
+.app-page__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The empty state's pane: a body-level box inside the surface that owns the content, not a blank
+   table (`docs/design/states.md`). It says why the destination is empty and offers the two things
+   that change that. */
+.app-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: auto 0;
+  padding: 48px 24px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  text-align: center;
+}
+
+.app-empty__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-15);
+  font-weight: 600;
+  line-height: var(--text-15--line-height);
+}
+
+.app-empty__description {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-empty__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---- The first run ------------------------------------------------------------------------ */
+
+/* The wizard takes the whole window (#504, #612): no sidebar, no segment control, and one 560 px
+   column with the mark at its top. Its words and fields are its own ticket; this is the geometry. */
+.app-wizard {
+  display: flex;
+  justify-content: center;
+  min-height: 100%;
+  padding: 64px 24px;
+}
+
+.app-wizard__column {
+  width: 100%;
+  max-width: 560px;
+}
+
+/* ---- The setup gate ------------------------------------------------------------------------ */
+
+/* The first run's frame (#608): the same empty band the shell draws, so a window without a native
+   title bar is still draggable and its content clears the traffic lights. No sidebar and no control
+   in the band; the shell mounts inside the body once the setup is recorded. */
+.app-setup {
+  display: grid;
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app-setup__band {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.app-setup__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---- The shell ----------------------------------------------------------------------------- */
+
+/* The window's frame (#608): the empty band over a sidebar and one workspace. The band spans both
+   columns and is the only drag region; the sidebar and the workspace both begin below it, so no
+   control ever sits under AppKit's traffic lights (`docs/design/shell.md`). */
+.app-shell {
+  /* The shell is the window, not a document that scrolls: fixed to the viewport so a pane scrolls
+     inside it and nothing else does. */
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--sidebar-track, 220px) minmax(0, 1fr);
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+  background: var(--canvas);
+}
+
+.app-shell[data-sidebar-motion='true'] {
+  transition: grid-template-columns 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-shell[data-sidebar-motion='true'] .app-shell__sidebar {
+  transition: background-color 0s 200ms;
+}
+
+.app-shell.app-shell--sidebar-hidden {
+  overflow-x: clip;
+}
+
+.app-shell--resizing {
+  cursor: col-resize;
+  transition: none;
+}
+
+.app-shell--resizing .app-shell__sidebar,
+.app-shell--resizing .app-shell__sidebar-inner {
+  transition: none !important;
+}
+
+/* `app-region` is the only drag API, and the band is empty because a drag region swallows clicks,
+   selection and context menus. No control, no focusable node, nothing. */
+.app-shell__band {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
+.app-shell__band-drag {
+  position: absolute;
+  inset: 0;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* The sidebar toggle sits below the band (#766): WKWebView has no drag opt-out, so a control in
+   the band would move the window on a drag. It stays reachable at the leading edge when the
+   sidebar is hidden. Wails' MacTitleBarHiddenInset puts the traffic lights 1 pt right and 4 pt
+   lower than the previous shell; that accepted deviation is recorded in internal/desktop. */
+.app-sidebar-toggle {
+  position: absolute;
+  left: 8px;
+  top: calc(var(--titlebar-height) + 8px);
+  z-index: 2;
+}
+
+.app-shell__sidebar {
+  position: relative;
+  grid-row: 2;
+  grid-column: 1;
+  min-height: 0;
+  border-right: 1px solid var(--rule);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.app-shell__sidebar-inner {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: var(--sidebar-width, 220px);
+  height: 100%;
+  min-height: 0;
+  /* The sidebar begins below the toggle (#766), which sits under the drag band. */
+  padding: 50px 8px 0;
+  overflow-y: auto;
+}
+
+.app-shell--fullscreen .app-shell__sidebar-inner {
+  padding-top: 8px;
+}
+
+/* Settings (#676) is a nav and the footer, not a lockup and a list: one content row and the
+   footer's row. */
+.app-shell__sidebar-inner--settings {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.app-shell__sidebar--peek {
+  position: fixed;
+  top: var(--titlebar-height);
+  left: 0;
+  bottom: 0;
+  z-index: 60;
+  width: var(--sidebar-width, 220px);
+  border-bottom-right-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+}
+
+.app-shell__sidebar--peek .app-shell__sidebar-inner {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell__sidebar--peek {
+    animation: app-sidebar-peek-in 320ms cubic-bezier(0.35, 0.77, 0.32, 1);
+  }
+
+  .app-shell__sidebar--peek-closing {
+    animation: app-sidebar-peek-out 200ms cubic-bezier(0.3, 0.03, 0.45, 0.91) forwards;
+  }
+}
+
+@keyframes app-sidebar-peek-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes app-sidebar-peek-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.app-sidebar-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Confined to the sidebar-inner's 8px right padding, so the strip never overlays a navigation
+     row: a press here resizes, and every press on a row itself still opens its destination. */
+  right: 0;
+  z-index: 3;
+  width: 8px;
+  border: 0;
+  border-right: 1px solid transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  transition: border-color 150ms ease-out 100ms;
+}
+
+.app-sidebar-resize:hover {
+  border-right-color: var(--rule-strong);
+}
+
+.app-sidebar-resize:focus-visible {
+  border-right-color: var(--rule-strong);
+  transition-delay: 0s;
+}
+
+@media (max-width: 1079px) {
+  .app-sidebar-resize {
+    display: none;
+  }
+}
+
+.app-shell__lockup {
+  display: flex;
+  align-items: center;
+  padding: 12px 8px;
+}
+
+.app-shell__workspace {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow-y: auto;
+}
+
+/* With the sidebar hidden the floating toggle is over the workspace's leading edge (#766), so the
+   content clears it. Full screen removes the toggle. */
+.app-shell--sidebar-hidden .app-shell__workspace {
+  padding-left: 50px;
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace {
+  padding-left: 24px;
+}
+
+/* The lockup (#579): the dial at 20 px and the wordmark at 15 px, below the band. */
+.app-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.app-lockup__mark {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.app-lockup__wordmark {
+  font-size: var(--text-15);
+  font-weight: 600;
+  line-height: var(--text-15--line-height);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+/* ---- SourceList ---------------------------------------------------------------------------- */
+
+/* Three rows, 32 px, a 16 px glyph and a 13 px label. A row carries no state; the current
+   destination is weight 500 on ink, not a wash (`docs/design/density.md`).
+
+   Settings' navigation (#676) is the same column under another name: one height rhythm in both
+   modes, and a row that is a glyph, a label and a path whether it names a destination or a pane. */
+.app-source-list,
+.app-settings-nav {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.app-settings-nav__heading {
+  margin: 0;
+  padding: 4px 8px 0;
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: var(--text-11--line-height);
+  text-transform: uppercase;
+}
+
+/* Back is an act, not an address, so it is a button that borrows the row's geometry. */
+.app-settings-nav__back {
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: start;
+}
+
+.app-source-list__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  text-decoration: none;
+  transition: background-color 120ms, color 120ms;
+}
+
+.app-source-list__link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.app-source-list__link[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.app-source-list__icon {
+  flex: 0 0 auto;
+}
+
+/* Below 1080 px the source list becomes a 64 px icon rail in place: same rows, same accessible
+   names, no drawer and no third state (`docs/design/screens.md`). */
+@media (max-width: 1079px) {
+  .app-shell__sidebar-inner {
+    padding-inline: 4px;
+  }
+
+  .app-shell__lockup {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-lockup__wordmark,
+  .app-settings-nav__heading,
+  .app-source-list__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-source-list__link {
+    justify-content: center;
+  }
+
+  /* The rail keeps the footer control, centred, with the same accessible name. */
+  .app-shell__footer-menu {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+}
+
+/* ---- The period workspace ---------------------------------------------------------------- */
+
+/* One workspace, one segment control, no back buttons (#610). The shell's own padding and scrolling
+   belong to the destinations that are a document; this one is a fixed header over a body that
+   scrolls and, in `Earnings`, one 40 px total pinned to the bottom edge. */
+.app-shell__workspace:has(> .app-workspace) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+  padding-left: 50px;
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+  padding-left: 0;
+}
+
+.app-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.app-workspace__header {
+  flex: none;
+  padding: 20px 32px 0;
+}
+
+.app-workspace__title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 1100px;
+}
+
+.app-workspace__title {
+  min-width: 0;
+}
+
+/* The state badge shares the title's line, centred on it, rather than sitting at the top of the
+   title block (title plus handover line) as a sibling of the whole block would. */
+.app-workspace__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-workspace__range {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-26);
+  font-weight: 600;
+  line-height: var(--text-26--line-height);
+  letter-spacing: -0.7px;
+}
+
+.app-workspace__handover {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-workspace__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The period's segments are text tabs on a rule, not a pill track: the labels sit on the
+   header's bottom border, the checked one carries a 2px ink bar on that rule, and the rule
+   runs the header's full width so the table below starts from the same line. The pill
+   treatment stays on `.app-segments` everywhere else (Appearance, dialogs). */
+.app-workspace__header > .app-segments {
+  display: flex;
+  width: 100%;
+  height: auto;
+  margin-top: 20px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  gap: 28px;
+}
+
+.app-workspace__header > .app-segments [data-slot='segmented-control-item'] {
+  flex: none;
+  height: 40px;
+  padding-inline: 2px;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-14);
+  line-height: var(--text-14--line-height);
+}
+
+.app-workspace__header > .app-segments [data-slot='segmented-control-indicator'] {
+  top: calc(100% - 1px);
+  height: 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+
+.app-workspace__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 32px 24px;
+  overflow: hidden;
+}
+
+.app-workspace__body > * {
+  width: 100%;
+  max-width: 1100px;
+}
+
+.app-workspace__body > .app-segment {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The segment control is the only navigation inside a period (#610). It is one control with three
+   choices, announced as one, and the indicator is the checked item's own fill. */
+.app-segments {
+  height: 36px;
+  padding: 1px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  gap: 2px;
+}
+
+.app-segments [data-slot='segmented-control-item'] {
+  height: 32px;
+  padding-inline: 16px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: 1;
+}
+
+.app-segments [data-slot='segmented-control-item']:is(:hover, [data-checked], [aria-checked='true']) {
+  color: var(--ink);
+}
+
+.app-segments [data-slot='segmented-control-item'][data-checked] {
+  font-weight: 500;
+}
+
+.app-segments [data-slot='segmented-control-indicator'] {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.app-segments [data-slot='segmented-control-indicator']:not([data-visible]) {
+  display: none;
+}
+
+/* ---- A segment's body and its group headings ---------------------------------------------- */
+
+.app-segment {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-segment__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow-y: auto;
+}
+
+.app-segment--earnings .app-segment__body {
+  gap: 16px;
+  padding-bottom: 16px;
+}
+
+.app-segment__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-group__heading {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-14);
+  font-weight: 600;
+  line-height: var(--text-14--line-height);
+}
+
+.app-group__hint {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+.app-loading {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-sentinel {
+  height: 1px;
+}
+
+.app-incident-name {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.app-incident-overtime {
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+/* The one total in the workspace: the `Earnings` segment's, pinned to its bottom edge. It is the
+   display's total row promoted to the segment because two tables share it. */
+.app-pinned-total {
+  flex: none;
+  height: 40px;
+  border-top: 1px solid var(--rule);
+  background: var(--canvas);
+}
+
+.app-pinned-total__inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 1100px;
+  height: 100%;
+}
+
+.app-pinned-total__label {
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  letter-spacing: var(--tracking-label);
+}
+
+.app-pinned-total__figure {
+  margin-right: 8px;
+  margin-left: auto;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-15);
+  font-weight: 500;
+  line-height: var(--text-15--line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The report's summary and its one note ------------------------------------------------ */
+
+.app-report-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+}
+
+.app-report-summary__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.app-report-summary__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  min-height: 32px;
+  border-bottom: 1px solid var(--rule);
+  gap: 8px;
+}
+
+.app-report-summary__row dt {
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-report-summary__row dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-report-summary__holidays {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-report-summary__date {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: var(--text-12);
+}
+
+.app-report-note {
+  margin: 0;
+  max-width: 80ch;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+/* ---- The walk's sheet (#613) --------------------------------------------------------------- */
+
+/* The sheet is `AppDialog`'s 560 px surface; this is what one entry looks like inside it. The two
+   chosen values sit at 13 px, the two typed values below a rule at 20 px mono, and the eyebrow is
+   the only position claim. */
+.app-walk {
+  position: relative;
+}
+
+.app-walk__close {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+
+.app-walk__eyebrow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding-right: 28px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.app-walk__period {
+  margin-left: auto;
+}
+
+.app-walk__chosen {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.app-walk__row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.app-walk__row dt,
+.app-walk__label {
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+}
+
+.app-walk__row dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-walk__holiday {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+}
+
+.app-walk__typed {
+  display: flex;
+  gap: 40px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.app-walk__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.app-walk__figure {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-20);
+  line-height: var(--text-20--line-height);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The entry change is announced, not drawn: the eyebrow is the visible claim. */
+.app-walk__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Settings: one destination, four panes, one sidebar ------------------------------------ */
+
+/* `/settings` is a document destination whose navigation is the shell's sidebar (#612, #676): the
+   workspace is the pane's name over its sections, and the rows are the source list's. The panes
+   share one rhythm: a section is a heading and its hint above the thing it names, and the actions
+   close the section rather than floating. */
+.app-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+.app-pane__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The settings column: title and pane share one centred measure, so the heading never sits
+   wider than the cards under it. */
+.app-settings {
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+  padding: 24px 0 40px;
+}
+
+.app-settings__title {
+  margin: 0 0 24px;
+  color: var(--ink);
+  font-size: var(--text-26);
+  font-weight: 600;
+  line-height: var(--text-26--line-height);
+  letter-spacing: -0.7px;
+}
+
+/* A settings group is one card holding labelled rows: copy on the left, the control it names
+   on the right, a hairline between rows. */
+.app-settings-group {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.04);
+  overflow: hidden;
+}
+
+.app-settings-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  min-height: 76px;
+  padding: 18px 20px;
+}
+
+.app-settings-row + .app-settings-row::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 20px;
+  height: 1px;
+  background: var(--rule);
+  pointer-events: none;
+}
+
+.app-settings-row__copy {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* Copy over controls: the text takes the card's full width and the field stretches under it,
+   for the one setting whose value is long enough to need the room (the feed URL). */
+.app-settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.app-settings-row--stacked .app-settings-row__copy {
+  flex: none;
+}
+
+.app-settings-row__actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 100%;
+}
+
+/* The long-value field and its button grow together: a taller input with room to read the
+   URL, and the button matched to its height so the pair still lines up. */
+.app-settings-row__actions--large .app-field > input {
+  height: 44px;
+  padding-inline: 16px;
+  font-size: var(--text-14);
+  line-height: var(--text-14--line-height);
+}
+
+.app-settings-row__actions--large .app-button {
+  height: 44px;
+}
+
+.app-settings-row__label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.app-settings-row__description {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+.app-settings-row__control {
+  flex: none;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.app-settings-row__fields {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.app-settings-row__fields .app-field {
+  flex: 0 0 185px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.app-settings-row__control .app-field {
+  width: 185px;
+  max-width: 100%;
+}
+
+.app-settings-row__control--wide .app-field {
+  width: auto;
+}
+
+.app-settings-row__control--wide .app-field > input {
+  width: 280px;
+  max-width: 100%;
+}
+
+.app-settings-row__control--grow {
+  flex: 1 1 320px;
+}
+
+/* The field itself stretches with its growing control — the 185px pin above named the
+   control's width, not the input's, so widening only the input left it shrink-wrapped. */
+.app-settings-row__control--grow .app-field {
+  width: auto;
+}
+
+.app-settings-row__control--grow .app-field > input {
+  width: 100%;
+}
+
+/* A row already names its control in the copy on the left, so the field's own label goes
+   visually hidden there (it stays the accessible name); the paired fields row keeps both. */
+.app-settings-row__actions--end {
+  align-items: flex-end;
+}
+
+/* A field beside a fixed date reads as the row's value, not its own label: the label stays
+   the accessible name (the date beside it needs no second heading) and leaves the layout. */
+.app-field--quiet-label .app-field__label,
+.app-settings-row__control .app-field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-settings-row__error {
+  flex-basis: 100%;
+}
+
+/* The period form's holiday rows and add row (OnCallPeriodForm): the same row rhythm as
+   Settings, with the date as the row's label and the name field taking the flexible middle. */
+.app-period-form__holiday-row {
+  min-height: 64px;
+}
+
+.app-period-form__holiday-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.app-period-form__holiday-date {
+  flex: 0 0 200px;
+  max-width: 100%;
+}
+
+.app-period-form__holiday-name-field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+
+/* The hourly rate's currency prefix: a quiet € inside the field's left edge, never part of
+   the value — the input keeps the bare decimal the operation reads. */
+.app-field__prefix-control {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.app-field__prefix-control > input {
+  width: 100%;
+  padding-inline-start: 30px;
+}
+
+.app-field__prefix {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  pointer-events: none;
+}
+
+@media (max-width: 620px) {
+  .app-settings-row {
+    gap: 10px 12px;
+    padding-inline: 16px;
+  }
+
+  .app-settings-row__control,
+  .app-settings-row__fields {
+    margin-inline-start: 0;
+  }
+
+  .app-settings-row__fields .app-field {
+    flex: 1 1 140px;
+  }
+}
+
+.app-pane__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-pane__label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+}
+
+.app-pane__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  /* A fieldset group carries the browser's default border, margin and min-width; the row's own
+     layout above is the box. */
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.app-pane__row--fields {
+  align-items: flex-start;
+}
+
+.app-pane__field {
+  flex: 1 1 0;
+  min-width: 160px;
+}
+
+/* A short field is *narrow*, not tall. Every use of it sits directly in a section, and a section is
+   a column: `flex-basis` there is a height, which drew the hourly rate and the two standby
+   percentages as 200 px boxes with the label stranded at the top (#617's visual pass). */
+.app-pane__field--short {
+  flex: 0 0 auto;
+  max-width: 240px;
+  width: 100%;
+}
+
+/* A complaint about a group of fields rather than one input: the working-day set, the allowance
+   sheet's duplicate slot. It carries the field error's ink without reaching into `AppField`. */
+.app-pane__error {
+  margin: 0;
+  color: var(--err);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+}
+
+/* A control that closes a row the section's own content starts, such as the feed's Refresh, sits
+   at the row's end rather than in a second row of its own. */
+.app-pane__push {
+  margin-left: auto;
+}
+
+.app-pane__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* An external reference: the one link the app draws, in the body's own ink rather than a colour
+   of its own, because the contract has no accent that is not a state. It is a button so the URL
+   is opened by external:open rather than navigating the window. */
+.app-pane__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.app-pane__section > p:not([class]) {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+/* ---- The allowance grid's cells ------------------------------------------------------------ */
+
+/* A cell is the percentage the table edits, or the add sheet's `+`. The input is the one input in
+   the app outside `AppField`, so it carries the field's own edge and focus here. */
+.app-allowance__cell-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 96px;
+}
+
+.app-allowance__cell {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-allowance__cell:hover {
+  border-color: var(--muted);
+  background: var(--hover);
+}
+
+.app-allowance__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The grid's editor: the shared field surface (above) sized to its cell, figures in mono. */
+.app-allowance__input {
+  width: 96px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-allowance__error {
+  margin: 0;
+  color: var(--err);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+/* ---- The calendar feed's two lists --------------------------------------------------------- */
+
+.app-feed__events {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-feed__event {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.app-feed__event-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-feed__event-name {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Quick Open (#614) --------------------------------------------------------------------- */
+
+/* The palette: one search field over two groups. It is a command, not a destination, so it has no
+   row in the source list and this surface is the only place it exists. */
+.app-quick-open__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.app-quick-open__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-quick-open__heading {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  line-height: var(--text-11--line-height);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Layout only: the row is `AppButton`'s ghost control, full width and reading from the start. Its
+   look, its hover and its focus ring are the wrapper's. */
+.app-quick-open__item {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.app-quick-open__sentinel {
+  height: 1px;
+}
+
+.app-quick-open__status {
+  display: block;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}

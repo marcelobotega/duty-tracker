@@ -1,0 +1,17 @@
+package contract
+
+// CalendarFeedEvent is one occurrence the feed preview proposes. Timestamps are Europe/Amsterdam
+// wall-clock text with seconds: these values are not stored, so they carry the preview's precision
+// rather than the store's minute.
+type CalendarFeedEvent struct {
+	StartDateTime string `json:"startDateTime"`
+	EndDateTime   string `json:"endDateTime"`
+	Summary       string `json:"summary"`
+}
+
+// CalendarFeedPreview is the answer to calendarFeed:preview: upcoming soonest-first and past
+// most-recent-first, each limited to one hundred.
+type CalendarFeedPreview struct {
+	Upcoming []CalendarFeedEvent `json:"upcoming"`
+	Past     []CalendarFeedEvent `json:"past"`
+}

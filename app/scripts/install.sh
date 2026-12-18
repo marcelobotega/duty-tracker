@@ -8,16 +8,17 @@
 # account owns, and a `curl` download carries no `com.apple.quarantine` attribute — only a browser
 # download does.
 #
-# The installer reads the same `latest.json` the app's updater reads and checks the archive's size and
-# SHA-256 against it before unpacking anything. It does **not** verify the manifest's ed25519
-# signature: that needs the compiled-in public key and a verifier, neither of which is available to a
-# shell script, so TLS from the release host is what authenticates this download. The app's own
-# updater verifies the signature before it swaps a bundle (#507); the installer is the path for a
-# first install, where there is no trusted bundle to do it.
+# The installer reads the same pure Wails Update Manifest (`latest.json`) the app's updater reads,
+# selects the `artifacts[]` entry for `platform: "darwin"` and `arch: "arm64"`, and checks the
+# archive's size and SHA-512 digest against it before unpacking anything (#738, #771). It does
+# **not** verify the manifest's Ed25519ph signature: that needs the compiled-in public key and a
+# verifier, neither of which is available to a shell script, so TLS from the release host is what
+# authenticates this download. The app's own updater verifies the signature before it swaps a
+# bundle; the installer is the path for a first install, where there is no trusted bundle to do it.
 #
-# It is safe to re-run: an existing install is replaced, not duplicated. The four fields it reads are
-# also defined by `src/main/updater/manifest.ts` and written by `scripts/sign-manifest.mjs` — the
-# installer reads only `version`, `url`, `size` and `sha256`.
+# It is safe to re-run: an existing install is replaced in place, not duplicated, preserving the
+# database in ~/Library/Application Support/Duty Tracker. It reads the manifest's top-level `version`
+# and the matching artifact's `url`, `size`, `digestAlgo` (must be `sha512`) and base64 `digest`.
 #
 # The environment is read so the script can be rehearsed without touching the network or ~/Applications:
 #   DUTY_TRACKER_RELEASES_URL   where latest.json and the archive live (default: the latest release)
@@ -74,7 +75,7 @@ completed() {
 }
 
 # MAJOR.MINOR.PATCH and nothing else: exactly two dots, digits elsewhere, no empty component and
-# no leading zero (the pattern `scripts/sign-manifest.mjs` writes, so a tag that can exist).
+# no leading zero (the release-please tag pattern, so a tag that can exist).
 is_release_version() {
   case "$1" in
     ''|*[!0-9.]*|.*|*.|*..*|*.*.*.*) return 1 ;;
@@ -149,7 +150,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 # A pinned version reads that release's own manifest, which carries the same
-# size/SHA-256 checks as the latest release's.
+# size/SHA-512 checks as the latest release's.
 if [ -n "$requested_version" ]; then
   case "$RELEASES_URL" in
     */) RELEASES_URL="${RELEASES_URL%/}" ;;
@@ -160,17 +161,93 @@ if [ -n "$requested_version" ]; then
   esac
 fi
 
-# A manifest field, read without a JSON parser: `latest.json` is written by
-# `scripts/sign-manifest.mjs` with one field per line, and macOS has no guaranteed `jq`.
-manifest_field() {
-  sed -n "s/^[[:space:]]*\"$1\":[[:space:]]*[\"]\{0,1\}\([^\",]*\)[\"]\{0,1\},\{0,1\}[[:space:]]*$/\1/p" "$2" | head -n 1
+# Reads `version` plus the first `artifacts[]` entry matching platform darwin and arch arm64 from a
+# Wails Update Manifest without `jq` (macOS has no guaranteed JSON parser). Values come out one per
+# line: version, url, size, digestAlgo, digest. The awk scanner tracks JSON strings and braces so
+# pretty-printed and compact manifests both work.
+manifest_artifact() {
+  awk '
+    function field(obj, key, re, s) {
+      re = "\"" key "\"[[:space:]]*:[[:space:]]*\"[^\"]*\""
+      if (match(obj, re)) {
+        s = substr(obj, RSTART, RLENGTH)
+        sub(/^[^:]*:[[:space:]]*"/, "", s)
+        sub(/"$/, "", s)
+        return s
+      }
+      re = "\"" key "\"[[:space:]]*:[[:space:]]*-?[0-9]+"
+      if (match(obj, re)) {
+        s = substr(obj, RSTART, RLENGTH)
+        sub(/^[^:]*:[[:space:]]*/, "", s)
+        return s
+      }
+      return ""
+    }
+    { doc = doc $0 "\n" }
+    END {
+      pos = index(doc, "\"artifacts\"")
+      if (pos == 0) exit 1
+      version = field(substr(doc, 1, pos - 1), "version")
+      rest = substr(doc, pos)
+      arr = index(rest, "[")
+      if (arr == 0) exit 1
+      rest = substr(rest, arr + 1)
+      depth = 1
+      current = ""
+      in_string = 0
+      escaped = 0
+      for (i = 1; i <= length(rest); i++) {
+        c = substr(rest, i, 1)
+        if (in_string) {
+          current = current c
+          if (escaped) escaped = 0
+          else if (c == "\\") escaped = 1
+          else if (c == "\"") in_string = 0
+          continue
+        }
+        if (c == "\"") {
+          in_string = 1
+          if (depth >= 1) current = current c
+          continue
+        }
+        if (depth == 1) {
+          if (c == "]") break
+          if (c == "{") {
+            depth = 2
+            current = c
+          }
+          continue
+        }
+        current = current c
+        if (c == "{") {
+          depth++
+        } else if (c == "}") {
+          depth--
+          if (depth == 1) {
+            p = tolower(field(current, "platform"))
+            a = tolower(field(current, "arch"))
+            if (p == "darwin" && a == "arm64") {
+              print version
+              print field(current, "url")
+              print field(current, "size")
+              print tolower(field(current, "digestAlgo"))
+              print field(current, "digest")
+              exit 0
+            }
+            current = ""
+          }
+        }
+      }
+      exit 1
+    }
+  ' "$1"
 }
 
 [ "$(uname -s)" = 'Darwin' ] || fail "Duty Tracker is a macOS app, and this host reports $(uname -s)."
 
 # Named up front, so a stripped-down PATH fails here instead of as a bare
 # `command not found` halfway through the download.
-required_tools='curl shasum ditto pgrep sysctl'
+required_tools='curl shasum ditto pgrep sysctl base64 od'
 if [ "$launch" = true ]; then
   required_tools="$required_tools open"
 fi
@@ -193,17 +270,22 @@ curl -fsSL --connect-timeout 10 --retry 3 --retry-delay 2 --retry-all-errors \
   "$RELEASES_URL/latest.json" -o "$manifest" ||
   fail "could not download the release manifest from $RELEASES_URL/latest.json"
 
-version="$(manifest_field version "$manifest")"
-url="$(manifest_field url "$manifest")"
-size="$(manifest_field size "$manifest")"
-sha256="$(manifest_field sha256 "$manifest")"
+artifact="$(manifest_artifact "$manifest")" ||
+  fail "the release manifest has no darwin/arm64 artifact; refusing to install from it."
+version="$(printf '%s\n' "$artifact" | sed -n '1p')"
+url="$(printf '%s\n' "$artifact" | sed -n '2p')"
+size="$(printf '%s\n' "$artifact" | sed -n '3p')"
+digest_algo="$(printf '%s\n' "$artifact" | sed -n '4p')"
+digest="$(printf '%s\n' "$artifact" | sed -n '5p')"
 
-[ -n "$version" ] && [ -n "$url" ] && [ -n "$size" ] && [ -n "$sha256" ] ||
-  fail "the release manifest is missing a field; refusing to install from it."
+[ -n "$version" ] && [ -n "$url" ] && [ -n "$size" ] && [ -n "$digest_algo" ] && [ -n "$digest" ] ||
+  fail "the release manifest's darwin/arm64 artifact is missing a field; refusing to install from it."
 case "$url" in
   https://*) ;;
   *) fail "the release manifest points at a non-HTTPS archive ($url); refusing to install from it." ;;
 esac
+[ "$digest_algo" = 'sha512' ] ||
+  fail "the release manifest's darwin/arm64 artifact digestAlgo is '$digest_algo', not sha512; refusing to install from it."
 # The size feeds shell arithmetic below; a non-numeric value must fail here, not there.
 case "$size" in
   *[!0-9]*) fail "the release manifest's size ($size) is not a number; refusing to install from it." ;;
@@ -226,10 +308,13 @@ actual_size="$(wc -c <"$archive" | tr -d '[:space:]')"
 [ "$actual_size" = "$size" ] ||
   fail "the download is $actual_size bytes, and the manifest says $size. Refusing a partial or substituted archive."
 
-info "Verifying the download (SHA-256)"
-actual_sha256="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
-[ "$actual_sha256" = "$sha256" ] ||
-  fail "the download's SHA-256 is $actual_sha256, and the manifest says $sha256. Refusing a corrupted or substituted archive."
+info "Verifying the download (SHA-512)"
+actual_sha512="$(shasum -a 512 "$archive" | cut -d ' ' -f 1 | tr '[:upper:]' '[:lower:]')"
+# The manifest's digest is base64; convert it to the hex spelling shasum prints. `base64 -d` covers
+# current macOS and GNU systems, `-D` older macOS releases.
+expected_sha512="$({ printf '%s' "$digest" | base64 -d 2>/dev/null || printf '%s' "$digest" | base64 -D 2>/dev/null; } | od -An -tx1 | tr -d ' \n')"
+[ "$actual_sha512" = "$expected_sha512" ] ||
+  fail "the download's SHA-512 is $actual_sha512, and the manifest says $digest. Refusing a corrupted or substituted archive."
 
 unpacked="$work/unpacked"
 mkdir -p "$unpacked"

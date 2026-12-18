@@ -22,6 +22,8 @@ const {
   allowanceOptionLabel,
   classifyRowKind,
   reportToRows,
+  matchContributionOption,
+  optionPercentages,
   importRowStatusBucket,
   matchesImportFiltersFor,
   countImportStatuses,
@@ -262,6 +264,13 @@ test('reportToRows defaults a bare array row without plan to standby', () => {
   assert.equal(row.optionLabel, '');
 });
 
+test('reportToRows keeps a bare-array myhrDate for date, myhrDate and dayLabel', () => {
+  const [row] = reportToRows([{ myhrDate: '07-12-2026', hours: 1 }]);
+  assert.equal(row.date, '07-12-2026');
+  assert.equal(row.myhrDate, '07-12-2026');
+  assert.equal(row.dayLabel, 'Mon');
+});
+
 test('reportToRows accepts already DD-MM-YYYY dates', () => {
   const rows = reportToRows({
     standbyLines: [{ date: '05-01-2026', hours: 24, rateType: 'WEEKDAY_SATURDAY' }],
@@ -348,4 +357,124 @@ test('sumHoursByKind totals hours per kind and ignores unknown kinds', () => {
 test('sumHoursByKind handles empty input', () => {
   assert.deepEqual(sumHoursByKind([]), { standby: 0, overtime: 0, allowance: 0 });
   assert.deepEqual(sumHoursByKind(null), { standby: 0, overtime: 0, allowance: 0 });
+});
+
+// ---------------------------------------------------------------------------
+// matchContributionOption: the Option field must be the row's own option
+// ---------------------------------------------------------------------------
+
+const CONTRACTS_OPTIONS = [
+  { value: '', text: 'Select an option' },
+  { value: '1', text: 'Overtime hours' },
+  { value: '2', text: 'Hours overtime all 50%' },
+  { value: '3', text: 'Extra Hours 100%' },
+  { value: '4', text: 'Hours overtime all 150%' },
+];
+
+function optionRow(overrides = {}) {
+  return {
+    kind: 'overtime',
+    rateType: null,
+    isAllowanceEntry: false,
+    allowancePercentage: null,
+    optionLabel: 'Overtime hours',
+    ...overrides,
+  };
+}
+
+test('matchContributionOption selects an explicit option label', () => {
+  const matched = matchContributionOption(
+    CONTRACTS_OPTIONS,
+    optionRow({ optionLabel: 'Extra Hours 100%' })
+  );
+  assert.equal(matched.text, 'Extra Hours 100%');
+});
+
+test('matchContributionOption defaults to base overtime only when the option is omitted', () => {
+  const matched = matchContributionOption(CONTRACTS_OPTIONS, optionRow({ optionLabel: '' }));
+  assert.equal(matched.text, 'Overtime hours');
+});
+
+test('matchContributionOption refuses to substitute base overtime for an unmatched option', () => {
+  const onlyBase = [{ value: '1', text: 'Overtime hours' }];
+  const matched = matchContributionOption(
+    onlyBase,
+    // A bare-array custom row: the label is explicit but its percentage makes it an allowance.
+    optionRow({ kind: 'allowance', optionLabel: 'Extra Hours 100%' })
+  );
+  assert.equal(
+    matched,
+    undefined,
+    'an explicit option that MyHR does not offer must fail in selectAdfChoice, not stage base overtime'
+  );
+});
+
+test('matchContributionOption reports an unmatched explicit base label instead of guessing', () => {
+  const options = [
+    { value: '1', text: 'Overtime hours' },
+    { value: '2', text: 'Hours overtime all 50%' },
+  ];
+  assert.equal(
+    matchContributionOption(options, optionRow({ optionLabel: 'Overtime hours' })).value,
+    '1'
+  );
+  assert.equal(
+    matchContributionOption(options, optionRow({ optionLabel: 'Overtime hours (night)' })),
+    undefined
+  );
+});
+
+test('matchContributionOption matches the allowance percentage exactly, never as a substring', () => {
+  const matched = matchContributionOption(
+    CONTRACTS_OPTIONS,
+    optionRow({ kind: 'allowance', isAllowanceEntry: true, allowancePercentage: 50 })
+  );
+  assert.equal(matched.text, 'Hours overtime all 50%');
+
+  const only150 = [{ value: '4', text: 'Hours overtime all 150%' }];
+  assert.equal(
+    matchContributionOption(
+      only150,
+      optionRow({ kind: 'allowance', isAllowanceEntry: true, allowancePercentage: 50 })
+    ),
+    undefined,
+    '50% must not match the 150% option'
+  );
+});
+
+test('matchContributionOption prefers the allowance label over a bare percentage option', () => {
+  const options = [
+    { value: '9', text: '50% shift loading' },
+    { value: '2', text: 'Hours overtime all 50%' },
+  ];
+  const matched = matchContributionOption(
+    options,
+    optionRow({ kind: 'allowance', isAllowanceEntry: true, allowancePercentage: 50 })
+  );
+  assert.equal(matched.text, 'Hours overtime all 50%');
+});
+
+test('optionPercentages reads every percentage as a number', () => {
+  assert.deepEqual(optionPercentages('Hours overtime all 50%'), [50]);
+  assert.deepEqual(optionPercentages('Hours overtime all 150%'), [150]);
+  assert.deepEqual(optionPercentages('extra hours 100 %'), [100]);
+  assert.deepEqual(optionPercentages('Hours overtime all 50,5%'), [50.5]);
+  assert.deepEqual(optionPercentages('Hours overtime all 50% and 100%'), [50, 100]);
+  assert.deepEqual(optionPercentages('Overtime hours'), []);
+});
+
+test('matchContributionOption still resolves both standby variants', () => {
+  const options = [
+    { value: '', text: 'Select an option' },
+    { value: '1', text: 'Monday - Saturday' },
+    { value: '2', text: 'Sunday (holiday)' },
+  ];
+  assert.equal(
+    matchContributionOption(options, { kind: 'standby', rateType: 'WEEKDAY_SATURDAY' }).text,
+    'Monday - Saturday'
+  );
+  assert.equal(
+    matchContributionOption(options, { kind: 'standby', rateType: 'SUNDAY_HOLIDAY' }).text,
+    'Sunday (holiday)'
+  );
 });

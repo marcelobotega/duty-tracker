@@ -68,6 +68,18 @@ function rowFor(wrapper: Wrapper, label: string) {
   return row as NonNullable<typeof row>
 }
 
+async function openSettings(wrapper: Wrapper) {
+  await wrapper.get('[data-test="settings-menu-trigger"]').trigger('click')
+  await flushPromises()
+  const profile = [...document.body.querySelectorAll<HTMLElement>('[data-slot="menu-item"]')].find(
+    (item) => item.textContent?.trim() === 'Profile'
+  )
+
+  expect(profile).toBeDefined()
+  profile?.click()
+  await flushPromises()
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
@@ -133,10 +145,8 @@ describe('the Settings sidebar', () => {
 
   it('returns to the destination the window came from', async () => {
     const { wrapper, router } = await mountAt('/periods')
-    const settingsRow = wrapper.get('.app-source-list a[href="/settings"]')
 
-    await settingsRow.trigger('click')
-    await flushPromises()
+    await openSettings(wrapper)
     expect(router.currentRoute.value.name).toBe('settings-profile')
 
     await settingsNav(wrapper).get('button').trigger('click')
@@ -151,8 +161,7 @@ describe('the Settings sidebar', () => {
   it('walks back when the destination is the entry behind the window', async () => {
     const { wrapper, router } = await mountAt('/periods')
 
-    await wrapper.get('.app-source-list a[href="/settings"]').trigger('click')
-    await flushPromises()
+    await openSettings(wrapper)
 
     // A hash history keeps the entry behind the window in `state.back`, so Back is a real history
     // back rather than a second visit. The memory history this suite mounts with keeps no state of

@@ -40,7 +40,15 @@ describe('hash-history navigation in real Chromium', () => {
     })
     expect(heading()).toBe('Periods')
 
-    await userEvent.click(linkNamed('.app-source-list', 'Settings')!)
+    await userEvent.click(document.querySelector<HTMLElement>('[data-test="settings-menu-trigger"]')!)
+    await vi.waitFor(() => {
+      const profile = [...document.body.querySelectorAll<HTMLElement>('[data-slot="menu-item"]')].find(
+        (item) => item.textContent?.trim() === 'Profile'
+      )
+
+      expect(profile).toBeDefined()
+      profile?.click()
+    })
     await vi.waitFor(() => {
       expect(window.location.hash).toBe('#/settings/profile')
     })

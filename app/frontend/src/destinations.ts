@@ -15,15 +15,15 @@ export interface SettingsPane {
 }
 
 /**
- * The three destinations the window navigates between (`docs/design/screens.md` § The source list).
+ * The two destinations the window navigates between (`docs/design/screens.md` § The source list).
  *
  * Nothing here carries state: no count, no unread dot, no progress ring. A row is a name, a path and
- * a glyph, and the list is the contract's three rows rather than a place to hang a badge.
+ * a glyph, and the list is the contract's two rows rather than a place to hang a badge. Settings is
+ * reached from the sidebar footer's icon menu (#677), not from a source-list row.
  */
 export const DESTINATIONS: readonly Destination[] = [
   { to: '/', label: 'Current', icon: 'currentPeriod' },
-  { to: '/periods', label: 'Periods', icon: 'periods' },
-  { to: '/settings', label: 'Settings', icon: 'settings' }
+  { to: '/periods', label: 'Periods', icon: 'periods' }
 ]
 
 /**

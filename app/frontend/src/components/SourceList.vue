@@ -4,7 +4,7 @@ import AppIcon from '~/components/AppIcon.vue'
 import { DESTINATIONS } from '~/destinations'
 
 /**
- * The shell's navigation (#608): three stateless destinations, and nothing else.
+ * The shell's navigation (#608): two stateless destinations, and nothing else.
  *
  * A row is a glyph, a name and a path. The current destination is `--ink` at weight 500 — weight, not
  * a wash (`docs/design/density.md`) — and every row is the same height on every screen, so an update

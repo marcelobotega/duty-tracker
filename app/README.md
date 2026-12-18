@@ -798,10 +798,10 @@ Colada caching, and the `App*` wrapper layer over ui-sdk components.
   a 404 catch-all. Hash history is deliberate: there is no server-side route fallback under
   `wails://`.
 - **Shell.** `App.vue` wraps the screens in `SetupGate` → a grid with the empty 44 px title-band
-  drag region, source list/sidebar and workspace around `<RouterView>`. The sidebar hold three
-  stateless destinations (`Current`, `Periods`, `Settings`) from `destinations.ts`; the 44 px band
-  holds no control. The sidebar toggle sits below the band and has a peek/reveal footer menu
-  (`ShellFooterMenu`) with the four `SETTINGS_PANES` as a shortcut into Settings. While a Settings
+  drag region, source list/sidebar and workspace around `<RouterView>`. The sidebar holds two
+  stateless destinations (`Current`, `Periods`) from `destinations.ts`; the 44 px band holds no
+  control. The sidebar toggle sits below the band and the footer's icon-only menu (`ShellFooterMenu`)
+  opens the four `SETTINGS_PANES` as the single entry into Settings. While a Settings
   pane is open, `SettingsSourceList` replaces the lockup and source list with `Back to app` and the
   four pane rows; Back returns to the previous non-Settings destination (default `Current`). The
   sidebar has a 64 px rail below 1080 px and remembers its preferred width in local storage. There

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** pass rowHtml to map through an arrow ([#801](https://github.com/marcelorodrigo/duty-tracker/issues/801)) ([2cf35db](https://github.com/marcelorodrigo/duty-tracker/commit/2cf35db27262645a5bc9a26014381e22a676e0bc))
+
 ## [0.3.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.2...v0.3.0) (2026-12-18)
 
 

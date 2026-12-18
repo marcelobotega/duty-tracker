@@ -1,7 +1,7 @@
 {
   "name": "duty-tracker-frontend",
   "productName": "Duty Tracker",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Desktop Duty Tracker: Wails window, Vue renderer, local SQLite store",

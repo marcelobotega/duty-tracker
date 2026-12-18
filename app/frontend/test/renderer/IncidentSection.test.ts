@@ -50,7 +50,10 @@ function page(incidents: readonly Incident[], pageNumber: number, totalPages: nu
   }
 }
 
-async function mountSection(answers: Partial<Record<WailsOperationName, BridgeHandler>>) {
+async function mountSection(
+  answers: Partial<Record<WailsOperationName, BridgeHandler>>,
+  attachToBody = false
+) {
   installMockBridge({
     'incidents:list': () => success(page([INCIDENT], 0, 1)),
     'incidents:calculate': () => success(INCIDENT_OVERTIME),
@@ -59,7 +62,8 @@ async function mountSection(answers: Partial<Record<WailsOperationName, BridgeHa
 
   const wrapper = mount(IncidentSection, {
     props: { period: PERIOD },
-    global: { plugins: appPlugins() }
+    global: { plugins: appPlugins() },
+    attachTo: attachToBody ? document.body : undefined
   })
 
   await flushPromises()
@@ -79,6 +83,7 @@ function observer(): FakeIntersectionObserver {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  document.body.innerHTML = ''
 })
 
 describe('IncidentSection pagination', () => {
@@ -128,5 +133,24 @@ describe('IncidentSection pagination', () => {
     expect(wrapper.text()).toContain('The page could not be read')
     expect(wrapper.find('[data-test="no-incidents"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="incidents-page-error"]').exists()).toBe(false)
+  })
+})
+
+describe('IncidentSection incident name', () => {
+  it('opens the edit dialog for the incident whose name is clicked', async () => {
+    const wrapper = await mountSection({}, true)
+    const nameButton = wrapper.get(`[data-test="incident-row-${INCIDENT.id}"]`)
+
+    expect(nameButton.element.tagName).toBe('BUTTON')
+    expect(nameButton.attributes('type')).toBe('button')
+    expect(nameButton.text()).toBe(INCIDENT.name)
+
+    await nameButton.trigger('click')
+    await flushPromises()
+
+    const name = document.body.querySelector('[data-test="incident-name"]') as HTMLInputElement | null
+
+    expect(document.body.textContent).toContain('Edit incident')
+    expect(name?.value).toBe(INCIDENT.name)
   })
 })

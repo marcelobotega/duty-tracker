@@ -218,9 +218,10 @@ mirror and no renderer preflight validation.
   package time (fallback `0.0.0-dev` in direct builds). The release job generates the manifest,
   patches explicit `platform`/`arch` fields with `node scripts/wails-manifest-platform.mjs`, signs
   with `WAILS_UPDATER_PRIVATE_KEY` (private half of a keypair made once with
-  `wails3 updater genkey`), verifies with `wails3 updater verify`, and checks that the endpoint's
-  `?platform=darwin&arch=arm64&version=…` query survives (fallback repository variable
-  `WAILS_STATIC_MANIFEST_URL`). `install.sh` selects the first `darwin`/`arm64` entry in
+  `wails3 updater genkey`), verifies with `wails3 updater verify`, and checks that the static
+  manifest endpoint preserves `?platform=darwin&arch=arm64&version=…` (the `updates` branch
+  manifest, overridable with repository variable `WAILS_STATIC_MANIFEST_URL`). `install.sh`
+  selects the first `darwin`/`arm64` entry in
   `artifacts[]` (`url`, `size`, `digestAlgo: sha512`, base64 SHA-512 `digest`), verifies size and
 digest before unpacking, and replaces the app in place; `scripts/install-sh.test.mjs` covers it.
 

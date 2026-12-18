@@ -46,10 +46,11 @@ jobs:
   # `wails3 updater genkey`; the matching PKIX PEM public key is embedded in the app at
   # app/internal/updater/updater.pub.pem. Never commit the private key.
   #
-  # Endpoint fallback: if GitHub's releases/latest/download redirect drops the endpoint provider's
-  # ?platform=&arch=&version= query string, set the repository variable WAILS_STATIC_MANIFEST_URL
-  # to a static manifest URL that preserves/accepts it. The pre-publish check enforces it and the
-  # package task compiles that URL into the app as internal/updater.ManifestURL.
+  # Endpoint fallback: GitHub's releases/latest/download redirect drops the endpoint provider's
+  # ?platform=&arch=&version= query string, so the app reads the manifest from the static
+  # updates branch instead. WAILS_STATIC_MANIFEST_URL may override that URL; the pre-publish check
+  # verifies it preserves the query string and the package task compiles it into the app as
+  # internal/updater.ManifestURL.
   publish:
     needs: release-please
     if: ${{ always() && (github.ref_type == 'tag' || needs.release-please.outputs.released == 'true' || inputs.tag != '') }}
@@ -58,7 +59,7 @@ jobs:
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || needs.release-please.outputs.tag }}
       WAILS_UPDATER_PRIVATE_KEY: ${{ secrets.WAILS_UPDATER_PRIVATE_KEY }}
-      WAILS_STATIC_MANIFEST_URL: ${{ vars.WAILS_STATIC_MANIFEST_URL }}
+      WAILS_STATIC_MANIFEST_URL: ${{ vars.WAILS_STATIC_MANIFEST_URL || format('https://raw.githubusercontent.com/{0}/updates/latest.json', github.repository) }}
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,6 +164,27 @@ jobs:
             -publickey internal/updater/updater.pub.pem \
             -dir dist
 
+      - name: Ensure the static manifest branch exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+          if gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=updates" >/dev/null 2>&1; then
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/updates" >/dev/null 2>&1; then
+            base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/updates -f sha="$base" >/dev/null
+          fi
+          # The query check only needs a static manifest response; publishing replaces it.
+          placeholder='{"schemaVersion":1,"version":"0.0.0","channel":"stable","publishedAt":"1970-01-01T00:00:00Z","artifacts":[]}'
+          content="$(printf '%s' "$placeholder" | base64 | tr -d '\n')"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/latest.json" \
+            -f message="chore(updates): seed static manifest" \
+            -f content="$content" \
+            -f branch=updates >/dev/null
+
       - name: Verify the manifest endpoint query-string handling
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -247,3 +269,20 @@ jobs:
             # Hand-cut tag: no draft exists yet.
             gh release create "$TAG" --verify-tag --latest --title "Duty Tracker $VERSION" --generate-notes "${assets[@]}"
           fi
+
+      - name: Publish the static update manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=updates" --jq .sha 2>/dev/null || true)"
+          content="$(base64 < dist/latest.json | tr -d '\n')"
+          args=(-X PUT "repos/$GITHUB_REPOSITORY/contents/latest.json" \
+            -f message="chore(updates): publish $VERSION manifest" \
+            -f content="$content" \
+            -f branch=updates)
+          if [ -n "$existing" ]; then
+            args+=(-f sha="$existing")
+          fi
+          gh api "${args[@]}" >/dev/null

@@ -208,12 +208,14 @@ The updater is configured with Wails' `endpoint` provider against the pure Wails
 at:
 
 ```
-https://github.com/marcelorodrigo/duty-tracker/releases/latest/download/latest.json
+https://raw.githubusercontent.com/marcelorodrigo/duty-tracker/updates/latest.json
 ```
 
-The endpoint provider appends `platform=darwin&arch=arm64&version=<current>` to the request; the
-release workflow verifies before publishing that the manifest endpoint preserves those query
-parameters and falls back to a static manifest URL if GitHub's redirect drops them. Manifest
+The endpoint provider appends `platform=darwin&arch=arm64&version=<current>` to the request. Release
+builds read the signed manifest from the static `updates` branch (overridable with the
+`WAILS_STATIC_MANIFEST_URL` repository variable), because GitHub's release-download redirect drops
+the query parameters; before publishing, the release workflow verifies the static endpoint
+preserves them. Manifest
 schema version 1 carries `version`, `channel`, `publishedAt` and `artifacts[]`; the
 `darwin`/`arm64` artifact carries `url`, `filename`, `size`, `digestAlgo: "sha512"`, base64 SHA-512
 `digest`, `signatureAlgo: "ed25519ph"` and the base64 Ed25519ph signature over the digest bytes.
@@ -766,12 +768,12 @@ is no custom update UI, manifest signer or swap script in the repository.
   `node scripts/wails-manifest-platform.mjs dist/latest.json darwin arm64` to add the explicit
   platform/arch fields the CLI leaves unset for this artifact name. It verifies the manifest with
   `wails3 updater verify -manifest dist/latest.json -publickey internal/updater/updater.pub.pem -dir dist`,
-  and before publishing checks that the previous manifest endpoint preserves the endpoint provider's
-  appended `?platform=darwin&arch=arm64&version=…` query parameters (falling back to the
-  `WAILS_STATIC_MANIFEST_URL` repository variable if GitHub drops them). It publishes
+  and before publishing checks that the static manifest endpoint preserves the endpoint provider's
+  appended `?platform=darwin&arch=arm64&version=…` query parameters (the `updates` branch manifest,
+  overridable with the `WAILS_STATIC_MANIFEST_URL` repository variable). It publishes
   `DutyTracker-<version>-arm64.zip`, `latest.json` and `scripts/install.sh` through the existing
-  draft/published/rerun asset logic and publishes the draft as `latest`; no DMG is produced. A
-  published tag is immutable.
+  draft/published/rerun asset logic, publishes the draft as `latest`, and writes the signed manifest
+  to the `updates` branch; no DMG is produced. A published tag is immutable.
 - **CI packaging.** `.github/workflows/ci.yml`'s macOS `e2e` job runs the same package, codesign
   verification (identifier `com.marcelorodrigo.dutytracker`, `flags=adhoc`, no runtime) and
   `node scripts/smoke-packaged.mjs --no-package`. Ubuntu `check` runs the full `pnpm verify` gate

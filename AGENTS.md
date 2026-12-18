@@ -76,8 +76,9 @@ dev, typecheck, build, verify and CI.
   Update Manifest (`latest.json`), patches explicit `platform`/`arch` fields with
   `scripts/wails-manifest-platform.mjs` and verifies it with `wails3 updater verify`, checks the
   manifest endpoint's `?platform=darwin&arch=arm64&version=…` query parameters before publishing
-  (fallback repository variable `WAILS_STATIC_MANIFEST_URL`), uploads the zip, manifest and
-  `scripts/install.sh`, then publishes the draft as `latest`. No DMG is published. A published tag
+  (falling back to the static `updates` branch manifest, overridable with repository variable
+  `WAILS_STATIC_MANIFEST_URL`), uploads the zip, manifest and `scripts/install.sh`, then publishes
+  the draft as `latest` and the signed manifest to the `updates` branch. No DMG is published. A published tag
   is immutable: correct it with a new tag or an edited release body, never a re-pointed tag.
 - `.github/workflows/conventional-commits.yml`: validates the **pull request title** and nothing
   else. The squash merge makes that title the single commit `master` receives, and release-please

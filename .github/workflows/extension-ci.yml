@@ -3,9 +3,9 @@ name: Extension CI
 on:
   push:
     branches: [master]
-    paths: ['extension/**', '.github/workflows/extension-ci.yml']
+    paths: ['extension/**', '.nvmrc', '.github/workflows/extension-ci.yml']
   pull_request:
-    paths: ['extension/**', '.github/workflows/extension-ci.yml']
+    paths: ['extension/**', '.nvmrc', '.github/workflows/extension-ci.yml']
 
 permissions:
   contents: read

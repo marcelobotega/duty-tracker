@@ -26,11 +26,12 @@ and how to verify the app.
 - `.agents/skills/` — vendored agent skills (`tailwindcss`, `vitest`, `vue-best-practices`,
   `ui-sdk`), pinned by `skills-lock.json`. They apply to the renderer.
 - `extension/` — a zero-build Manifest V3 Chrome extension for MyHR, with no server and no HTTP
-  requests: it pastes the report JSON copied by the app's `Copy for MyHR`. Tested by
-  `./extension/test.sh`; the live browser suite is `extension/e2e/myhr-e2e.js`.
+  requests: it pastes the report JSON copied by the app's `Copy for MyHR`. Tested from the
+  repository root with `./extension/test.sh` (not from inside `app/`); the live browser suite is
+  `extension/e2e/myhr-e2e.js`.
 - `.github/` — CI (`check` on Ubuntu, macOS `e2e` package/smoke), release and PR-title workflows.
 
-Always `cd app` first. Nothing builds from the repo root. Prerequisites on macOS: Go 1.26, Node 26,
+Always `cd app` first for app commands; nothing in `app/` builds from the repo root. Prerequisites on macOS: Go 1.26, Node 26,
 pnpm, and the Wails CLI pinned to `v3.1.0` (`go install
 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`). On Linux, `check` also installs GTK4/WebKitGTK 6
 and X11/Wayland development packages; `golangci-lint` is needed for the full gate.

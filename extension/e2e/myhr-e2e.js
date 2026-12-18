@@ -53,10 +53,13 @@
   async function check(name, fn) {
     try {
       const detail = await fn();
-      results.push({ name, pass: true, detail: detail === undefined ? 'ok' : detail });
+      const text = detail === undefined ? 'ok' : detail;
+      // A step that could not create its precondition records a skip, not a pass.
+      const skipped = typeof text === 'string' && /^(skipped|inconclusive)\b/i.test(text);
+      results.push({ name, pass: true, skipped, detail: text });
       return true;
     } catch (err) {
-      results.push({ name, pass: false, detail: err && err.message ? err.message : String(err) });
+      results.push({ name, pass: false, skipped: false, detail: err && err.message ? err.message : String(err) });
       return false;
     }
   }
@@ -245,6 +248,29 @@
       if (!db) return null;
       return Array.from(db.querySelectorAll('tr[_afrrk]')).map((tr) => String(tr.getAttribute('_afrrk')));
     },
+    // Strict absence: a missing table answers false, never "the row is gone".
+    oracleGone: function (afrrk) {
+      const db = document.querySelector('[id$=":AT3:_ATp:table3::db"]');
+      if (!db) return false;
+      return !Array.from(db.querySelectorAll('tr[_afrrk]')).some(
+        (tr) => String(tr.getAttribute('_afrrk')) === String(afrrk)
+      );
+    },
+    // Self-contained (until() serializes this into page scope): is the log shown or hidden?
+    logDisplay: function (expectedVisible) {
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      const logs = sr && sr.querySelector('#logs');
+      const visible = Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
+      return expectedVisible ? visible : !visible;
+    },
+    // The panel is idle when Stop is hidden; Delete stays disabled until its finally runs.
+    stopHidden: function () {
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      const stop = sr && sr.querySelector('#btn-stop-myhr');
+      return Boolean(stop) && window.getComputedStyle(stop).display === 'none';
+    },
   };
 
   async function snap() {
@@ -263,12 +289,7 @@
     return res;
   }
 
-  async function oracleKeys() {
-    const keys = await inPage(FX.oracleKeys);
-    return Array.isArray(keys) ? keys.map(String) : [];
-  }
-
-  /** Like oracleKeys(), but answers null when `table3::db` is gone rather than "no rows". */
+  /** Reads the Oracle row keys, answering null when `table3::db` is gone rather than "no rows". */
   async function oracleKeysStrict() {
     const keys = await inPage(FX.oracleKeys);
     return Array.isArray(keys) ? keys.map(String) : null;
@@ -315,7 +336,6 @@
   // ---------------------------------------------------------------------------
 
   const run = {
-    baselineKeys: [],
     addedKeys: new Set(),
     lastAddedDate: null,
     source: 'unknown',
@@ -360,14 +380,13 @@
     return {
       tab: tabId,
       version: null,
-      passed: results.filter((r) => r.pass).length,
+      passed: 0,
       failed: results.filter((r) => !r.pass).length,
+      skipped: 0,
       total: results.length,
       results,
     };
   }
-
-  run.baselineKeys = await oracleKeys();
 
   // ---------------------------------------------------------------------------
   // 1. Mount + layout
@@ -392,28 +411,23 @@
   // ---------------------------------------------------------------------------
 
   await check('log_toggle', async () => {
+    // The suite deliberately leaves the log visible for diagnostics, so a re-run on the same tab
+    // starts with it open. Normalize before asserting the open/hidden/open sequence.
+    if ((await snap()).logButton === 'Hide log') {
+      await clickPanel('#btn-toggle-logs');
+      await until('log hidden before the toggle test', FX.logDisplay, false);
+    }
+
     await clickPanel('#btn-toggle-logs');
-    let s = await until('log visible', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
-    });
+    let s = await until('log visible', FX.logDisplay, true);
     s = await snap();
     must(s.logButton === 'Hide log', 'expected "Hide log", got "' + s.logButton + '"');
 
     await clickPanel('#btn-toggle-logs');
-    await until('log hidden', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display === 'none';
-    });
+    await until('log hidden', FX.logDisplay, false);
 
     await clickPanel('#btn-toggle-logs');
-    const finalSnap = await until('log visible again', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
-    });
+    const finalSnap = await until('log visible again', FX.logDisplay, true);
     must(finalSnap, 'log did not stay visible');
     return 'toggled twice, log left visible (' + (await snap()).logButton + ')';
   });
@@ -478,7 +492,7 @@
   // 5. Load source: Paste JSON fixture (the payload "Copy for MyHR" copies)
   // ---------------------------------------------------------------------------
 
-  await check('load_source', async () => {
+  const sourceOk = await check('load_source', async () => {
     let s = await snap();
 
     if (!s.pasteVisible) await clickPanel('#btn-toggle-paste');
@@ -495,6 +509,16 @@
     must(s.importRowCount === 4, 'expected 4 fixture rows, got ' + s.importRowCount);
     return run.source + ' -> 4 rows (2 standby, 1 overtime, 1 allowance)';
   });
+
+  // Mutating checks stage rows in MyHR. When the fixture never loaded, skip them instead of
+  // filling whatever queue happened to be on the page before the run.
+  const checkWrite = async (name, fn) => {
+    if (!sourceOk) {
+      await check(name, async () => 'skipped: fixture load failed, no MyHR row was staged');
+      return;
+    }
+    await check(name, fn);
+  };
 
   // ---------------------------------------------------------------------------
   // 6. Filter pills + select-all while filtered
@@ -596,12 +620,13 @@
   // 8. Test 1 row
   // ---------------------------------------------------------------------------
 
-  await check('test_1_row', async () => {
+  await checkWrite('test_1_row', async () => {
     await waitIdle(30000);
 
     // Make sure everything pending is selected and both filters are clear.
     const before = await selectAll();
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before Test 1 row');
 
     await clickPanel('#btn-test-one');
     await until(
@@ -618,7 +643,8 @@
     );
 
     const after = await snap();
-    const keysAfter = await oracleKeys();
+    const keysAfter = await oracleKeysStrict();
+    must(keysAfter !== null, 'table3::db disappeared after Test 1 row; the new key is unconfirmed');
     const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
     added.forEach((key) => run.addedKeys.add(key));
 
@@ -644,7 +670,7 @@
   // 9. Mid-row Stop
   // ---------------------------------------------------------------------------
 
-  await check('mid_row_stop', async () => {
+  await checkWrite('mid_row_stop', async () => {
     let s = await snap();
     await waitIdle(30000);
     s = await snap();
@@ -658,6 +684,10 @@
     }
     if (!s.checkAll) await clickPanel('#check-all');
 
+    // Capture the exact starting keys so any row this fill stages is tracked for cleanup, even if
+    // it finishes before Stop lands.
+    const keysBeforeFill = await oracleKeysStrict();
+    must(keysBeforeFill !== null, 'table3::db missing before the Stop test');
     await clickPanel('#btn-fill-all');
     await sleep(1600);
 
@@ -692,25 +722,48 @@
       { timeoutMs: 20000 }
     );
 
+    const keysAfterFill = await oracleKeysStrict();
+    must(keysAfterFill !== null, 'table3::db disappeared after the Stop test; additions are unconfirmed');
+    const stagedNow = keysAfterFill.filter((key) => keysBeforeFill.indexOf(key) < 0);
+    stagedNow.forEach((key) => run.addedKeys.add(key));
+
     const finalSnap = await snap();
     must(!finalSnap.filling, 'a row is stuck in Filling...');
     must(!finalSnap.stopImportVisible, 'Stop button still visible when idle');
 
     if (!runningNow) {
-      return 'note: fill finished before Stop landed (fast path); idle state verified';
+      return (
+        'inconclusive: Fill finished before Stop landed, so no pre-OK interruption was observed' +
+        ' (idle state verified, ' + stagedNow.length + ' added row(s) tracked for cleanup)'
+      );
     }
+    // Scope the assertion to the current Stop click: everything after the last "Stop requested;".
+    // index-based, so the 250-line log cap cannot make an earlier run's line satisfy it.
+    const stopMark = finalSnap.logText.lastIndexOf('Stop requested;');
+    const stopLog = stopMark < 0 ? '' : finalSnap.logText.slice(stopMark);
+    if (stopLog.includes('Stopped by user.')) {
+      return (
+        'Stopped mid-row; d2 closed, no stuck Filling row, log has "Stopped by user.", Stop hidden,' +
+        ' ' + stagedNow.length + ' added row(s) tracked for cleanup'
+      );
+    }
+    // Stop can land after dialog OK: the current row then completes and the batch stops between
+    // rows without the "Stopped by user." line. That is a missed cancellation window, not a fail.
     must(
-      finalSnap.logText.includes('Stopped by user.'),
-      'log is missing "Stopped by user." after Stop'
+      stagedNow.length > 0,
+      'Stop was requested while filling, yet no row completed and the log has no "Stopped by user."'
     );
-    return 'Stopped mid-row; d2 closed, no stuck Filling row, log has "Stopped by user.", Stop hidden';
+    return (
+      'inconclusive: Stop landed after dialog OK, so the row completed and the batch stopped' +
+      ' between rows (' + stagedNow.length + ' added row(s) tracked for cleanup)'
+    );
   });
 
   // ---------------------------------------------------------------------------
   // 10. Pane 2 Edit + Escape
   // ---------------------------------------------------------------------------
 
-  await check('pane2_edit_escape', async () => {
+  await checkWrite('pane2_edit_escape', async () => {
     await waitIdle(30000);
     const s = await snap();
     must(s.myhrRowCount > 0, 'Pane 2 has no New rows to edit');
@@ -763,12 +816,13 @@
   // 11. Pane 2 Delete, verified against table3::db (ghost-row regression)
   // ---------------------------------------------------------------------------
 
-  await check('pane2_delete_verified', async () => {
+  await checkWrite('pane2_delete_verified', async () => {
     await waitIdle(30000);
     const before = await snap();
     must(before.myhrRowCount > 0, 'Pane 2 has no New rows to delete');
     must(run.addedKeys.size > 0, 'no row was added during this run to delete');
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before the Pane 2 delete test');
 
     // Strict: delete a row this run actually created, matched by its recorded _afrrk, never by
     // the date of whatever row happens to be last in Pane 2.
@@ -827,7 +881,7 @@
   // 12. Pane 1 Reset + single per-row Add
   // ---------------------------------------------------------------------------
 
-  await check('pane1_reset_and_single_add', async () => {
+  await checkWrite('pane1_reset_and_single_add', async () => {
     await waitIdle(30000);
     let s = await snap();
     if (s.activeFilter !== 'all' || s.activeStatus !== null) {
@@ -848,7 +902,8 @@
     const totalRows = s.importRowCount;
     must(totalRows > 0, 'no rows available for per-row Add');
 
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before the per-row Add');
     const before = s;
 
     const clicked = await inPage(FX.clickRowAction, {
@@ -871,7 +926,8 @@
       { timeoutMs: 60000 }
     );
 
-    const keysAfter = await oracleKeys();
+    const keysAfter = await oracleKeysStrict();
+    must(keysAfter !== null, 'table3::db disappeared after the per-row Add; the new key is unconfirmed');
     const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
     added.forEach((key) => run.addedKeys.add(key));
 
@@ -894,7 +950,7 @@
   // 13. Read hidden dates & hours (if enabled)
   // ---------------------------------------------------------------------------
 
-  await check('read_hidden_if_unsynced', async () => {
+  await checkWrite('read_hidden_if_unsynced', async () => {
     await waitIdle(60000);
     const s = await snap();
     if (s.syncDisabled || /^All details synced/.test(s.syncButtonText)) {
@@ -932,7 +988,46 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 14. Paste JSON
+  // 14. Optional full fill. This runs before the final Paste JSON check on purpose: pasting
+  // reloads the fixture as Pending, so filling afterwards would stage a row that Test 1 row /
+  // Reset+Add already put in MyHR.
+  // ---------------------------------------------------------------------------
+
+  if (CONFIG.runFullFill === true) {
+    await checkWrite('full_fill', async () => {
+      await waitIdle(30000);
+      let s = await snap();
+      if (s.activeFilter !== 'all' || s.activeStatus !== null) {
+        await clickPanel('.filter-pill[data-filter="all"]');
+        s = await snap();
+      }
+      if (!s.checkAll) await clickPanel('#check-all');
+      s = await snap();
+      const pending = s.importStatuses.filter((status) => status === 'pending').length;
+      if (pending === 0) return 'skipped: nothing to fill';
+
+      const keysBefore = await oracleKeysStrict();
+      must(keysBefore !== null, 'table3::db missing before the full fill');
+      await clickPanel('#btn-fill-all');
+      await until(
+        'all rows filled',
+        FX.rowPredicate,
+        { allPending: false, noFilling: true },
+        { timeoutMs: 600000, intervalMs: 1000 }
+      );
+
+      const after = await snap();
+      must(after.importStatuses.every((status) => status === 'added'), 'some rows are not Added: ' + after.importStatuses.join('/'));
+      const keysAfter = await oracleKeysStrict();
+      must(keysAfter !== null, 'table3::db disappeared after the full fill; new keys are unconfirmed');
+      const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
+      added.forEach((key) => run.addedKeys.add(key));
+      return 'filled ' + pending + ' row(s), _afrrk added: ' + (added.join(',') || 'n/a');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15. Paste JSON (display-only after the optional fill: no MyHR mutation follows it)
   // ---------------------------------------------------------------------------
 
   await check('paste_json', async () => {
@@ -953,55 +1048,19 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 15. Optional full fill
-  // ---------------------------------------------------------------------------
-
-  if (CONFIG.runFullFill === true) {
-    await check('full_fill', async () => {
-      await waitIdle(30000);
-      let s = await snap();
-      if (s.activeFilter !== 'all' || s.activeStatus !== null) {
-        await clickPanel('.filter-pill[data-filter="all"]');
-        s = await snap();
-      }
-      if (!s.checkAll) await clickPanel('#check-all');
-      s = await snap();
-      const pending = s.importStatuses.filter((status) => status === 'pending').length;
-      if (pending === 0) return 'nothing to fill';
-
-      const keysBefore = await oracleKeys();
-      await clickPanel('#btn-fill-all');
-      await until(
-        'all rows filled',
-        FX.rowPredicate,
-        { allPending: false, noFilling: true },
-        { timeoutMs: 600000, intervalMs: 1000 }
-      );
-
-      const after = await snap();
-      must(after.importStatuses.every((status) => status === 'added'), 'some rows are not Added: ' + after.importStatuses.join('/'));
-      const keysAfter = await oracleKeys();
-      const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
-      added.forEach((key) => run.addedKeys.add(key));
-      return 'filled ' + pending + ' row(s), _afrrk added: ' + (added.join(',') || 'n/a');
-    });
-  }
-
-  // ---------------------------------------------------------------------------
   // 16. Optional cleanup: delete only rows added during this run
   // ---------------------------------------------------------------------------
 
   if (CONFIG.cleanupAddedRows === true) {
-    await check('cleanup', async () => {
+    await checkWrite('cleanup', async () => {
       await waitIdle(60000);
       let deleted = 0;
       for (let attempt = 0; attempt < 20; attempt += 1) {
-        const keys = await oracleKeys();
+        // Strict reads: a missing table means "unconfirmed", never "no rows left".
+        const keys = await oracleKeysStrict();
+        must(keys !== null, 'table3::db disappeared before cleanup; removal is unconfirmed');
         const extras = keys.filter((key) => run.addedKeys.has(key));
         if (extras.length === 0) break;
-
-        const before = await snap();
-        if (before.myhrNewCount === 0) break;
 
         // Strict: only a row this run created, matched by its recorded _afrrk, clicked in one call.
         const targetKey = String(extras[0]);
@@ -1012,37 +1071,43 @@
         );
 
         try {
-          await until(
-            'cleanup delete settled',
-            FX.rowPredicate,
-            { newCount: before.myhrNewCount - 1, noFilling: true },
-            { timeoutMs: 40000 }
-          );
+          // Wait for this exact row to leave the table, not for an aggregate New-count drop.
+          await until('cleanup delete settled', FX.oracleGone, targetKey, { timeoutMs: 40000 });
         } catch (err) {
           break;
         }
-        deleted += 1;
-        // Only keys this run's add steps recorded stay eligible: a baseline diff would make an
-        // unrelated row deletable during cleanup.
-        run.addedKeys.delete(targetKey);
         const after = await oracleKeysStrict();
         must(after !== null, 'table3::db disappeared during cleanup; removal is unconfirmed');
+        if (after.indexOf(targetKey) >= 0) break;
+
+        // Delete's own finally re-enables the panel buttons: wait for idle before the next round,
+        // otherwise the next Delete click lands on a disabled button.
+        await until('panel idle after cleanup delete', FX.stopHidden, undefined, { timeoutMs: 30000 });
+
+        deleted += 1;
+        // Only forget a key once its absence is confirmed: a baseline diff or a count drop alone
+        // must never make an unrelated row deletable or hide a surviving target.
+        run.addedKeys.delete(targetKey);
       }
 
-      const remaining = (await oracleKeys()).filter((key) => run.addedKeys.has(key));
+      const remainingKeys = await oracleKeysStrict();
+      must(remainingKeys !== null, 'table3::db disappeared during the final cleanup check; removal is unconfirmed');
+      const remaining = remainingKeys.filter((key) => run.addedKeys.has(key));
       must(remaining.length === 0, 'cleanup left _afrrk behind: ' + remaining.join(','));
       return 'deleted ' + deleted + ' row(s) added during this run';
     });
   }
 
-  const passed = results.filter((r) => r.pass).length;
+  const passed = results.filter((r) => r.pass && !r.skipped).length;
   const failed = results.filter((r) => !r.pass).length;
+  const skipped = results.filter((r) => r.skipped).length;
 
   return {
     tab: tabId,
     version: run.version,
     passed,
     failed,
+    skipped,
     total: results.length,
     results,
   };

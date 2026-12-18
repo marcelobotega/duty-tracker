@@ -18,7 +18,7 @@ From OpenCode's Code Mode `execute` tool, run the file contents:
 // simplest: paste the whole of e2e/myhr-e2e.js into execute
 ```
 
-The resolved value is `{ tab, version, passed, failed, total, results }`, where each `results` entry is `{ name, pass, detail }`. Failures never throw out of the suite: they are collected per step so one broken selector does not hide the rest.
+The resolved value is `{ tab, version, passed, failed, skipped, total, results }`, where each `results` entry is `{ name, pass, skipped, detail }`. A step whose precondition never appeared (for example, Fill finishing before Stop lands) records `skipped` or `inconclusive` instead of a pass. `passed` excludes skipped steps, so `passed + skipped + failed === total`. Failures never throw out of the suite: they are collected per step so one broken selector does not hide the rest.
 
 ## Safety
 

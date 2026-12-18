@@ -13,6 +13,9 @@ const content = require(resolve(EXT_DIR, 'content.js'));
 const {
   escHtml,
   getFillableRows,
+  importRowStatusBucket,
+  resetRowsForRetry,
+  withoutUnconfirmedRows,
   validateImportPayload,
   parseImportDate,
   assertSafeNativeTarget,
@@ -314,6 +317,91 @@ test('validateImportPayload rejects a boolean hours field instead of coercing it
       }),
     /standbyLines\[0\] has invalid hours "false"/
   );
+});
+
+test('validateImportPayload rejects positive hours that format to 0.00 in MyHR', () => {
+  assert.throws(
+    () =>
+      validateImportPayload({
+        standbyLines: [standby('2026-12-07', '0.004')],
+        overtimeLines: [],
+      }),
+    /standbyLines\[0\] has hours "0.004" that format to 0\.00/
+  );
+  assert.throws(
+    () =>
+      validateImportPayload({
+        overtimeLines: [{ date: '2026-12-07', hours: '0.004' }],
+      }),
+    /overtimeLines\[0\] has hours "0.004" that format to 0\.00/
+  );
+});
+
+test('validateImportPayload keeps a myhrDate-only standby line and maps its date', () => {
+  const rows = validateImportPayload({
+    standbyLines: [{ myhrDate: '07-12-2026', hours: '7.0000', rateType: 'WEEKDAY_SATURDAY' }],
+    overtimeLines: [],
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].date, '07-12-2026');
+  assert.equal(rows[0].myhrDate, '07-12-2026');
+  assert.equal(rows[0].dayLabel, 'Mon');
+});
+
+test('validateImportPayload keeps a myhrDate-only overtime line and maps its date', () => {
+  const rows = validateImportPayload({
+    standbyLines: [],
+    overtimeLines: [{ myhrDate: '08-12-2026', hours: '1.0000' }],
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].myhrDate, '08-12-2026');
+  assert.equal(rows[0].dayLabel, 'Tue');
+});
+
+test('getFillableRows never retries a row left unconfirmed after MyHR OK', () => {
+  const rows = [
+    { id: 'a', selected: true, kind: 'standby', status: 'unconfirmed' },
+    { id: 'b', selected: true, kind: 'standby', status: 'pending' },
+  ];
+
+  assert.deepEqual(
+    getFillableRows(rows, {}).map((row) => row.id),
+    ['b'],
+    'an unconfirmed row may already exist in MyHR and must not be filled again'
+  );
+  assert.equal(importRowStatusBucket(rows[0]), 'error', 'the Error pill must still surface it');
+});
+
+test('withoutUnconfirmedRows drops rows that may already exist in MyHR', () => {
+  const rows = [
+    { id: 'a', status: 'unconfirmed' },
+    { id: 'b', status: 'pending' },
+    { id: 'c', status: 'error' },
+  ];
+
+  assert.deepEqual(
+    withoutUnconfirmedRows(rows).map((row) => row.id),
+    ['b', 'c'],
+    'only unconfirmed rows are refused; ordinary retries stay available'
+  );
+});
+
+test('resetRowsForRetry returns rows to Pending but preserves unconfirmed rows', () => {
+  const rows = [
+    { id: 'a', status: 'error', error: 'boom' },
+    { id: 'b', status: 'unconfirmed', error: 'Check MyHR first' },
+    { id: 'c', status: 'added', error: null },
+  ];
+
+  resetRowsForRetry(rows);
+
+  assert.equal(rows[0].status, 'pending');
+  assert.equal(rows[0].error, null);
+  assert.equal(rows[1].status, 'unconfirmed', 'Reset must not turn an unconfirmed row back into work');
+  assert.equal(rows[1].error, 'Check MyHR first');
+  assert.equal(rows[2].status, 'pending');
 });
 
 test('validateImportPayload rejects a non-boolean isAllowanceEntry', () => {

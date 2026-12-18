@@ -262,6 +262,13 @@ test('reportToRows defaults a bare array row without plan to standby', () => {
   assert.equal(row.optionLabel, '');
 });
 
+test('reportToRows keeps a bare-array myhrDate for date, myhrDate and dayLabel', () => {
+  const [row] = reportToRows([{ myhrDate: '07-12-2026', hours: 1 }]);
+  assert.equal(row.date, '07-12-2026');
+  assert.equal(row.myhrDate, '07-12-2026');
+  assert.equal(row.dayLabel, 'Mon');
+});
+
 test('reportToRows accepts already DD-MM-YYYY dates', () => {
   const rows = reportToRows({
     standbyLines: [{ date: '05-01-2026', hours: 24, rateType: 'WEEKDAY_SATURDAY' }],

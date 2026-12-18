@@ -6,7 +6,7 @@ A lightweight, zero-build Manifest V3 Chrome extension for Oracle Fusion Cloud M
 
 The panel mounts above MyHR's native `My Contributions` table and shows both sides of the job side by side (no tabs):
 
-- **`1. Duty Tracker (Source to Import)`** - the hours you plan to add: **Duty Date**, **Day**, **Plan**, **Option**, **Hours**, totals, and per-row fill status. Filters: `All` / `Standby` / `Overtime` plus status pills `Pending`, `Added`, `Error` (each with its count). `All` clears both filters.
+- **`1. Duty Tracker (Source to Import)`** - the hours you plan to add: **Duty Date**, **Day**, **Plan**, **Option**, **Hours**, totals, and per-row fill status. Filters: `All` / `Standby` / `Overtime` plus status pills `Pending`, `Added`, `Error` (which also counts `Unconfirmed` rows). `All` clears both filters.
 - **`2. Currently in MyHR (Live Contributions)`** - a live read of MyHR's own table, with per-row **Edit** and **Delete** actions plus a `Show/Hide Processed` toggle. **Delete** waits until the row actually disappears from MyHR's table before reporting success, so a silent failure keeps the row, its cached date/hours, and surfaces an error instead of a ghost row.
 
 Other behaviour:
@@ -17,7 +17,7 @@ Other behaviour:
 - **Show original MyHR view** / **Back to Duty Tracker view** in the header swaps to MyHR's own table: the panel body collapses to the slim header bar so ADF can give the native table the full space, then swaps back.
 - Shows `Show log` in the header, keeps the action buttons above the table, and sizes itself to the window (about 650-800px on a tall screen); each pane's table scrolls on its own with no clipped rows or buttons.
 - To find that room the panel temporarily grows Oracle's fixed-height wrappers around the table region and restores them when you switch to the original MyHR view or collapse the panel.
-- `Test 1 row` and `Fill selected -> MyHR` drive MyHR's `Manage Contributions` Oracle ADF dialog one row at a time, waiting for `AdfPage.PAGE.isSynchronizedWithServer()` between each step. **Stop** aborts within ~150ms, cancels a half-filled dialog and returns the row to `Pending`.
+- `Test 1 row` and `Fill selected -> MyHR` drive MyHR's `Manage Contributions` Oracle ADF dialog one row at a time, waiting for `AdfPage.PAGE.isSynchronizedWithServer()` between each step. **Stop** prevents any further row from starting: a row interrupted before the dialog **OK** is cancelled, its dialog closed, and returns to `Pending`. After **OK** the row is already staged, so confirmation runs to completion; if that confirmation cannot verify the new row, the row is marked `Unconfirmed` instead of being retried, and you must check MyHR before filling it again.
 - **Never** clicks **Save**, **Continue**, or **Submit** automatically, so you always review before submitting.
 
 ## Install (Load Unpacked)
@@ -43,7 +43,7 @@ Zero-dependency unit suite plus an OpenCode `browse` E2E suite. No `npm install`
 ./extension/test.sh
 ```
 
-The script resolves its own directory, so it runs from anywhere. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js`, then runs:
+The command above assumes the repository root; the script resolves its own directory, so `extension/test.sh` also works from anywhere else. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js`, then runs:
 
 - `test/manifest.test.mjs` - MV3 manifest shape, a semver version, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
 - `test/mapper.test.mjs` - `reportToRows` (full `OnCallPeriodReportResponse`, bare array, `SUNDAY_HOLIDAY` vs `WEEKDAY_SATURDAY`, allowances), plus `isoToMyhrDate`, `formatHours`, `allowanceOptionLabel` and the row filter/status-count helpers.
@@ -53,7 +53,7 @@ Tests import `content.js` with `globalThis.__DT_MYHR_TEST_MODE__ = true`, which 
 
 ### E2E against a real MyHR tab
 
-`e2e/myhr-e2e.js` is a repeatable end-to-end suite driven through OpenCode's `browse` tool: mount and layout, log/collapse/native-view toggles, loading the `Paste JSON` fixture (the `Copy for MyHR` payload), filters, `Test 1 row`, mid-row `Stop`, Pane 2 `Edit`/`Delete` (including the `_afrrk` ghost-row regression check), `Reset`, `Read hidden dates & hours` and `Paste JSON`. It returns `{ tab, version, passed, failed, total, results }` and never clicks Save, Continue or Submit.
+`e2e/myhr-e2e.js` is a repeatable end-to-end suite driven through OpenCode's `browse` tool: mount and layout, log/collapse/native-view toggles, loading the `Paste JSON` fixture (the `Copy for MyHR` payload), filters, `Test 1 row`, mid-row `Stop`, Pane 2 `Edit`/`Delete` (including the `_afrrk` ghost-row regression check), `Reset`, `Read hidden dates & hours` and `Paste JSON`. It returns `{ tab, version, passed, failed, skipped, total, results }` and never clicks Save, Continue or Submit. `passed` excludes skipped steps, so `passed + skipped + failed === total`.
 
 See `e2e/README.md` for prerequisites (MyHR tab open and lent to `browse`), the safety guarantee and the `CONFIG` flags (`tab`, `runFullFill`, `cleanupAddedRows`).
 

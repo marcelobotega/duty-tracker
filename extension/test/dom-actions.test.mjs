@@ -10,7 +10,15 @@ const EXT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 globalThis.__DT_MYHR_TEST_MODE__ = true;
 const content = require(resolve(EXT_DIR, 'content.js'));
 
-const { deleteNativeRow, inspectNativeRowDetails, abortableSleep, __test } = content;
+const {
+  deleteNativeRow,
+  inspectNativeRowDetails,
+  fillSingleRowInMyHr,
+  closeOpenAdfDialogs,
+  abortableSleep,
+  classifyFillFailure,
+  __test,
+} = content;
 
 // ---------------------------------------------------------------------------
 // Minimal fake DOM: just enough surface for the real ADF helpers in content.js.
@@ -26,6 +34,7 @@ function makeElement(id, overrides = {}) {
     attrs: {},
     clicks: 0,
     dispatched: [],
+    dispatchedKeys: [],
     onClick: null,
     onDispatch: null,
     click() {
@@ -34,6 +43,7 @@ function makeElement(id, overrides = {}) {
     },
     dispatchEvent(event) {
       this.dispatched.push(event.type);
+      this.dispatchedKeys.push(event.key);
       if (this.onDispatch) this.onDispatch(event);
       return true;
     },
@@ -64,13 +74,23 @@ function createContext(options = {}) {
     rowKeys: new Set(options.rowKeys || ['12']),
     removeRowOnOk: options.removeRowOnOk !== false,
     rowRemovalDelayMs: options.rowRemovalDelayMs ?? 60,
+    removeRowAfterReads: options.removeRowAfterReads ?? null,
+    missingDbReads: options.missingDbReads ?? 0,
+    missingDbAfterReads: options.missingDbAfterReads ?? null,
+    keyReads: 0,
     hasCancelButton: options.hasCancelButton !== false,
   };
 
   ctx.db = makeElement('table3-db');
-  // getNativeRowKeys() maps over the rows and reads the _afrrk attribute.
+  // getNativeRowKeysStrict() maps over the rows and reads the _afrrk attribute.
   ctx.db.querySelectorAll = (selector) => {
     if (selector !== 'tr[_afrrk]') return [];
+    // The confirmation poll reads this once per attempt. Optionally drop the row only after N
+    // reads, so a test can prove the loop actually retries instead of checking once.
+    ctx.keyReads += 1;
+    if (ctx.removeRowAfterReads != null && ctx.keyReads >= ctx.removeRowAfterReads) {
+      ctx.rowKeys.delete('12');
+    }
     return [...ctx.rowKeys].map((key) => makeRow(key));
   };
 
@@ -107,11 +127,23 @@ function createContext(options = {}) {
     },
   });
   ctx.dateInput.onDispatch = (event) => {
-    if (event.type === 'keydown') ctx.popupOpen = false;
+    if (event.type === 'keydown' && event.key === 'Escape') ctx.popupOpen = false;
   };
 
   const resolvers = [
-    [(selector) => selector.includes(':AT3:_ATp:table3::db'), () => ctx.db],
+    [
+      (selector) => selector.includes(':AT3:_ATp:table3::db'),
+      () => {
+        if (ctx.missingDbReads > 0) {
+          ctx.missingDbReads -= 1;
+          return null;
+        }
+        if (ctx.missingDbAfterReads != null && ctx.keyReads >= ctx.missingDbAfterReads) {
+          return null;
+        }
+        return ctx.db;
+      },
+    ],
     [(selector) => selector.includes(':cil4'), () => ctx.delLink],
     [(selector) => selector.includes(':cil1'), () => ctx.editLink],
     [(selector) => selector.includes(':AT3:d3::ok'), () => (ctx.dialogOpen ? ctx.okBtn : null)],
@@ -126,7 +158,7 @@ function createContext(options = {}) {
     ],
     [
       (selector) => selector.includes(':AT3:_ATp:d2::cancel'),
-      () => (ctx.hasCancelButton ? ctx.cancelBtn : null),
+      () => (ctx.hasCancelButton && ctx.popupOpen ? ctx.cancelBtn : null),
     ],
   ];
 
@@ -258,8 +290,10 @@ test('deleteNativeRow works when the delete dialog has no radio', async (t) => {
   assert.equal(ctx.okBtn.clicks, 1);
 });
 
-test('deleteNativeRow logs success only after the row key disappears', async (t) => {
-  const ctx = createContext();
+test('deleteNativeRow logs success only after the row key disappears on a later poll', async (t) => {
+  // Keep the row through the first confirmation read, then drop it: a "check once" regression
+  // would fail here instead of passing on a row that was already gone before the first poll.
+  const ctx = createContext({ removeRowOnOk: false, removeRowAfterReads: 2 });
   installGlobals(ctx);
   const messages = [];
 
@@ -268,6 +302,7 @@ test('deleteNativeRow logs success only after the row key disappears', async (t)
     pollMs: 20,
   });
 
+  assert.ok(ctx.keyReads >= 2, 'the confirmation poll must read the table more than once');
   assert.ok(messages.includes('Deleting MyHR row #12...'));
   assert.equal(messages.at(-1), 'Deleted MyHR row #12.');
   assert.equal(ctx.rowKeys.has('12'), false);
@@ -300,6 +335,110 @@ test('deleteNativeRow throws when the row delete link is missing', async () => {
   await assert.rejects(() => deleteNativeRow('12', () => {}), /Delete link for row #12 not found/);
 });
 
+test('deleteNativeRow fails instead of claiming success when table3::db is missing', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  ctx.db = null;
+  const messages = [];
+
+  await assert.rejects(
+    () => deleteNativeRow('12', (msg) => messages.push(msg), { confirmTimeoutMs: 200, pollMs: 10 }),
+    /contributions table is unavailable/
+  );
+
+  assert.equal(
+    messages.some((msg) => msg.startsWith('Deleted MyHR row')),
+    false,
+    'a missing table is unconfirmed, not a deletion'
+  );
+});
+
+test('deleteNativeRow survives a transiently missing table and confirms the later removal', async () => {
+  // The first poll sees no table (ADF refresh), later polls see it without the deleted key.
+  const ctx = createContext({ removeRowOnOk: false, removeRowAfterReads: 2, missingDbReads: 1 });
+  installGlobals(ctx);
+  const messages = [];
+
+  await deleteNativeRow('12', (msg) => messages.push(msg), {
+    confirmTimeoutMs: 1000,
+    pollMs: 20,
+  });
+
+  assert.equal(ctx.rowKeys.has('12'), false);
+  assert.ok(ctx.keyReads >= 2, 'the poll must retry after the transient miss instead of throwing');
+  assert.equal(messages.at(-1), 'Deleted MyHR row #12.');
+});
+
+test('deleteNativeRow reports an unavailable table when it vanishes before confirmation', async () => {
+  // The table is present on the first poll and gone on every poll after it: that is a refresh
+  // that never settled, not proof that the row was deleted.
+  const ctx = createContext({ removeRowOnOk: false, missingDbAfterReads: 1 });
+  installGlobals(ctx);
+
+  await assert.rejects(
+    () => deleteNativeRow('12', () => {}, { confirmTimeoutMs: 150, pollMs: 20 }),
+    /contributions table is unavailable/
+  );
+});
+
+test('fillSingleRowInMyHr refuses to snapshot a baseline without table3::db', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  ctx.db = null;
+  __test.clearStop();
+
+  await assert.rejects(
+    () =>
+      fillSingleRowInMyHr(
+        {
+          myhrDate: '07-12-2026',
+          plan: 'On Call Standby',
+          optionLabel: 'Monday - Saturday',
+          hours: '24.00',
+        },
+        () => {}
+      ),
+    /contributions table is unavailable/
+  );
+
+  assert.equal(ctx.okBtn.clicks, 0, 'no MyHR dialog interaction may happen without a baseline');
+});
+
+// ---------------------------------------------------------------------------
+// closeOpenAdfDialogs
+// ---------------------------------------------------------------------------
+
+test('closeOpenAdfDialogs verifies that the dialog actually closed', async () => {
+  const ctx = createContext();
+  ctx.popupOpen = true;
+  installGlobals(ctx);
+  __test.clearStop();
+  const messages = [];
+
+  await closeOpenAdfDialogs((msg) => messages.push(msg), { closeTimeoutMs: 100 });
+
+  assert.ok(messages.includes('Closed the half-filled MyHR dialog.'));
+  assert.equal(ctx.popupOpen, false);
+});
+
+test('closeOpenAdfDialogs reports a dialog that refuses to close', async () => {
+  const ctx = createContext();
+  ctx.popupOpen = true;
+  // The Cancel click no longer dismisses the popup: cleanup must not claim it closed.
+  ctx.cancelBtn.onClick = null;
+  installGlobals(ctx);
+  __test.clearStop();
+  const messages = [];
+
+  await closeOpenAdfDialogs((msg) => messages.push(msg), { closeTimeoutMs: 100 });
+
+  assert.equal(ctx.popupOpen, true);
+  assert.ok(
+    messages.some((msg) => msg.includes('still open')),
+    'cleanup must say the dialog is still open instead of logging a false close'
+  );
+});
+
 // ---------------------------------------------------------------------------
 // inspectNativeRowDetails
 // ---------------------------------------------------------------------------
@@ -324,8 +463,8 @@ test('inspectNativeRowDetails dismisses a popup that only exposes Escape', async
   const result = await inspectNativeRowDetails('12', () => {});
 
   assert.deepEqual(result, { dutyDate: '05-01-2026', hours: '8.00' });
-  assert.ok(ctx.dateInput.dispatched.includes('keydown'));
-  assert.ok(ctx.dateInput.dispatched.includes('keyup'));
+  assert.deepEqual(ctx.dateInput.dispatched, ['keydown', 'keyup']);
+  assert.deepEqual(ctx.dateInput.dispatchedKeys, ['Escape', 'Escape']);
   assert.equal(ctx.popupOpen, false);
 });
 
@@ -340,6 +479,28 @@ test('inspectNativeRowDetails throws when the update link is missing', async () 
 // ---------------------------------------------------------------------------
 // Abort-aware Stop behaviour
 // ---------------------------------------------------------------------------
+
+test('beginMyhrOperation clears a Stop requested during a previous operation', () => {
+  __test.requestStop();
+  assert.equal(__test.isStopRequested(), true);
+
+  // Delete and Fill both start here, so a stale flag can never abort the next operation.
+  __test.beginMyhrOperation();
+
+  assert.equal(__test.isStopRequested(), false);
+  assert.equal(__test.stopChecksEnabled(), true);
+});
+
+test('classifyFillFailure separates stop, post-OK unconfirmed and ordinary failures', () => {
+  const stop = new Error('Stopped by user');
+  stop.name = 'STOP_ABORT';
+  const unconfirmed = new Error('MyHR did not confirm a new row');
+  unconfirmed.unconfirmed = true;
+
+  assert.equal(classifyFillFailure(stop), 'stop');
+  assert.equal(classifyFillFailure(unconfirmed), 'unconfirmed');
+  assert.equal(classifyFillFailure(new Error('dialog missing')), 'error');
+});
 
 test('abortableSleep rejects immediately once Stop is requested', async () => {
   __test.requestStop();

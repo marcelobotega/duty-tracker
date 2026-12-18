@@ -145,7 +145,7 @@ into the next one.
 | `incident-log-refuses-an-overlap` | An incident starting inside an existing one is a 409 |
 | `incident-log-refuses-a-window-that-starts-before-the-existing-one` | The mirror case: a start outside and an end inside is refused too, so the whole interval is compared |
 | `incident-log-refuses-a-range-outside-the-period` | An end past the period's end is a 400 naming `endDateTime` |
-| `incident-log-refuses-a-future-range` | The future rule reads the injected clock and answers before the window is compared with the period |
+| `incident-log-refuses-a-future-window-outside-the-period` | A window in the future is still bound by the on-call period: with no future rule, the period check refuses it |
 | `incident-update-writes-the-name-and-range` | An update writes the name and both timestamps and keeps the period (its `createdAt` is the bridge above) |
 | `incident-update-refuses-an-overlap` | Moving an incident onto another in the same period is a 409: the row under update is excluded, not the query |
 | `incident-delete-answers-no-content` | Delete is a 204 with no body |

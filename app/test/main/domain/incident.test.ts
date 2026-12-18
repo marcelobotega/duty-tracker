@@ -8,9 +8,6 @@ import {
 } from '../../../src/main/domain/incident'
 import { parseLocalDateTime, type LocalDateTime } from '../../../src/main/domain/local-date-time'
 
-/** 14:00 Amsterdam on 5 January 2026, the minute the golden capture pins as "now". */
-const NOW = parseLocalDateTime('2026-01-05T14:00')
-
 const PERIOD: PeriodWindow = {
   startDateTime: parseLocalDateTime('2025-12-01T00:00'),
   endDateTime: parseLocalDateTime('2025-12-02T00:00')
@@ -44,53 +41,32 @@ describe('validateIncidentFields', () => {
     // The app log validator never asked about working hours: the incident is a valid row, and the
     // overtime calculation is what refuses it. `overtime-during-working-hours-is-refused` pins the
     // other half of that rule.
-    expect(() => validateIncidentFields(IN_PERIOD, NOW)).not.toThrow()
+    expect(() => validateIncidentFields(IN_PERIOD)).not.toThrow()
   })
 
   it('requires a name that is not blank', () => {
-    expect(refusal(() => validateIncidentFields(incident('2025-12-01T10:00', '2025-12-01T12:00', ''), NOW))).toEqual(
+    expect(refusal(() => validateIncidentFields(incident('2025-12-01T10:00', '2025-12-01T12:00', '')))).toEqual(
       new InvalidIncidentError('name is required')
     )
     expect(
-      refusal(() => validateIncidentFields(incident('2025-12-01T10:00', '2025-12-01T12:00', '   '), NOW))
+      refusal(() => validateIncidentFields(incident('2025-12-01T10:00', '2025-12-01T12:00', '   ')))
     ).toMatchObject({ code: 'INVALID_INCIDENT', message: 'name is required' })
   })
 
-  it('refuses a start in the future, before it looks at the end', () => {
+  it('accepts a window in the future: there is no future rule', () => {
     expect(
-      refusal(() => validateIncidentFields(incident('2026-01-05T14:01', '2026-01-05T15:00'), NOW))
-    ).toMatchObject({ message: 'Incident startDateTime cannot be in the future' })
-  })
-
-  it('refuses an end in the future', () => {
-    expect(
-      refusal(() => validateIncidentFields(incident('2025-12-01T10:00', '2026-01-05T14:01'), NOW))
-    ).toMatchObject({ message: 'Incident endDateTime cannot be in the future' })
-  })
-
-  it('accepts a window that ends at the current minute', () => {
-    // app compared the values, not a rounded minute: an incident ending now is not in the future.
-    expect(() =>
-      validateIncidentFields(incident('2025-12-01T10:00', '2026-01-05T14:00'), NOW)
+      () => validateIncidentFields(incident('2026-01-05T14:01', '2026-01-06T15:00'))
     ).not.toThrow()
   })
 
   it('refuses an end that does not come after the start', () => {
     for (const end of ['2025-12-01T12:00', '2025-12-01T11:00']) {
       expect(
-        refusal(() => validateIncidentFields(incident('2025-12-01T12:00', end), NOW))
+        refusal(() => validateIncidentFields(incident('2025-12-01T12:00', end)))
       ).toMatchObject({
         message: 'Incident endDateTime must be at least 1 minute after startDateTime'
       })
     }
-  })
-
-  it('answers the ordering rule, not the future rule, for a past window that ends too early', () => {
-    expect(
-      refusal(() => validateIncidentFields(incident('2025-12-01T12:00', '2025-12-01T11:00'), NOW))
-    ).toMatchObject({
-      message: 'Incident endDateTime must be at least 1 minute after startDateTime'
-    })
   })
 })
 

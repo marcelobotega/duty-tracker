@@ -12,21 +12,19 @@ import IncidentOvertimeSummary from '~/components/IncidentOvertimeSummary.vue'
 import { useIncidentSheet } from '~/composables/useIncidentSheet'
 import { useIncidents } from '~/composables/useIncidents'
 import type { DataDisplayColumn } from '~/types/data-display'
-import { formatDateTime, periodStatus } from '~/utils/dates'
+import { formatDateTime } from '~/utils/dates'
 
 /**
  * The period's incidents (#501): the designed display, the sheet that logs and edits one, and the
  * confirmation that deletes it. The list, the dialog's state and the three writes are
  * `useIncidents`'s; this component is the segment's body.
  *
- * A scheduled period offers no log button: every window inside it is in the future, which the domain
- * refuses, so the action would only produce a refusal. Each row shows the overtime the calculation
- * claims for it — the input an earnings and a report figure is built from.
+ * A window in the future is valid inside its period, so every period offers the log action. Each row
+ * shows the overtime the calculation claims for it — the input an earnings and a report figure is
+ * built from.
  */
 const props = defineProps<{
   period: OnCallPeriod
-  /** The business clock; `null` until it has answered, so a status is never guessed. */
-  now: string | null
   /** Set when the tray's "Log incident" (#506) asked for the sheet with `?incident=new`. */
   autoOpenCreate?: boolean
 }>()
@@ -60,15 +58,6 @@ const {
 } = useIncidents(props.period.id)
 
 const { request } = useIncidentSheet()
-
-const status = computed(() =>
-  props.now === null
-    ? null
-    : periodStatus(props.period.startDateTime, props.period.endDateTime, props.now)
-)
-
-/** A scheduled period cannot hold an incident yet; an unread clock does not hide the display. */
-const canLog = computed(() => status.value !== 'scheduled')
 
 const columns: DataDisplayColumn[] = [
   // The name takes the flexible remainder; the two figures get the room their text needs
@@ -111,11 +100,13 @@ const rows = computed(() =>
 )
 
 /**
- * A request to open the sheet — the header's `Log incident`, the tray's query flag, or both — waits
- * for the clock when it has to. A scheduled period consumes the request without opening, so a
- * reload never fires it again.
+ * A request to open the sheet — the header's `Log incident`, the tray's query flag, or both — opens
+ * the create dialog and consumes the request, so a reload never fires it again.
  */
-const pendingOpen = ref(false)
+function openRequested(): void {
+  openCreateDialog()
+  emit('opened')
+}
 
 // The request counter is module state, so a fresh list starts at whatever the last screen left it
 // on. It is the increment that matters, never the value: a mount must not reopen the sheet.
@@ -127,35 +118,15 @@ watch(request, (next) => {
   }
 
   answeredRequest.value = next
-  pendingOpen.value = true
+  openRequested()
 })
 
 watch(
   () => props.autoOpenCreate,
   (asked, previous) => {
     if (asked === true && previous !== true) {
-      pendingOpen.value = true
+      openRequested()
     }
-  },
-  { immediate: true }
-)
-
-watch(
-  () => [pendingOpen.value, props.now, canLog.value] as const,
-  ([asked, now, loggable]) => {
-    // Without a clock the period's status is unknown, and opening a dialog the outcome forbids is
-    // worse than waiting: `useNow` answers within a tick, and its failure is the workspace's.
-    if (!asked || now === null) {
-      return
-    }
-
-    pendingOpen.value = false
-
-    if (loggable) {
-      openCreateDialog()
-    }
-
-    emit('opened')
   },
   { immediate: true }
 )
@@ -182,14 +153,6 @@ function setSentinel(element: Element | ComponentPublicInstance | null): void {
     data-test="incidents"
   >
     <div class="app-segment__body">
-      <p
-        v-if="!canLog"
-        class="app-segment__note"
-        data-test="incidents-scheduled"
-      >
-        Incidents can be logged once the period has started.
-      </p>
-
       <p
         v-if="pending && incidents.length === 0"
         class="app-loading"
@@ -270,7 +233,6 @@ function setSentinel(element: Element | ComponentPublicInstance | null): void {
       :mode="dialogMode"
       :incident="editingIncident"
       :period="period"
-      :now="now"
       :save="save"
       @close="closeDialog"
     />

@@ -9,7 +9,6 @@ import { useNow } from '~/composables/useNow'
 import { useOnCallPeriod } from '~/composables/useOnCallPeriod'
 import { usePeriodSheet } from '~/composables/usePeriodSheet'
 import { useReportWalk } from '~/composables/useReportWalk'
-import { periodStatus } from '~/utils/dates'
 
 /**
  * `/oncall/:id(\d+)` (#610): one workspace with a segment control, not nested screens behind back
@@ -29,7 +28,6 @@ const route = useRoute()
 const router = useRouter()
 
 const periodId = computed(() => Number(route.params.id))
-const showsIncidents = computed(() => route.name === 'period')
 
 const { period, pending, error, refetch } = useOnCallPeriod(periodId)
 const { now, error: nowError, retry: retryNow } = useNow()
@@ -41,18 +39,6 @@ const selectedSegment = computed(() => (route.name === undefined ? 'period' : St
 function selectSegment(name: string): void {
   void router.push({ name, params: { id: route.params.id } })
 }
-
-const status = computed(() =>
-  period.value === undefined || now.value === null
-    ? null
-    : periodStatus(period.value.startDateTime, period.value.endDateTime, now.value)
-)
-
-/**
- * A scheduled period cannot hold an incident yet, so its header offers no action for one. An unread
- * clock does not hide the display or the action: the incident segment waits for the clock itself.
- */
-const canLog = computed(() => status.value !== 'scheduled')
 
 const { openEdit } = usePeriodSheet()
 
@@ -104,7 +90,6 @@ function edit(): void {
       :period="period"
       :now="now"
       :selected="selectedSegment"
-      :can-log="showsIncidents && canLog"
       @select="selectSegment"
       @log="openIncident"
       @walk="openWalk"
@@ -158,7 +143,6 @@ function edit(): void {
       >
         <component
           :is="Component"
-          :now="now"
           :period-id="periodId"
         />
       </RouterView>

@@ -1,8 +1,8 @@
 {
-  "description": "An incident in January is refused by the future rule even though its window is also outside the December period it names, so the future check answers before the window is compared. The rule reads the injected business clock, not the machine's. A port that validates the window first, or that skips the future check, changes this response.",
+  "description": "An incident in January is outside the December period it names: there is no future rule, so the period bound refuses the window. A port that skips the period check or re-adds a future check changes this response.",
   "expected": {
     "body": {
-      "detail": "Incident startDateTime cannot be in the future",
+      "detail": "Incident startDateTime must be within the on-call period",
       "instance": "/api/v1/incidents",
       "status": 400,
       "title": "Invalid incident",

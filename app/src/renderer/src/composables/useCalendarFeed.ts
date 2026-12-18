@@ -44,8 +44,8 @@ export function useCalendarFeed(options: UseCalendarFeedOptions = {}) {
 
   /**
    * Logs the event against the current period. The mutation's own `onError` reports the refusal —
-   * an event outside the period, in the future, or overlapping an incident says so in a toast — so
-   * this only has to stop the rejection from escaping a click handler.
+   * an event outside the period or overlapping an incident says so in a toast — so this only has to
+   * stop the rejection from escaping a click handler.
    */
   async function logIncident(event: CalendarFeedEvent): Promise<void> {
     const periodId = options.onCallPeriodId === undefined ? null : toValue(options.onCallPeriodId)

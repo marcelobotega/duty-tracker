@@ -4,7 +4,7 @@ import type { Incident } from '../../src/contract/incident'
 import type { OperationName } from '../../src/contract/operations'
 import IncidentSection from '~/components/IncidentSection.vue'
 import { appPlugins } from './support/app'
-import { INCIDENT, INCIDENT_OVERTIME, NOW, PERIOD } from './support/data'
+import { INCIDENT, INCIDENT_OVERTIME, PERIOD } from './support/data'
 import { failure, installMockBridge, success, type BridgeHandler } from './support/mock-bridge'
 
 /**
@@ -58,7 +58,7 @@ async function mountSection(answers: Partial<Record<OperationName, BridgeHandler
   })
 
   const wrapper = mount(IncidentSection, {
-    props: { period: PERIOD, now: NOW.now },
+    props: { period: PERIOD },
     global: { plugins: appPlugins() }
   })
 

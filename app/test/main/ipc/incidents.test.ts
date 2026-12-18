@@ -139,30 +139,40 @@ describe('the incidents operations', () => {
       ).resolves.toMatchObject({ ok: true })
     })
 
-    it('refuses a window outside the period, and a moment in the future', async () => {
+    it('refuses a window outside the period, in the past or in the future', async () => {
       await invoke('onCallPeriods:create', PERIOD)
 
-      await expect(
-        invoke('incidents:log', { onCallPeriodId: 1, ...FAILOVER, startDateTime: '2025-11-30T02:00' })
-      ).resolves.toEqual({
-        ok: false,
-        error: {
-          code: 'INVALID_INCIDENT',
-          message: 'Incident startDateTime must be within the on-call period'
-        }
+      for (const [startDateTime, endDateTime] of [
+        ['2025-11-30T02:00', '2025-11-30T04:00'],
+        ['2026-01-06T02:00', '2026-01-06T04:00']
+      ]) {
+        await expect(
+          invoke('incidents:log', { onCallPeriodId: 1, ...FAILOVER, startDateTime, endDateTime })
+        ).resolves.toEqual({
+          ok: false,
+          error: {
+            code: 'INVALID_INCIDENT',
+            message: 'Incident startDateTime must be within the on-call period'
+          }
+        })
+      }
+    })
+
+    it('accepts a window in the future inside its period: there is no future rule', async () => {
+      // The period starts after the pinned clock (2026-01-05T14:00).
+      await invoke('onCallPeriods:create', {
+        startDateTime: '2026-01-12T14:00',
+        endDateTime: '2026-01-19T14:00'
       })
 
       await expect(
         invoke('incidents:log', {
           onCallPeriodId: 1,
           name: 'INC-1985 Scheduled maintenance',
-          startDateTime: '2026-01-06T02:00',
-          endDateTime: '2026-01-06T04:00'
+          startDateTime: '2026-01-13T02:00',
+          endDateTime: '2026-01-13T04:00'
         })
-      ).resolves.toEqual({
-        ok: false,
-        error: { code: 'INVALID_INCIDENT', message: 'Incident startDateTime cannot be in the future' }
-      })
+      ).resolves.toMatchObject({ ok: true })
     })
 
     it('refuses a payload with no name at the boundary, naming the field', async () => {

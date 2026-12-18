@@ -231,9 +231,9 @@ inside 09:00–17:00 is absent from the earnings lines rather than priced at zer
 
 The calendar feed pane, `#/settings/feed`, pre-fills the profile's feed
 URL, saves a new one and previews the events the app would propose, split into what is upcoming and
-what happened in the past year. Pick a finished event and **Add incident** logs it against the
-active period at the store's minute precision; the operation refuses a window outside that period or one that
-overlaps, and its toast says so. All-day events and hourly, minutely and secondly recurrences are
+what happened in the past year. Pick an event and **Add incident** logs it against the current
+period — in progress or scheduled — at the store's minute precision; the operation refuses a window
+outside that period or one that overlaps, and its toast says so. All-day events and hourly, minutely and secondly recurrences are
 absent because the parser drops them. The preview is the one operation that needs a network, and it
 says which failure it met: a feed that refused the URL is not the same as one that could not be
 fetched.
@@ -715,8 +715,9 @@ The tray is why this is a desktop app and not a browser tab. It lives entirely i
 - **The status.** `currentOnCall` (a use case, not the platform) picks the period the clock is inside,
   else the next handover, with the same half-open range the domain's overlap rule uses. The first row
   says `On call until 12 Jan 14:00`, `On call from 05 Jan 14:00` or `No on-call period`; it is
-  recomputed every minute and whenever the window gains focus. "Log incident" is enabled only for a
-  period in progress, because the domain refuses an incident in a future window.
+  recomputed every minute and whenever the window gains focus. "Log incident" is enabled whenever a
+  period exists, in progress or scheduled, because an incident may sit anywhere inside its period,
+  the future included.
 - **The commands.** The tray cannot navigate the window, so main sends `app:command` — a declared,
   Zod-validated discriminated union in `src/contract/commands.ts`, with its channel constant in the
   zod-free `names.ts` so the preload can import the channel without loading a validator — and the
@@ -859,11 +860,11 @@ The renderer is a Vue application with hash-based routing, Pinia state and the `
   confirmation, and prints each row's overtime from `incidents:calculate` (`useIncidentOvertime`):
   the summary sentence the operation carries (`hoursSummary`), with `utils/overtime.ts` wording only
   the wholly-inside-working-hours refusal. `useIncidentForm` is the dialog's
-  state and rules — a name, both ends, the end after the start, a window in the past and inside the
-  period — following the domain's validator order, so a mistake is marked on
-  the input rather than toasted after the dialog accepted it. A scheduled period offers no log
-  button, because every window inside it is in the future; an incident wholly inside working hours
-  is a valid row the calculation refuses, and its row says why instead of showing a figure.
+  state and rules — a name, both ends, the end after the start, and the window inside the period —
+  following the domain's validator order, so a mistake is marked on the input rather than toasted
+  after the dialog accepted it. Both dialog modes (log and edit) share that one composable, and there
+  is no future rule: a window anywhere inside the period is valid. An incident wholly inside working
+  hours is a valid row the calculation refuses, and its row says why instead of showing a figure.
 - **The money screens.** `PeriodEarningsSegment.vue` prints `onCallPeriods:getEarnings` as it
   answers it — each standby line's hours at scale 4 and amount at scale 2, each incident's overtime
   summary and subtotal, and the grand total — and adds no figure of its own.
@@ -908,9 +909,9 @@ The renderer is a Vue application with hash-based routing, Pinia state and the `
   (`utils/calendarFeed.ts` maps the codes), because the four a person can fix need different actions.
   **Add incident** sends `incidents:log` with the summary as the name and both ends cut to the
   store's minute; the operation still decides whether the window fits the current period, and a
-  refusal is the mutation's toast. The action is offered only once an event has finished and an
-  active period exists — an incident may neither end in the future nor belong to a period that has
-  not begun — and the screen says which of the two it is waiting for.
+  refusal is the mutation's toast. The action is offered whenever a current period exists, in
+  progress or scheduled, for past and upcoming events alike; only the absence of a current period
+  is called out.
 - **The first run.** `SetupGate` is what the window shows before anything else: it reads
   `setup:status` and renders the wizard or the app, with the header inside the gate so a wizard is never
   framed by navigation into an app that is not set up. `SetupWizard` offers *fresh setup* and *skip*:

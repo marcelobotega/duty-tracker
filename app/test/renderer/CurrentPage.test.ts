@@ -82,8 +82,7 @@ describe('Current', () => {
 
     expect(wrapper.get('h1').text()).toBe('12 Jan 2026 – 19 Jan 2026')
     expect(wrapper.text()).toContain('Scheduled')
-    // A period that has not started cannot hold an incident.
-    expect(wrapper.find('[data-test="log-incident"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="log-incident"]').text()).toBe('Log incident')
   })
 
   it('offers the named empty state when there is no active or scheduled period', async () => {

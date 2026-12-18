@@ -7,11 +7,12 @@ import {
 /**
  * Validates an incident's fields first, then checks that its range fits inside the period.
  *
- * The order is deliberate: check `name`, "not in the
- * future" and "the end comes after the start" **before** it looked the period up, so a request that
- * is wrong twice answers the field rule; that is the message a golden fixture compares. Working
- * hours are deliberately absent: an incident inside them is a valid row, and the overtime
- * calculation (#495) is what refuses it with `INCIDENT_DURING_WORKING_HOURS`.
+ * The order is deliberate: check `name` and "the end comes after the start" **before** it looked
+ * the period up, so a request that is wrong twice answers the field rule; that is the message a
+ * golden fixture compares. Working hours are deliberately absent: an incident inside them is a
+ * valid row, and the overtime calculation (#495) is what refuses it with
+ * `INCIDENT_DURING_WORKING_HOURS`. The period's bounds are what bound the window: an incident may
+ * sit anywhere inside it, the future included.
  *
  * The overlap question needs the store, so it lives in the use cases, as the period's does (#491).
  */
@@ -32,23 +33,14 @@ export interface PeriodWindow {
 /**
  * `LogIncidentValidator`'s field rules, and `UpdateIncidentValidator`'s once it had the existing row.
  *
- * Whitespace-only names are rejected. The two future checks come before the ordering
- * one, because that is the order a request gets answered in — a window entirely in the future is a
- * future problem, not an ordering one. An end equal to the start is refused by "at least 1 minute":
- * the boundary's text is whole minutes, so "after the start" and "at least a minute after it" are
- * the same rule here.
+ * Whitespace-only names are rejected. There is no "future" rule: an incident may sit anywhere
+ * inside its period, today or in the future, so only the ordering of the two ends is checked here.
+ * An end equal to the start is refused by "at least 1 minute": the boundary's text is whole
+ * minutes, so "after the start" and "at least a minute after it" are the same rule here.
  */
-export function validateIncidentFields(incident: IncidentWindow, now: LocalDateTime): void {
+export function validateIncidentFields(incident: IncidentWindow): void {
   if (incident.name.trim() === '') {
     throw new InvalidIncidentError('name is required')
-  }
-
-  if (compareLocalDateTimes(incident.startDateTime, now) > 0) {
-    throw new InvalidIncidentError('Incident startDateTime cannot be in the future')
-  }
-
-  if (compareLocalDateTimes(incident.endDateTime, now) > 0) {
-    throw new InvalidIncidentError('Incident endDateTime cannot be in the future')
   }
 
   if (compareLocalDateTimes(incident.endDateTime, incident.startDateTime) <= 0) {

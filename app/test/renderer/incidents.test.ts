@@ -4,7 +4,7 @@ import { ApiError } from '~/api'
 import { useIncidentForm } from '~/composables/useIncidentForm'
 import { useIncidentOvertime } from '~/composables/useIncidentOvertime'
 import { withComposable } from './support/composable'
-import { INCIDENT, INCIDENT_OVERTIME, NOW, PERIOD } from './support/data'
+import { INCIDENT, INCIDENT_OVERTIME, PERIOD } from './support/data'
 import { failure, installMockBridge, success } from './support/mock-bridge'
 
 enableAutoUnmount(afterEach)
@@ -20,7 +20,6 @@ afterEach(() => {
 async function mountForm(
   options: {
     incident?: typeof INCIDENT | null
-    now?: string | null
     save?: (values: unknown) => Promise<void>
   } = {}
 ) {
@@ -30,7 +29,6 @@ async function mountForm(
     useIncidentForm({
       incident: options.incident ?? null,
       period: PERIOD,
-      now: options.now === undefined ? NOW.now : options.now,
       save: options.save ?? save
     })
   )
@@ -102,9 +100,7 @@ describe('useIncidentForm', () => {
   })
 
   it('refuses a window that leaves the on-call period on either side', async () => {
-    // Without the clock, so only the period's bounds can refuse these two values: a window past the
-    // period's end would otherwise also be a window in the future.
-    const { result, save } = await mountForm({ now: null })
+    const { result, save } = await mountForm()
 
     fillWindow(result)
     result.startDateTime.value = '2026-01-05T13:59'
@@ -129,30 +125,21 @@ describe('useIncidentForm', () => {
     expect(save).toHaveBeenCalled()
   })
 
-  it('refuses a window in the future, and checks nothing it cannot know', async () => {
+  it('accepts a window in the future, as long as it stays inside the period', async () => {
     const { result, save } = await mountForm()
 
     result.name.value = 'INC-1981 Database failover'
-    result.startDateTime.value = '2026-01-07T09:30'
-    result.endDateTime.value = '2026-01-07T11:00'
+    result.startDateTime.value = '2026-01-11T02:00'
+    result.endDateTime.value = '2026-01-11T04:00'
 
     await result.submit()
 
-    expect(result.fieldErrors.value).toEqual({
-      startDateTime: 'The start cannot be in the future.',
-      endDateTime: 'The end cannot be in the future.'
+    expect(result.fieldErrors.value).toEqual({})
+    expect(save).toHaveBeenCalledWith({
+      name: 'INC-1981 Database failover',
+      startDateTime: '2026-01-11T02:00',
+      endDateTime: '2026-01-11T04:00'
     })
-    expect(save).not.toHaveBeenCalled()
-
-    // A clock that has not answered leaves the future rule out, and the rest of the window still
-    // stands: nothing is guessed from a machine clock the renderer may not read.
-    const withoutClock = await mountForm({ now: null })
-
-    fillWindow(withoutClock.result)
-    await withoutClock.result.submit()
-
-    expect(withoutClock.result.fieldErrors.value).toEqual({})
-    expect(withoutClock.save).toHaveBeenCalled()
   })
 
   it('sends the store’s wall-clock text with the name trimmed', async () => {

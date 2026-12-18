@@ -167,8 +167,7 @@ export interface IncidentRepository
  * A missing period is an `INVALID_INCIDENT` refusal, not the missing-period refusal used by the
  * period's own operations.
  *
- * `createdAt` is the business clock's, read once so the value the validator compared and the value
- * the row keeps are the same minute.
+ * `createdAt` is the business clock's, read once so the row is stamped with the minute it landed.
  */
 export function logIncident(periods: IncidentPeriodFinder, incidents: IncidentLogger, clock: Clock) {
   return (input: NewIncident): Incident => {
@@ -180,7 +179,7 @@ export function logIncident(periods: IncidentPeriodFinder, incidents: IncidentLo
     const start = parseLocalDateTime(input.startDateTime)
     const end = parseLocalDateTime(input.endDateTime)
 
-    validateIncidentFields({ name: input.name, startDateTime: start, endDateTime: end }, now)
+    validateIncidentFields({ name: input.name, startDateTime: start, endDateTime: end })
 
     const period = periods.findById(input.onCallPeriodId)
 
@@ -280,11 +279,7 @@ export function getIncident(incidents: IncidentFinder) {
  * the period is read from the *stored* row, not from the payload: an incident cannot move between
  * periods through an update, as the operation has no field for it.
  */
-export function updateIncident(
-  incidents: IncidentUpdater,
-  periods: IncidentPeriodFinder,
-  clock: Clock
-) {
+export function updateIncident(incidents: IncidentUpdater, periods: IncidentPeriodFinder) {
   return (input: IncidentUpdate): Incident => {
     requirePositiveIncidentId(input.id)
 
@@ -297,10 +292,7 @@ export function updateIncident(
     const start = parseLocalDateTime(input.startDateTime)
     const end = parseLocalDateTime(input.endDateTime)
 
-    validateIncidentFields(
-      { name: input.name, startDateTime: start, endDateTime: end },
-      clock.now()
-    )
+    validateIncidentFields({ name: input.name, startDateTime: start, endDateTime: end })
 
     const period = periods.findById(existing.onCallPeriodId)
 
@@ -383,7 +375,7 @@ export function createIncidentHandlers(
     'incidents:log': logIncident(periods, incidents, clock),
     'incidents:list': listIncidents(incidents),
     'incidents:get': getIncident(incidents),
-    'incidents:update': updateIncident(incidents, periods, clock),
+    'incidents:update': updateIncident(incidents, periods),
     'incidents:delete': deleteIncident(incidents)
   }
 }

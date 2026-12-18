@@ -19,7 +19,7 @@ const router = useRouter()
  * The workspace resolves the period — `Current` has no `:id` to read — so the segment is handed it
  * and reads only the `?incident=new` flag from the address.
  */
-const props = defineProps<{ now: string | null, periodId: number }>()
+const props = defineProps<{ periodId: number }>()
 
 const { period } = useOnCallPeriod(() => props.periodId)
 
@@ -42,7 +42,6 @@ function incidentOpened(): void {
     v-if="period"
     :key="period.id"
     :period="period"
-    :now="now"
     :auto-open-create="autoOpenIncident"
     @opened="incidentOpened"
   />

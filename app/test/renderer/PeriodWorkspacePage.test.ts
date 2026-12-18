@@ -130,16 +130,14 @@ describe('the workspace header', () => {
     expect(wrapper.text()).not.toContain('My Earnings')
   })
 
-  it('calls a period that has not started scheduled, and offers no incident action', async () => {
+  it('calls a period that has not started scheduled, and still offers the incident action', async () => {
     installMockBridge(answers(SCHEDULED_PERIOD))
 
     const { wrapper } = await mountWorkspace(`/oncall/${SCHEDULED_PERIOD.id}`)
 
     expect(wrapper.text()).toContain('Scheduled')
-    expect(wrapper.find('[data-test="log-incident"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="incidents-scheduled"]').text()).toContain(
-      'Incidents can be logged once the period has started.'
-    )
+    expect(wrapper.get('[data-test="log-incident"]').text()).toBe('Log incident')
+    expect(wrapper.find('[data-test="incidents-scheduled"]').exists()).toBe(false)
   })
 
   it('names an ended period Ended, not Past', async () => {

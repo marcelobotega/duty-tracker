@@ -15,6 +15,8 @@ for file in content.js adf-bridge.js e2e/myhr-e2e.js; do
   node --check "$SCRIPT_DIR/$file"
   echo "    ok  $file"
 done
+bash -n "$SCRIPT_DIR/safari/build.sh"
+echo "    ok  safari/build.sh"
 
 echo "==> Unit tests"
 node --test "$SCRIPT_DIR/test/"*.test.mjs

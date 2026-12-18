@@ -18,11 +18,12 @@ packaging, updater.
   app's golden suite replays, so they live at the repo root and CI is path-filtered on `fixtures/**`.
 - `.agents/skills/` — vendored agent skills (`tailwindcss`, `vitest`, `vue-best-practices`,
   `ui-sdk`), pinned by `skills-lock.json`. They apply to the renderer.
-- `extension/`: a zero-build Manifest V3 WebExtension for MyHR that runs in Chrome/Chromium and
-  Firefox 128+. It has no server and makes no HTTP requests; it pastes the report JSON copied by the
-  app's `Copy for MyHR`. Tested by `./extension/test.sh`; the live browser suite is
-  `extension/e2e/myhr-e2e.js`. Firefox loads it unpacked through `about:debugging` or as a signed
-  unlisted `.xpi`; see `extension/README.md`.
+- `extension/`: a zero-build Manifest V3 WebExtension for MyHR that runs in Chrome/Chromium,
+  Firefox 128+ and Safari 18+ on macOS. It has no server and makes no HTTP requests; it pastes the
+  report JSON copied by the app's `Copy for MyHR`. Tested by `./extension/test.sh`; the live browser
+  suite is `extension/e2e/myhr-e2e.js`. Firefox loads it unpacked through `about:debugging` or as a
+  signed unlisted `.xpi`; Safari needs the wrapper app that `extension/safari/build.sh` generates
+  with Apple's `safari-web-extension-converter` (full Xcode required). See `extension/README.md`.
 - `.github/` — CI, release and PR-title workflows.
 
 Always `cd app` first. Nothing builds from the repo root.

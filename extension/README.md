@@ -1,6 +1,6 @@
 # Duty Tracker - MyHR Browser Extension
 
-A lightweight, zero-build Manifest V3 extension for Oracle Fusion Cloud MyHR (`Manage Personal Contributions`), running unchanged in Chrome/Chromium and Firefox 128 or newer.
+A lightweight, zero-build Manifest V3 extension for Oracle Fusion Cloud MyHR (`Manage Personal Contributions`), running unchanged in Chrome/Chromium and Firefox 128 or newer, plus Safari 18 or newer on macOS through a generated wrapper app.
 
 ## What it does (v0.4.0)
 
@@ -22,7 +22,7 @@ Other behaviour:
 
 ## Install (Load Unpacked)
 
-The bundle is plain MV3 with no build step, so both browsers load this `extension/` directory as is. Firefox must be 128 or newer (`strict_min_version` in `manifest.json`): that is the first version that honours `content_scripts[].world: "MAIN"`, which the ADF bridge depends on.
+The bundle is plain MV3 with no build step, so Chrome and Firefox load this `extension/` directory as is. Safari cannot: it needs the wrapper app built in the Safari section below. Firefox must be 128 or newer (`strict_min_version` in `manifest.json`): that is the first version that honours `content_scripts[].world: "MAIN"`, which the ADF bridge depends on.
 
 ### Chrome and Chromium browsers
 
@@ -60,6 +60,51 @@ The fixed `browser_specific_settings.gecko.id` (`duty-tracker-myhr@marcelorodrig
 
 AMO has required `browser_specific_settings.gecko.data_collection_permissions` for new submissions since 3 November 2025, but Firefox only reads that key from 140 onward, and `web-ext lint` warns about it. This manifest leaves it out to keep Firefox 128 working. If AMO rejects the submission for the missing key, add `"data_collection_permissions": { "required": ["none"] }` next to the `gecko.id` and raise `strict_min_version` to `140.0`: the extension collects and transmits nothing.
 
+### Safari 18 or newer (macOS)
+
+Safari cannot load an unpacked WebExtension. It runs extensions that a macOS app embeds, so
+`extension/safari/build.sh` stages the runtime files, converts them with Apple's
+`safari-web-extension-converter` and writes an Xcode project. Full Xcode is required: the converter
+ships with Xcode, not with the Command Line Tools.
+
+```bash
+./extension/safari/build.sh            # generate the project into extension/safari/dist
+./extension/safari/build.sh --build    # generate, then compile with xcodebuild
+./extension/safari/build.sh --open     # generate, then open the project in Xcode
+```
+
+`--out <dir>` writes the project somewhere else. The script copies only `manifest.json`,
+`content.js`, `adf-bridge.js` and `styles.css` into a temporary directory, drops the Firefox-only
+`browser_specific_settings` there, then deletes the copy, so `extension/` stays the single source.
+It also settles both targets on `dev.marcelorodrigo.duty-tracker.myhr-safari` and
+`dev.marcelorodrigo.duty-tracker.myhr-safari.Extension`, because Xcode 27's converter names the host
+app after `--app-name` and the build rejects an embedded extension that does not sit under it. The
+generated `extension/safari/dist/` directory is git-ignored.
+
+Run the app once from Xcode, then open Safari -> **Settings** -> **Extensions** ->
+**Duty Tracker MyHR** and enable it. Safari grants access per site: choose **Allow on
+fa-evrw-saasfaprod1.fa.ocs.oraclecloud.com** (or **Always Allow**) and reload the MyHR tab. The
+**Develop** menu, which hosts **Allow Unsigned Extensions**, only appears after **Safari Settings ->
+Advanced -> Show features for web developers**.
+
+Signing:
+
+- `--build` on its own compiles an unsigned app (`CODE_SIGNING_ALLOWED=NO`). Safari runs such an
+  app only while **Develop -> Allow Unsigned Extensions** is ticked, and that setting resets every
+  time Safari restarts, so tick it again after each restart.
+- `--build --sign "Developer ID Application: Name (TEAMID)"` signs with a real certificate; add
+  `--team <team-id>` to set `DEVELOPMENT_TEAM`. A signed app keeps working across restarts and can
+  be shared, with Gatekeeper approval on first launch.
+
+The converter warns about `world` (Safari reports content script worlds as unsupported, so the ADF
+sync bridge cannot read `AdfPage` and the panel falls back to its 1.5 second timeout between steps),
+`clipboardRead` (Safari does not implement that permission) and `manifest.json is missing icons`
+(the project falls back to Xcode's placeholder icon).
+
+Because `clipboardRead` is unsupported, **Paste Clipboard** usually reports that the browser blocked
+the read. Use **Paste JSON** and paste the `Copy for MyHR` payload into the textarea instead;
+everything else works the same.
+
 ## Usage & Safe Testing
 
 1. In the Duty Tracker desktop app, open the period's **Report** segment and click **Copy for MyHR**. The report JSON is now on your clipboard.
@@ -77,12 +122,13 @@ Zero-dependency unit suite plus an OpenCode `browse` E2E suite. No `npm install`
 ./extension/test.sh
 ```
 
-The script resolves its own directory, so it runs from anywhere. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js`, then runs:
+The script resolves its own directory, so it runs from anywhere. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js` with `node --check`, `safari/build.sh` with `bash -n`, then runs:
 
 - `test/manifest.test.mjs` - MV3 manifest shape, version `0.4.0`, the `storage` and `clipboardRead` permissions, the Firefox `browser_specific_settings.gecko` id and `strict_min_version`, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
 - `test/mapper.test.mjs` - `reportToRows` (full `OnCallPeriodReportResponse`, bare array, `SUNDAY_HOLIDAY` vs `WEEKDAY_SATURDAY`, allowances), plus `isoToMyhrDate`, `formatHours`, `allowanceOptionLabel` and the row filter/status-count helpers.
 - `test/dom-actions.test.mjs` - mocked-DOM tests for `deleteNativeRow` (plain `.click()`, no synthetic mouse events, delete radio handling, success only once the row leaves `table3::db`, throws instead of logging a ghost row) and `inspectNativeRowDetails`, plus abort-aware `Stop` behaviour.
 - `test/webext-api.test.mjs` - the cross-browser helpers (`getExtensionApi`, `readStorageKey`, `writeStorageValues`, `getExtensionVersion`) against both a promise-based `browser.storage.local` and a callback-based `chrome.storage.local`, including `runtime.lastError`, a missing API and a throwing API: every failure degrades quietly instead of breaking the panel.
+- `test/safari-build.test.mjs` - `safari/build.sh` exists, is executable, passes `bash -n`, documents every flag in `--help`, and drives `xcrun safari-web-extension-converter --macos-only --copy-resources` over exactly the four runtime files. The test never invokes `xcrun`, so it also runs on the Linux CI runner.
 
 Tests import `content.js` with `globalThis.__DT_MYHR_TEST_MODE__ = true`, which skips the panel mount, `MutationObserver` and `window` listeners. Browser runtime behaviour is unchanged: `content.js` resolves `globalThis.browser ?? globalThis.chrome` at call time, so the same file serves both stores.
 

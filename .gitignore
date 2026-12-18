@@ -3,6 +3,9 @@ app/out/
 app/dist/
 app/coverage/
 
+# Extension
+extension/safari/dist/
+
 # Node
 node_modules/
 *.log

@@ -112,8 +112,8 @@ describe('the incident use cases', () => {
     })
 
     it('answers the field rules before it looks the period up', () => {
-      // app validated the name, the future and the ordering first, so a request that is wrong twice
-      // answers the field rule — the message a golden fixture compares.
+      // app validated the name and the ordering first, so a request that is wrong twice answers the
+      // field rule — the message a golden fixture compares.
       const missing = periods(null)
       const incidents = store()
       const log = logIncident(missing, incidents, CLOCK)
@@ -252,7 +252,7 @@ describe('the incident use cases', () => {
     it('rewrites the name and the window, keeping the period and the creation time', () => {
       const incidents = store()
 
-      expect(updateIncident(incidents, periods(), CLOCK)(EDIT)).toEqual({
+      expect(updateIncident(incidents, periods())(EDIT)).toEqual({
         onCallPeriodId: PERIOD.id,
         ...EDIT,
         startDateTime: '2025-12-02T01:00:00',
@@ -279,7 +279,7 @@ describe('the incident use cases', () => {
         findById: vi.fn(() => stored)
       }
 
-      updateIncident(incidents, periods(), CLOCK)({
+      updateIncident(incidents, periods())({
         ...EDIT,
         startDateTime: '2025-12-02T02:00',
         endDateTime: '2025-12-02T05:00'
@@ -296,7 +296,7 @@ describe('the incident use cases', () => {
     it('excludes the row under update from the overlap query, so it may keep its own range', () => {
       const incidents = store()
 
-      updateIncident(incidents, periods(), CLOCK)({ ...EDIT, startDateTime: ROW.startDateTime, endDateTime: ROW.endDateTime })
+      updateIncident(incidents, periods())({ ...EDIT, startDateTime: ROW.startDateTime, endDateTime: ROW.endDateTime })
 
       expect(incidents.existsOverlapping).toHaveBeenCalledWith(
         PERIOD.id,
@@ -310,7 +310,7 @@ describe('the incident use cases', () => {
       const incidents = store()
       incidents.existsOverlapping.mockReturnValue(true)
 
-      expect(() => updateIncident(incidents, periods(), CLOCK)(EDIT)).toThrow(
+      expect(() => updateIncident(incidents, periods())(EDIT)).toThrow(
         new IncidentOverlapError()
       )
       expect(incidents.update).not.toHaveBeenCalled()
@@ -320,19 +320,19 @@ describe('the incident use cases', () => {
       // The row lookup follows the id check.
       const incidents = { ...store(), findById: vi.fn(() => undefined) }
 
-      expect(() => updateIncident(incidents, periods(), CLOCK)({ ...EDIT, name: '' })).toThrow(
+      expect(() => updateIncident(incidents, periods())({ ...EDIT, name: '' })).toThrow(
         new IncidentNotFoundError(ROW.id)
       )
     })
 
     it('reports a missing period with app’s update message', () => {
-      expect(() => updateIncident(store(), periods(null), CLOCK)(EDIT)).toThrow(
+      expect(() => updateIncident(store(), periods(null))(EDIT)).toThrow(
         new InvalidIncidentError('On-call period not found')
       )
     })
 
     it('refuses an id that is not positive', () => {
-      expect(() => updateIncident(store(), periods(), CLOCK)({ ...EDIT, id: 0 })).toThrow(
+      expect(() => updateIncident(store(), periods())({ ...EDIT, id: 0 })).toThrow(
         new InvalidIncidentError('Incident id must be a positive number')
       )
     })

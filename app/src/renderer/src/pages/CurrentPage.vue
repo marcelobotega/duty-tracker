@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
@@ -35,16 +34,8 @@ const {
   loadNext,
   now,
   nowError,
-  retryNow,
-  statusOf
+  retryNow
 } = useOnCallPeriods({ findCurrent: true })
-
-const currentStatus = computed(() =>
-  currentPeriod.value === null ? null : statusOf(currentPeriod.value)
-)
-
-/** A scheduled period cannot hold an incident yet; an unread clock does not hide the action. */
-const canLog = computed(() => currentStatus.value !== 'scheduled')
 
 function selectSegment(name: string): void {
   const period = currentPeriod.value
@@ -74,7 +65,6 @@ function edit(): void {
       :period="currentPeriod ?? undefined"
       :now="now"
       selected="period"
-      :can-log="canLog"
       heading="Current"
       subheading="The period the handover is in, or the one that starts next"
       @select="selectSegment"
@@ -161,7 +151,6 @@ function edit(): void {
         v-else-if="currentPeriod"
         :key="currentPeriod.id"
         :period="currentPeriod"
-        :now="now"
       />
 
       <p

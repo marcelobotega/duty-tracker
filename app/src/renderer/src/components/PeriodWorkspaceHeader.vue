@@ -25,15 +25,13 @@ const props = withDefaults(
     now: string | null
     /** The segment name the control shows as checked. */
     selected: string
-    /** A period that has not started cannot hold an incident, so the header offers no action for one. */
-    canLog?: boolean
     /** The report segment's answer is loaded, so there is something to copy for MyHR. */
     canCopy?: boolean
     /** The title and line the header carries when there is no period to draw. */
     heading?: string
     subheading?: string
   }>(),
-  { period: undefined, canLog: false, canCopy: false, heading: '', subheading: '' }
+  { period: undefined, canCopy: false, heading: '', subheading: '' }
 )
 
 const emit = defineEmits<{
@@ -108,7 +106,7 @@ const handover = computed(() =>
           Enter in MyHR
         </AppButton>
         <AppButton
-          v-if="period && canLog"
+          v-if="period && selected === 'period'"
           variant="primary"
           icon="create"
           data-test="log-incident"

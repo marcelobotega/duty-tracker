@@ -60,18 +60,14 @@ export function trayStatusToolTip(current: CurrentOnCall): string {
 }
 
 /**
- * The context menu's rows. "Log incident" is offered only while a period is in progress: the
- * domain refuses an incident whose window lies in the future, so on a scheduled period the row
- * would only produce a refusal (#501). "Open report" is offered for the scheduled period too —
- * it is a legitimate, if empty, report.
+ * The context menu's rows. Both period actions need a period and nothing more: a scheduled period
+ * can hold an incident too (#501).
  */
 export function trayMenuTemplate(
   current: CurrentOnCall,
   actions: TrayMenuActions
 ): MenuItemConstructorOptions[] {
   const periodId = current.period?.id
-  // A period in progress is the only one the domain lets an incident be logged in (#501).
-  const onCall = current.status === 'active' ? periodId : undefined
 
   return [
     { label: trayStatusLabel(current), enabled: false },
@@ -79,10 +75,10 @@ export function trayMenuTemplate(
     { label: 'Open Duty Tracker', click: () => actions.openApp() },
     {
       label: 'Log incident',
-      enabled: onCall !== undefined,
+      enabled: periodId !== undefined,
       click: () => {
-        if (onCall !== undefined) {
-          actions.logIncident(onCall)
+        if (periodId !== undefined) {
+          actions.logIncident(periodId)
         }
       }
     },

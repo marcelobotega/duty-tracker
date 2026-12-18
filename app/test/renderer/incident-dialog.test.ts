@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import IncidentDialog from '~/components/IncidentDialog.vue'
 import { appPlugins } from './support/app'
-import { NOW, PERIOD } from './support/data'
+import { PERIOD } from './support/data'
 
 /**
  * The incident sheet at its public seam (#501): a reader fills the fields the way the window
@@ -18,7 +18,7 @@ afterEach(() => {
 
 function render(save: (values: unknown) => Promise<void>) {
   return mount(IncidentDialog, {
-    props: { mode: 'create', period: PERIOD, now: NOW.now, save },
+    props: { mode: 'create', period: PERIOD, save },
     global: { plugins: appPlugins() },
     attachTo: document.body
   })
@@ -129,6 +129,46 @@ describe('IncidentDialog', () => {
       name: 'Database failover',
       startDateTime: '2026-01-05T15:00',
       endDateTime: '2026-01-05T16:00'
+    })
+  })
+
+  it('saves a window that ends on the same date', async () => {
+    const save = vi.fn(async () => {})
+    const wrapper = render(save)
+
+    await wrapper.get('[data-test="incident-name"]').setValue('Database failover')
+    await typeDate(wrapper, 'incident-start', '07/01/2026')
+    await typeTime(wrapper, 'incident-start', '08', '00')
+    await typeDate(wrapper, 'incident-end', '07/01/2026')
+    await typeTime(wrapper, 'incident-end', '11', '00')
+    saveButton(wrapper).click()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('cannot be in the future')
+    expect(save).toHaveBeenCalledWith({
+      name: 'Database failover',
+      startDateTime: '2026-01-07T08:00',
+      endDateTime: '2026-01-07T11:00'
+    })
+  })
+
+  it('saves a window that ends on a later day inside the period', async () => {
+    const save = vi.fn(async () => {})
+    const wrapper = render(save)
+
+    await wrapper.get('[data-test="incident-name"]').setValue('Database failover')
+    await typeDate(wrapper, 'incident-start', '07/01/2026')
+    await typeTime(wrapper, 'incident-start', '08', '00')
+    await typeDate(wrapper, 'incident-end', '09/01/2026')
+    await typeTime(wrapper, 'incident-end', '11', '00')
+    saveButton(wrapper).click()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('cannot be in the future')
+    expect(save).toHaveBeenCalledWith({
+      name: 'Database failover',
+      startDateTime: '2026-01-07T08:00',
+      endDateTime: '2026-01-09T11:00'
     })
   })
 })

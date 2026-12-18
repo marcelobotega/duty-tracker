@@ -74,18 +74,15 @@ describe('the commands the menu bar sends', () => {
     expect(router.currentRoute.value.query.incident).toBeUndefined()
   })
 
-  it('consumes the one-shot request even when the period cannot hold an incident yet', async () => {
+  it('opens the dialog for a scheduled period too, and consumes the one-shot request', async () => {
     const { router } = await mountApp()
 
     emitAppCommand({ type: 'log-incident', periodId: SCHEDULED_PERIOD.id })
     await flushPromises()
 
     expect(router.currentRoute.value.name).toBe('period')
-    // No dialog: the domain refuses a window in the future. But the query is gone, so a reload does
-    // not fire the request again.
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
     expect(router.currentRoute.value.query.incident).toBeUndefined()
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-    expect(document.body.textContent).toContain('Incidents can be logged once')
   })
 
   it('opens the current period’s report', async () => {

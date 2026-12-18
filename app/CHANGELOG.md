@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.12](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.11...v0.1.12) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** allow incident windows anywhere inside their period ([#744](https://github.com/marcelorodrigo/duty-tracker/issues/744)) ([89f11d4](https://github.com/marcelorodrigo/duty-tracker/commit/89f11d4193d7972c6838650a61a0c325d8878e2a))
+
 ## [0.1.11](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.10...v0.1.11) (2026-12-14)
 
 

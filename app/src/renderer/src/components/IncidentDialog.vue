@@ -31,8 +31,6 @@ const props = defineProps<{
   incident?: Incident | null
   /** The period the incident belongs to, whose window bounds the dialog's inputs. */
   period: OnCallPeriod
-  /** The business clock; `null` until it has answered, which leaves the future rule out. */
-  now: string | null
   save: (values: IncidentChange) => Promise<void>
 }>()
 
@@ -51,7 +49,6 @@ const { name, startDateTime, endDateTime, fieldErrors, readable, startError, end
   useIncidentForm({
   incident: props.incident ?? null,
   period: props.period,
-  now: () => props.now,
   save: props.save
 })
 

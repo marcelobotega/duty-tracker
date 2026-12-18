@@ -75,15 +75,20 @@ describe('the tray menu', () => {
     ])
   })
 
-  it('logs an incident for the period in progress, and only then', () => {
+  it('logs an incident for any current period, active or scheduled', () => {
     const handlers = actions()
     const template = trayMenuTemplate(ACTIVE, handlers)
 
     row(template, 'Log incident').click?.({} as never, undefined, {} as never)
 
     expect(handlers.logIncident).toHaveBeenCalledWith(7)
-    // A scheduled period would only produce the domain's refusal (#501).
-    expect(row(trayMenuTemplate(SCHEDULED, handlers), 'Log incident').enabled).toBe(false)
+    row(trayMenuTemplate(SCHEDULED, handlers), 'Log incident').click?.(
+      {} as never,
+      undefined,
+      {} as never
+    )
+    expect(handlers.logIncident).toHaveBeenCalledTimes(2)
+    expect(row(trayMenuTemplate(SCHEDULED, handlers), 'Log incident').enabled).toBe(true)
     expect(row(trayMenuTemplate(NONE, handlers), 'Log incident').enabled).toBe(false)
   })
 

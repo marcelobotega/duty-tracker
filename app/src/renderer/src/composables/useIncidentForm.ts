@@ -3,9 +3,7 @@ import {
   nextTick,
   ref,
   shallowRef,
-  toValue,
   type ComputedRef,
-  type MaybeRefOrGetter,
   type Ref,
   type ShallowRef
 } from 'vue'
@@ -22,12 +20,6 @@ export interface UseIncidentFormOptions {
   incident?: Incident | null
   /** The period whose window the incident has to stay inside. */
   period: OnCallPeriod
-  /**
-   * The business clock, so a window in the future is refused where the input is. `null` while the
-   * clock is unread or after it failed: the rule is then left out rather than guessed from the
-   * machine's clock, which the renderer may not read.
-   */
-  now: MaybeRefOrGetter<string | null>
   /** The write itself: a log or an update, as the screen that opened the dialog decided. Rejects
    * when the operation refuses. */
   save: (values: IncidentChange) => Promise<void>
@@ -52,11 +44,12 @@ export interface UseIncidentFormResult {
  * form is (#500), because the two differ only in where the initial values come from and in what the
  * caller's `save` does with them.
  *
- * The rules here mirror the domain's `LogIncidentValidator` in the order it applied them — a name,
- * a window in the past, the end after the start, the window inside the period — with the form's own
- * wording, so a mistake is marked on the input that caused it. The domain answers the same cases
- * with `INVALID_INCIDENT`, a code that names no field, so the alternative would be a toast that
- * arrives after the dialog has already accepted the input.
+ * The rules here mirror the domain's `validateIncidentFields` and `validateIncidentWindow` in the
+ * order they apply them — a name, the end after the start, the window inside the period — with the
+ * form's own wording, so a mistake is marked on the input that caused it. The domain answers the
+ * same cases with `INVALID_INCIDENT`, a code that names no field, so the alternative would be a
+ * toast that arrives after the dialog has already accepted the input. There is no "future" rule: a
+ * window anywhere inside the period is valid, so no part of this form needs the clock.
  *
  * The operation's answer is what tells the two failures apart: a refusal that names fields
  * (`VALIDATION_FAILED`, or a domain refusal carrying `details`) is shown on those fields, and every
@@ -105,17 +98,6 @@ export function useIncidentForm(options: UseIncidentFormOptions): UseIncidentFor
 
     if (!readable.value.end) {
       errors.endDateTime ??= 'Enter a valid end date and time.'
-    }
-
-    const now = toValue(options.now)
-    const current = now === null ? null : minutePart(now)
-
-    if (current !== null && start > current) {
-      errors.startDateTime ??= 'The start cannot be in the future.'
-    }
-
-    if (current !== null && end > current) {
-      errors.endDateTime ??= 'The end cannot be in the future.'
     }
 
     if (end <= start) {

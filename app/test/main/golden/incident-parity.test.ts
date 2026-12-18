@@ -39,7 +39,7 @@ const CASES: readonly Case[] = [
   { fixture: 'incident-log-a-new-incident' },
   { fixture: 'incident-log-accepts-an-incident-inside-working-hours' },
   { fixture: 'incident-log-accepts-a-window-that-touches-the-previous-one' },
-  { fixture: 'incident-log-refuses-a-future-range', code: 'INVALID_INCIDENT' },
+  { fixture: 'incident-log-refuses-a-future-window-outside-the-period', code: 'INVALID_INCIDENT' },
   { fixture: 'incident-log-refuses-a-range-outside-the-period', code: 'INVALID_INCIDENT' },
   { fixture: 'incident-log-refuses-an-overlap', code: 'INCIDENT_OVERLAP' },
   {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { CalendarFeedEvent } from '../../../contract/calendar-feed'
 import { fieldErrors as detailsOf } from '~/api'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
@@ -9,7 +8,7 @@ import { useCalendarFeed } from '~/composables/useCalendarFeed'
 import { useOnCallPeriods } from '~/composables/useOnCallPeriods'
 import { useProfile } from '~/composables/useProfile'
 import { calendarFeedEventName, calendarFeedFailure } from '~/utils/calendarFeed'
-import { formatDateTime, minutePart } from '~/utils/dates'
+import { formatDateTime } from '~/utils/dates'
 
 /**
  * `/settings/feed` (#505, #609, #612): the profile's incident.io feed, previewed before anything is
@@ -34,22 +33,14 @@ import { formatDateTime, minutePart } from '~/utils/dates'
 const { profile, pending: profilePending, error: profileError, save } = useProfile()
 const {
   currentPeriod,
-  statusOf,
-  now,
   pending: periodsPending,
   error: periodsError
 } = useOnCallPeriods({ findCurrent: true })
 
 /**
- * The period an event can be logged on: the current one, which only an active period is. A
- * scheduled period is the current one too, but an incident may not sit in the future, so the feed's
- * action waits until that period begins.
+ * The period an event can be logged on: the current one, in progress or the next handover.
  */
-const incidentPeriod = computed(() => {
-  const period = currentPeriod.value
-
-  return period !== null && statusOf(period) === 'active' ? period : null
-})
+const incidentPeriod = computed(() => currentPeriod.value)
 
 const hasFeedUrl = computed(() => (profile.value?.calendarFeedUrl ?? '').trim() !== '')
 
@@ -136,21 +127,6 @@ const previewEmpty = computed(
 const noCurrentPeriod = computed(
   () => !periodsPending.value && periodsError.value === null && incidentPeriod.value === null
 )
-
-/** The next handover is known but has not begun: a different problem from having no period. */
-const nextPeriodIsScheduled = computed(
-  () => currentPeriod.value !== null && statusOf(currentPeriod.value) === 'scheduled'
-)
-
-/**
- * Whether the event can be logged as an incident now. An incident may not end in the future, so an
- * upcoming event — and a past event that is still running — waits; the operation would refuse it.
- */
-function canLog(event: CalendarFeedEvent): boolean {
-  const current = now.value
-
-  return current !== null && minutePart(event.endDateTime) <= current
-}
 </script>
 
 <template>
@@ -293,12 +269,8 @@ function canLog(event: CalendarFeedEvent): boolean {
           <AppAlert
             v-if="noCurrentPeriod"
             tone="attention"
-            :title="nextPeriodIsScheduled
-              ? 'The next period has not started'
-              : 'There is no current on-call period'"
-            :description="nextPeriodIsScheduled
-              ? 'An incident cannot start in the future. These events can be logged once that period begins.'
-              : 'Create one first, and an event can be logged as an incident on it.'"
+            title="There is no current on-call period"
+            description="Create one first, and an event can be logged as an incident on it."
             data-test="no-current-period"
           />
 
@@ -350,15 +322,7 @@ function canLog(event: CalendarFeedEvent): boolean {
                       {{ formatDateTime(event.endDateTime) }}
                     </p>
                   </div>
-                  <span
-                    v-if="!canLog(event)"
-                    class="app-group__hint"
-                    data-test="not-loggable"
-                  >
-                    Not finished yet
-                  </span>
                   <AppButton
-                    v-else
                     icon="create"
                     size="compact"
                     :loading="logging"

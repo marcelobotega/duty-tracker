@@ -270,7 +270,7 @@ describe('the calendar feed screen', () => {
     expect(log).not.toHaveBeenCalled()
   })
 
-  it('waits for an event to finish, because an incident may not end in the future', async () => {
+  it('offers an upcoming event too: there is no future rule', async () => {
     const log = recording(success({}))
     const wrapper = await mountSettingsFeedPage({
       'calendarFeed:preview': () =>
@@ -287,18 +287,16 @@ describe('the calendar feed screen', () => {
       'incidents:log': log
     })
 
-    const upcoming = wrapper.get('[data-test="upcoming-event"]')
-
-    expect(upcoming.get('[data-test="not-loggable"]').text()).toBe('Not finished yet')
-    expect(upcoming.find('[data-test="add-event"]').exists()).toBe(false)
-    // The past, finished event is still offered.
+    expect(wrapper.find('[data-test="not-loggable"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="upcoming-event"]').find('[data-test="add-event"]').exists()).toBe(
+      true
+    )
     expect(wrapper.get('[data-test="past-event"]').find('[data-test="add-event"]').exists()).toBe(
       true
     )
-    expect(log).not.toHaveBeenCalled()
   })
 
-  it('does not offer an incident on a period that has not started', async () => {
+  it('logs an event against a period that has not started', async () => {
     const log = recording(success({}))
     const wrapper = await mountSettingsFeedPage({
       'onCallPeriods:list': () =>
@@ -306,17 +304,18 @@ describe('the calendar feed screen', () => {
       'incidents:log': log
     })
 
-    // The next handover is the home screen's "current" period, but an incident may not start in the
-    // future, so the action waits for the period to begin.
-    expect(wrapper.get('[data-test="no-current-period"]').text()).toContain(
-      'The next period has not started'
-    )
-    expect(wrapper.get('[data-test="add-event"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="no-current-period"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="add-event"]').attributes('disabled')).toBeUndefined()
 
     await wrapper.get('[data-test="add-event"]').trigger('click')
     await flushPromises()
 
-    expect(log).not.toHaveBeenCalled()
+    expect(log).toHaveBeenCalledWith({
+      onCallPeriodId: SCHEDULED_PERIOD.id,
+      name: 'Primary on-call',
+      startDateTime: '2026-01-07T02:00',
+      endDateTime: '2026-01-07T04:00'
+    })
   })
 
   it('asks for a feed URL instead of reading one when the profile holds none', async () => {

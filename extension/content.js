@@ -786,9 +786,117 @@
     return Boolean(document.querySelector('[id$=":AT3:_ATp:commandToolbarButton1"]'));
   }
 
+  // ---------------------------------------------------------------------------
+  // Cross-browser WebExtension API (Chromium and Firefox 128+)
+  //
+  // Firefox exposes the promise-based `browser` namespace. Chromium exposes
+  // `chrome`, which answers through a callback and, in MV3, also through a
+  // promise when no callback is passed; older builds report the failure in
+  // `runtime.lastError` instead of rejecting. These helpers hide that
+  // difference. None of them throw: a persisted UI preference is a
+  // convenience, so a blocked or missing storage API must never break the panel.
+  // ---------------------------------------------------------------------------
+
+  function getExtensionApi() {
+    if (typeof globalThis === 'undefined') return null;
+    return globalThis.browser ?? globalThis.chrome ?? null;
+  }
+
+  function runtimeLastError() {
+    const api = getExtensionApi();
+    try {
+      return (api && api.runtime && api.runtime.lastError) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function warnStorageFailure(action, err) {
+    if (err && typeof console !== 'undefined' && console.warn) {
+      console.warn(`[duty-tracker] ${action} failed`, err);
+    }
+  }
+
+  // Resolves with `{ ok, value }` from whichever channel answers first. A
+  // missing storage API resolves `{ ok: false }` instead of rejecting.
+  function callStorageMethod(method, args, action) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const settle = (ok, value) => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok, value });
+      };
+      const onFailure = (err) => {
+        warnStorageFailure(action, err);
+        settle(false, undefined);
+      };
+
+      const api = getExtensionApi();
+      const local = api && api.storage ? api.storage.local : null;
+      if (!local || typeof local[method] !== 'function') {
+        onFailure(new Error('extension storage is unavailable'));
+        return;
+      }
+
+      // The outcome arrives in the callback on Chromium (the failure lands in
+      // runtime.lastError) and in the returned promise on Firefox. Chromium
+      // MV3 also returns a promise, so whichever channel answers first wins.
+      const onResult = (value) => {
+        const lastError = runtimeLastError();
+        if (lastError) {
+          onFailure(lastError);
+          return;
+        }
+        settle(true, value);
+      };
+      // Firefox's `browser` namespace is promise-only, so it must not receive a
+      // callback argument.
+      const promiseOnly = api === globalThis.browser;
+
+      try {
+        const maybePromise = promiseOnly
+          ? local[method](...args)
+          : local[method](...args, onResult);
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          maybePromise.then((value) => settle(true, value), onFailure);
+          return;
+        }
+        if (promiseOnly) {
+          // A callback-only implementation behind a `browser` alias.
+          local[method](...args, onResult);
+        }
+      } catch (err) {
+        onFailure(err);
+      }
+    });
+  }
+
+  // Reads one key from extension storage, resolving undefined when the value is
+  // missing or storage is unavailable.
+  function readStorageKey(key) {
+    return callStorageMethod('get', [[key]], `reading storage key "${key}"`).then((outcome) => {
+      const result = outcome.value;
+      if (!outcome.ok || !result || typeof result !== 'object') return undefined;
+      return result[key];
+    });
+  }
+
+  // Writes several keys at once, resolving true only when the write landed.
+  function writeStorageValues(values) {
+    return callStorageMethod('set', [values], 'writing extension storage').then(
+      (outcome) => outcome.ok
+    );
+  }
+
   function getExtensionVersion() {
     try {
-      return chrome.runtime.getManifest().version;
+      const api = getExtensionApi();
+      const manifest =
+        api && api.runtime && typeof api.runtime.getManifest === 'function'
+          ? api.runtime.getManifest()
+          : null;
+      return (manifest && manifest.version) || '0.0.0';
     } catch {
       return '0.0.0';
     }
@@ -1835,13 +1943,17 @@
 
     els.btnToggleNative.addEventListener('click', () => {
       state.hideNativeTable = !state.hideNativeTable;
-      chrome.storage.local.set({ [STORAGE_KEY_HIDE_NATIVE]: state.hideNativeTable });
+      // Fire and forget: the toggle must flip even when storage is blocked.
+      void writeStorageValues({ [STORAGE_KEY_HIDE_NATIVE]: state.hideNativeTable });
       render();
     });
 
     els.btnPasteClipboard.addEventListener('click', async () => {
       setError(null);
       try {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+          throw new Error('this browser exposes no clipboard API');
+        }
         const text = await navigator.clipboard.readText();
         const parsed = JSON.parse(text);
         state.rows = reportToRows(parsed);
@@ -1849,7 +1961,11 @@
         addLog(`Loaded ${state.rows.length} row(s) from clipboard JSON.`);
         render();
       } catch (err) {
-        setError(`Clipboard paste failed (try "Paste JSON"): ${err.message}`);
+        const blocked = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+        const hint = blocked
+          ? 'the browser blocked the clipboard read, so paste the report by hand with "Paste JSON"'
+          : 'try "Paste JSON" if the clipboard is empty';
+        setError(`Clipboard paste failed: ${hint} (${err.message}).`);
       }
     });
 
@@ -1946,9 +2062,9 @@
       tableObserver.observe(ahCt, { childList: true, subtree: true });
     }
 
-    chrome.storage.local.get([STORAGE_KEY_HIDE_NATIVE], (result) => {
-      if (typeof result[STORAGE_KEY_HIDE_NATIVE] === 'boolean') {
-        state.hideNativeTable = result[STORAGE_KEY_HIDE_NATIVE];
+    readStorageKey(STORAGE_KEY_HIDE_NATIVE).then((stored) => {
+      if (typeof stored === 'boolean') {
+        state.hideNativeTable = stored;
       }
       render();
     });
@@ -2017,6 +2133,11 @@
       throwIfAborted,
       installBridgeListener,
       isBrowserRuntime,
+      // cross-browser WebExtension API
+      getExtensionApi,
+      readStorageKey,
+      writeStorageValues,
+      getExtensionVersion,
       __test: testHooks,
     };
   }

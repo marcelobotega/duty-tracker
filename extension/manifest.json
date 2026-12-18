@@ -4,11 +4,18 @@
   "version": "0.4.0",
   "description": "Replaces MyHR's Manage Personal Contributions view with a readable Duty Tracker table and auto-fills standby and overtime rows.",
   "permissions": [
-    "storage"
+    "storage",
+    "clipboardRead"
   ],
   "host_permissions": [
     "https://fa-evrw-saasfaprod1.fa.ocs.oraclecloud.com/*"
   ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "duty-tracker-myhr@marcelorodrigo.dev",
+      "strict_min_version": "128.0"
+    }
+  },
   "content_scripts": [
     {
       "matches": [

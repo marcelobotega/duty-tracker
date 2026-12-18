@@ -20,10 +20,9 @@ test('manifest.json is valid JSON with manifest_version 3', () => {
   assert.ok(manifest.name.length > 0, 'name must not be empty');
 });
 
-test('manifest.json version is 0.4.0', () => {
+test('manifest.json version is semver', () => {
   const { version } = readManifest();
   assert.match(version, /^\d+\.\d+\.\d+$/, `version "${version}" is not semver X.Y.Z`);
-  assert.equal(version, '0.4.0');
 });
 
 test('manifest.json requests storage and clipboardRead permissions', () => {

@@ -30,18 +30,27 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-26.04
     outputs:
-      released: ${{ steps.release.outputs['app--release_created'] }}
-      tag: ${{ steps.release.outputs['app--tag_name'] }}
-      sha: ${{ steps.release.outputs['app--sha'] }}
+      released: ${{ steps.release.outputs['app/frontend--release_created'] }}
+      tag: ${{ steps.release.outputs['app/frontend--tag_name'] }}
+      sha: ${{ steps.release.outputs['app/frontend--sha'] }}
     steps:
       - name: Run release-please
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+  # Release secret: WAILS_UPDATER_PRIVATE_KEY holds the PKCS#8 PEM private key generated once with
+  # `wails3 updater genkey`; the matching PKIX PEM public key is embedded in the app at
+  # app/internal/updater/updater.pub.pem. Never commit the private key.
+  #
+  # Endpoint fallback: GitHub's releases/latest/download redirect drops the endpoint provider's
+  # ?platform=&arch=&version= query string, so the app reads the manifest from the static
+  # updates branch instead. WAILS_STATIC_MANIFEST_URL may override that URL; the pre-publish check
+  # verifies it preserves the query string and the package task compiles it into the app as
+  # internal/updater.ManifestURL.
   publish:
     needs: release-please
     if: ${{ always() && (github.ref_type == 'tag' || needs.release-please.outputs.released == 'true' || inputs.tag != '') }}
@@ -49,7 +58,8 @@ jobs:
     timeout-minutes: 30
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || needs.release-please.outputs.tag }}
-      DUTY_TRACKER_SIGNING_KEY: ${{ secrets.DUTY_TRACKER_SIGNING_KEY }}
+      WAILS_UPDATER_PRIVATE_KEY: ${{ secrets.WAILS_UPDATER_PRIVATE_KEY }}
+      WAILS_STATIC_MANIFEST_URL: ${{ vars.WAILS_STATIC_MANIFEST_URL || format('https://raw.githubusercontent.com/{0}/updates/latest.json', github.repository) }}
     steps:
       - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,68 +70,175 @@ jobs:
 
       - name: Check the signing secret is present
         run: |
-          if [ -z "$DUTY_TRACKER_SIGNING_KEY" ]; then
-            echo "::error::DUTY_TRACKER_SIGNING_KEY is not set. Add it under Settings -> Secrets and variables -> Actions, then re-run."
+          if [ -z "$WAILS_UPDATER_PRIVATE_KEY" ]; then
+            echo "::error::WAILS_UPDATER_PRIVATE_KEY is not set. Generate a keypair with wails3 updater genkey, add the private key under Settings -> Secrets and variables -> Actions, then re-run."
             exit 1
           fi
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
 
       - name: Check the tag is the package version
         id: version
         run: |
           version="${TAG#v}"
-          if [ "$version" != "$(node -p "require('./package.json').version")" ]; then
-            echo "::error::tag $TAG does not match app/package.json version $version"
+          if [ "$version" != "$(node -p "require('./frontend/package.json').version")" ]; then
+            echo "::error::tag $TAG does not match app/frontend/package.json version $version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Package the app
-        run: pnpm package
-      - name: Smoke test the packaged app
-        run: pnpm test:e2e
+      - name: Install the pinned Wails CLI
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Check the signed bundle
+      - name: Package the app
+        run: wails3 package GOOS=darwin GOARCH=arm64
+
+      - name: Check the signed bundle and archive it
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
+          app="bin/Duty Tracker.app"
           archive="dist/DutyTracker-$VERSION-arm64.zip"
-          app="dist/mac-arm64/Duty Tracker.app"
-          test -f "$archive"
-          test -z "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
+          mkdir -p dist
           codesign --verify --deep --strict "$app"
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'flags=.*adhoc' > /dev/null
-          codesign -d --entitlements - "$app" 2>/dev/null | grep -E 'disable-library-validation' > /dev/null
-          if codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'flags=.*runtime' > /dev/null; then
-            echo "::error::hardened runtime would break the updater's bundle swap"
+          signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          echo "$signature" | grep -q 'Identifier=com.marcelorodrigo.dutytracker'
+          echo "$signature" | grep -q 'flags=.*adhoc'
+          if echo "$signature" | grep -q 'flags=.*runtime'; then
+            echo "::error::the ad-hoc bundle must not enable the hardened runtime"
             exit 1
           fi
+          ditto -c -k --keepParent --norsrc --noextattr "$app" "$archive"
+          test -f "$archive"
+          test -z "$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
           unpacked="$(mktemp -d)"
           ditto -x -k "$archive" "$unpacked"
+          top_level="$(find "$unpacked" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+          test "$top_level" -eq 1
+          test -d "$unpacked/Duty Tracker.app"
           codesign --verify --deep --strict "$unpacked/Duty Tracker.app"
 
-      - name: Sign the release manifest
+      - name: Smoke test the packaged app
+        run: node scripts/smoke-packaged.mjs --no-package
+
+      - name: Generate, sign and verify the Wails Update Manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          key="$RUNNER_TEMP/updater.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$WAILS_UPDATER_PRIVATE_KEY" > "$key")
+          # Release notes come from the release-please draft body. A hand-cut tag has no draft
+          # yet, so only for "release not found" ask GitHub for the generated notes that
+          # `gh release create --generate-notes` will attach; other errors fail the step.
+          notes_error="$RUNNER_TEMP/release-view.err"
+          if gh release view "$TAG" --json body -q .body > dist/release-notes.md 2> "$notes_error"; then
+            :
+          elif grep -qi 'release not found' "$notes_error"; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" --jq .body > dist/release-notes.md
+          else
+            cat "$notes_error" >&2
+            exit 1
+          fi
+          wails3 updater manifest \
+            -version "$VERSION" \
+            -channel stable \
+            -notes-file dist/release-notes.md \
+            -key "$key" \
+            -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            -output dist/latest.json \
+            "dist/DutyTracker-$VERSION-arm64.zip"
+          # The artifact name omits `darwin`, so the CLI leaves platform unset; add it explicitly.
+          node scripts/wails-manifest-platform.mjs dist/latest.json darwin arm64
+          wails3 updater verify \
+            -manifest dist/latest.json \
+            -publickey internal/updater/updater.pub.pem \
+            -dir dist
+
+      - name: Ensure the static manifest branch exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+          if gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=updates" >/dev/null 2>&1; then
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/updates" >/dev/null 2>&1; then
+            base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/updates -f sha="$base" >/dev/null
+          fi
+          # The query check only needs a static manifest response; publishing replaces it.
+          placeholder='{"schemaVersion":1,"version":"0.0.0","channel":"stable","publishedAt":"1970-01-01T00:00:00Z","artifacts":[]}'
+          content="$(printf '%s' "$placeholder" | base64 | tr -d '\n')"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/latest.json" \
+            -f message="chore(updates): seed static manifest" \
+            -f content="$content" \
+            -f branch=updates >/dev/null
+
+      - name: Verify the manifest endpoint query-string handling
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          node scripts/sign-manifest.mjs \
-            --archive "dist/DutyTracker-$VERSION-arm64.zip" \
-            --version "$VERSION" \
-            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/DutyTracker-$VERSION-arm64.zip" \
-            --out dist/latest.json
+          set -eu
+          query="platform=darwin&arch=arm64&version=$VERSION"
+          preserves_params() {
+            base="$1"
+            url="$base?$query"
+            headers="$RUNNER_TEMP/endpoint-headers.txt"
+            body="$RUNNER_TEMP/endpoint-body.json"
+            effective="$(curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors \
+              -D "$headers" -o "$body" -w '%{url_effective}' "$url")" || return 1
+            has_params() {
+              case "$1" in
+                *platform=darwin*arch=arm64*"version=$VERSION"*) return 0 ;;
+                *) return 1 ;;
+              esac
+            }
+            redirects="$(grep -i '^location:' "$headers" || true)"
+            if [ -n "$redirects" ]; then
+              printf '%s\n' "$redirects" > "$RUNNER_TEMP/endpoint-redirects.txt"
+              while IFS= read -r line; do
+                has_params "$line" || return 1
+              done < "$RUNNER_TEMP/endpoint-redirects.txt"
+            fi
+            has_params "$effective"
+          }
+          endpoint="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
+          if preserves_params "$endpoint"; then
+            echo "Manifest endpoint preserves endpoint query parameters: $endpoint"
+            exit 0
+          fi
+          if [ -n "${WAILS_STATIC_MANIFEST_URL:-}" ] && preserves_params "$WAILS_STATIC_MANIFEST_URL"; then
+            echo "::notice::GitHub dropped the endpoint query parameters; static manifest URL $WAILS_STATIC_MANIFEST_URL preserves them."
+            exit 0
+          fi
+          echo "::error::The previous manifest endpoint dropped ?platform=darwin&arch=arm64&version=$VERSION. Set the repository variable WAILS_STATIC_MANIFEST_URL to a static manifest URL that preserves the query string, then re-run."
+          exit 1
 
       - name: Publish the release
         env:
@@ -167,3 +284,20 @@ jobs:
             # Hand-cut tag: no draft exists yet.
             gh release create "$TAG" --verify-tag --latest --title "Duty Tracker $VERSION" --generate-notes "${assets[@]}"
           fi
+
+      - name: Publish the static update manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=updates" --jq .sha 2>/dev/null || true)"
+          content="$(base64 < dist/latest.json | tr -d '\n')"
+          args=(-X PUT "repos/$GITHUB_REPOSITORY/contents/latest.json" \
+            -f message="chore(updates): publish $VERSION manifest" \
+            -f content="$content" \
+            -f branch=updates)
+          if [ -n "$existing" ]; then
+            args+=(-f sha="$existing")
+          fi
+          gh api "${args[@]}" >/dev/null

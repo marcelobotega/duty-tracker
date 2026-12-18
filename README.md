@@ -1,7 +1,8 @@
 # Duty Tracker
 
 A macOS desktop app that tracks on-call shifts and incident work, calculates what the period is
-worth, and produces the report to enter in MyHR.
+worth, and produces the report to enter in MyHR. It is a local Wails v3 app: Go and SQLite behind a
+Vue renderer in one window, with no server, account or telemetry.
 
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_dutytracker&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_dutytracker)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=marcelorodrigo_dutytracker&metric=coverage)](https://sonarcloud.io/summary/new_code?id=marcelorodrigo_dutytracker)
@@ -15,8 +16,8 @@ enter.
 
 ## Install
 
-macOS on Apple Silicon. The installer writes to `~/Applications`, needs no administrator prompt, and
-shows no Gatekeeper dialog:
+macOS 12 or later on Apple Silicon. The installer writes to `~/Applications`, needs no administrator
+prompt, and shows no Gatekeeper dialog:
 
 ```bash
 curl -fsSL https://github.com/marcelorodrigo/duty-tracker/releases/latest/download/install.sh | sh
@@ -26,17 +27,21 @@ Options go after `sh -s --` (a bare `| sh` discards them). `sh -s -- --help` lis
 
 | Option | Effect |
 |---|---|
-| `--version <x.y.z>` | Installs that release instead of the latest one. |
+| `--version <x.y.z>` | Installs that release instead of the latest one (reads that release's Wails Update Manifest). |
 | `--no-launch` | Installs without opening the app. |
 
-The installer checks the archive's size and SHA-256 against the release manifest, replaces any
-existing copy, and opens the app. Re-running the same command is the repair path when an update
-cannot replace the bundle; your data is kept. The `.zip` on the [latest
+The installer reads the pure Wails Update Manifest (`latest.json`): it selects the
+`platform: "darwin"`, `arch: "arm64"` artifact, checks the archive's `size` and SHA-512 `digest`
+before unpacking it with `ditto`, replaces any existing `Duty Tracker.app` in place (never nests a
+second copy), and launches it. It refuses a non-macOS or non-arm64 host and a running copy of the
+app. Re-running the same command is the repair path when an update cannot replace the bundle; your
+data is kept. The `.zip` on the [latest
 release](https://github.com/marcelorodrigo/duty-tracker/releases/latest) is the manual path. A
 browser download carries the quarantine flag, so its first launch goes through *Open Anyway*.
 
-To uninstall, quit the app and remove the bundle. Remove the data directory only when the data
-should go too:
+## Uninstall
+
+Quit the app and remove the bundle. Remove the data directory only when the data should go too:
 
 ```bash
 rm -rf ~/Applications/Duty\ Tracker.app
@@ -44,7 +49,9 @@ rm -rf ~/Library/Application\ Support/Duty\ Tracker   # optional: periods, incid
 ```
 
 Deleting only the bundle keeps the data for a reinstall. Settings → Data resets the database to the
-shipped seed and opens the first-run setup again.
+shipped seed and opens the first-run setup again. The database lives at
+`~/Library/Application Support/Duty Tracker/duty-tracker.db`, the same location used before the
+Wails port.
 
 Windows and Linux builds are not released yet
 ([#514](https://github.com/marcelorodrigo/duty-tracker/issues/514),
@@ -101,24 +108,23 @@ grand total (bruto) for the period.
 ### Preview the incident calendar feed
 
 Settings → Calendar feed previews the events of an incident.io feed before anything is written. It
-lists upcoming events and the past year. An event that has finished can be added as an incident
-only when an on-call period is active and the event falls within that period; other events are
-listed but cannot be added. The preview is read-only: nothing is written to the feed or to an
-external calendar.
+lists upcoming events and the past year. An event can be added as an incident whenever a current
+on-call period exists (in progress or scheduled) and the event falls within that period; other
+events are listed but cannot be added. The preview is read-only: nothing is written to the feed or
+to an external calendar.
 
 ![The calendar feed preview listing upcoming and past events](docs/images/calendar-feed.png)
 
 ### Also built in
 
-- First-run setup wizard, then Settings → Profile for working days and hours, hourly rate, and
-  standby percentages
+- First-run setup wizard, then Settings → Profile for the appearance preference, working days and
+  hours, hourly rate, and standby percentages
 - Editable allowance table in Settings → Allowance: 24 hourly slots for weekdays, Saturdays, and
-  Sundays/holidays
-- Menu-bar extra showing the current status, with Log incident, Open report, Check for Updates…, and
-  Quit
-- Settings → Data for automatic updates, the app version, a manual update check, and Reset this app.
-  With automatic updates off, Settings hides the manual check and the menu-bar Check for Updates…
-  prompts you to turn automatic updates back on
+  Sundays/holidays, plus the WCA reference link opened in the default browser
+- Menu-bar extra showing the current status, with Open Duty Tracker, Log incident, Open report,
+  Check for Updates…, and Quit
+- Settings → Data for Reset this app; updates are checked from the App menu
+- Native macOS About panel with the app name, icon and version from the bundle
 
 ## Compensation rules
 
@@ -138,26 +144,28 @@ the submission takes minutes instead of reconstructing a week of on-call from me
 
 Everything is local: one SQLite file at `~/Library/Application Support/Duty Tracker/`, no server,
 no account, no telemetry. The only network requests are the calendar-feed preview you ask for and
-the update check at launch and every 4 hours, which verifies the manifest's ed25519 signature before
-it swaps the bundle. Settings → Data can turn automatic updates off.
+the signed update check when you choose **Check for Updates…**.
 
 ## Develop
 
-Node 26 (see `.nvmrc`) and pnpm. Everything happens inside `app/`; there is no root `package.json`
-and nothing builds from the repo root.
+Node 26 (see `.nvmrc`), pnpm, Go 1.26 and the pinned Wails v3 CLI. Everything happens inside
+`app/`; there is no root `package.json` and nothing builds from the repo root.
 
 ```bash
 cd app
-pnpm install    # also fetches the Electron binary
-pnpm dev        # window over app:// with HMR
-pnpm verify     # the gate CI runs: lint, typecheck, architecture rules, tests with coverage, build
+pnpm --dir frontend install --frozen-lockfile
+wails3 task dev                                 # window over wails://localhost:5173 with HMR
+pnpm --dir frontend verify                      # the gate CI runs
+wails3 package GOOS=darwin GOARCH=arm64         # macOS bundle in bin/Duty Tracker.app
+node scripts/smoke-packaged.mjs --no-package    # bundle/codesign checks + in-app --smoke
 ```
 
-`app/AGENTS.md` is the binding summary of the layout, the layer rules, and the test wiring.
-[`app/README.md`](./app/README.md) is the long form: the domain core, the calculations, the golden
-fixtures, packaging, the self-updater, and how to verify the app by hand. `pnpm package` (macOS)
-builds the bundle that `pnpm test:e2e` drives; `.github/workflows/release.yml` is the release
-pipeline.
+`app/AGENTS.md` is the binding summary of the layout, layer rules, store invariants, bindings and
+test wiring. [`app/README.md`](./app/README.md) is the long form: the domain core, calculations,
+golden fixtures, IPC adapter, store, macOS shell, updater, installer, release pipeline and
+verification by hand. `.github/workflows/release.yml` is the release pipeline; the updater's
+private key is the `WAILS_UPDATER_PRIVATE_KEY` CI secret from a one-time
+`wails3 updater genkey` keypair, whose public half is embedded in the app.
 
 Feedback and bug reports are welcome in [GitHub
 Issues](https://github.com/marcelorodrigo/duty-tracker/issues).

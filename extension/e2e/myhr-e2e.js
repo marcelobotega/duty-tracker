@@ -46,6 +46,16 @@
   const results = [];
   let tabId = null;
 
+  /** ISO `YYYY-MM-DD` to the `DD-MM-YYYY` MyHR shows in Pane 1. */
+  function dmy(isoDate) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    return m ? m[3] + '-' + m[2] + '-' + m[1] : String(isoDate || '');
+  }
+
+  const FIXTURE_DATES = FIXTURE.standbyLines
+    .concat(FIXTURE.overtimeLines)
+    .map((line) => dmy(line.date));
+
   function must(condition, message) {
     if (!condition) throw new Error(message);
   }
@@ -53,10 +63,13 @@
   async function check(name, fn) {
     try {
       const detail = await fn();
-      results.push({ name, pass: true, detail: detail === undefined ? 'ok' : detail });
+      const text = detail === undefined ? 'ok' : detail;
+      // A step that could not create its precondition records a skip, not a pass.
+      const skipped = typeof text === 'string' && /^(skipped|inconclusive)\b/i.test(text);
+      results.push({ name, pass: true, skipped, detail: text });
       return true;
     } catch (err) {
-      results.push({ name, pass: false, detail: err && err.message ? err.message : String(err) });
+      results.push({ name, pass: false, skipped: false, detail: err && err.message ? err.message : String(err) });
       return false;
     }
   }
@@ -191,6 +204,21 @@
       btn.click();
       return { ok: true, label, count: rows.length };
     },
+    deleteRowByAfrrk: function (args) {
+      // One lookup and one click: the row and its button can never drift apart between two calls.
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      if (!sr) return { ok: false, reason: 'panel not mounted' };
+      const row = sr.querySelector(
+        '#myhr-tbody tr[data-afrrk="' + String(args.afrrk) + '"]'
+      );
+      if (!row) return { ok: false, reason: 'no Pane 2 row for _afrrk #' + args.afrrk };
+      const btn = row.querySelector('[data-act="delete"]');
+      if (!btn) return { ok: false, reason: 'row #' + args.afrrk + ' has no delete action' };
+      if (btn.disabled) return { ok: false, reason: 'row #' + args.afrrk + ' delete is disabled' };
+      btn.click();
+      return { ok: true, afrrk: String(args.afrrk) };
+    },
     setPasteValue: function (json) {
       const host = document.getElementById('duty-tracker-myhr-host');
       const sr = host && host.shadowRoot;
@@ -220,6 +248,13 @@
       if (args.added !== undefined && added !== args.added) return false;
       if (args.newCount !== undefined && newCount !== args.newCount) return false;
       if (args.rows !== undefined && importRows.length !== args.rows) return false;
+      if (args.dates !== undefined) {
+        // A row count alone cannot prove a fresh import: compare the displayed dates to the
+        // fixture, so a queue left by an earlier run never satisfies the wait.
+        const shown = importRows.map((tr) => txt(tr.children[1])).sort().join(',');
+        const expected = args.dates.slice().sort().join(',');
+        if (shown !== expected) return false;
+      }
       if (args.noFilling && filling) return false;
       if (args.allPending && statuses.some((s) => s !== 'pending')) return false;
       if (args.noAdded && statuses.some((s) => s === 'added')) return false;
@@ -229,6 +264,29 @@
       const db = document.querySelector('[id$=":AT3:_ATp:table3::db"]');
       if (!db) return null;
       return Array.from(db.querySelectorAll('tr[_afrrk]')).map((tr) => String(tr.getAttribute('_afrrk')));
+    },
+    // Strict absence: a missing table answers false, never "the row is gone".
+    oracleGone: function (afrrk) {
+      const db = document.querySelector('[id$=":AT3:_ATp:table3::db"]');
+      if (!db) return false;
+      return !Array.from(db.querySelectorAll('tr[_afrrk]')).some(
+        (tr) => String(tr.getAttribute('_afrrk')) === String(afrrk)
+      );
+    },
+    // Self-contained (until() serializes this into page scope): is the log shown or hidden?
+    logDisplay: function (expectedVisible) {
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      const logs = sr && sr.querySelector('#logs');
+      const visible = Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
+      return expectedVisible ? visible : !visible;
+    },
+    // The panel is idle when Stop is hidden; Delete stays disabled until its finally runs.
+    stopHidden: function () {
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      const stop = sr && sr.querySelector('#btn-stop-myhr');
+      return Boolean(stop) && window.getComputedStyle(stop).display === 'none';
     },
   };
 
@@ -248,9 +306,10 @@
     return res;
   }
 
-  async function oracleKeys() {
+  /** Reads the Oracle row keys, answering null when `table3::db` is gone rather than "no rows". */
+  async function oracleKeysStrict() {
     const keys = await inPage(FX.oracleKeys);
-    return Array.isArray(keys) ? keys.map(String) : [];
+    return Array.isArray(keys) ? keys.map(String) : null;
   }
 
   async function waitIdle(timeoutMs) {
@@ -260,6 +319,97 @@
       { noFilling: true },
       { timeoutMs: timeoutMs || 30000 }
     );
+    // `noFilling` only looks at Pane 1 rows: Read hidden dates & hours sets state.running without
+    // marking any row filling, and the panel disables its controls while Stop is visible.
+    await until('panel Stop hidden', FX.stopHidden, undefined, { timeoutMs: timeoutMs || 30000 });
+  }
+
+  /**
+   * Records every `_afrrk` that appeared since `keysBefore`. Called on success and on failure: a
+   * row MyHR staged before its check threw is still a row this run added.
+   */
+  async function recordAdditions(keysBefore, label) {
+    try {
+      const keysAfter = await oracleKeysStrict();
+      if (keysAfter === null) {
+        run.unattributed.push(label);
+        return [];
+      }
+      const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
+      added.forEach((key) => run.addedKeys.add(key));
+      return added;
+    } catch (err) {
+      // A failed read cannot attribute the rows: say so instead of assuming there are none.
+      run.unattributed.push(label);
+      return [];
+    }
+  }
+
+  /**
+   * Runs a mutating step and records the rows it staged even when one of its checks fails, so the
+   * cleanup step can never report success while this run's row survives unattributed.
+   */
+  async function withAttribution(keysBefore, label, fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      const recorded = await recordAdditions(keysBefore, label);
+      const note = recorded.length
+        ? 'recorded _afrrk ' + recorded.join(',') + ' for cleanup'
+        : 'no attributable new _afrrk';
+      throw new Error(err.message + ' (' + note + ')');
+    }
+  }
+
+  /**
+   * Deletes every row this run created, checking each one really left `table3::db` before it is
+   * forgotten. A key whose removal cannot be confirmed is reported, never assumed deleted.
+   */
+  async function deleteRunCreatedRows(label) {
+    let deleted = 0;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      // Strict reads: a missing table means "unconfirmed", never "no rows left".
+      const keys = await oracleKeysStrict();
+      must(keys !== null, 'table3::db disappeared before ' + label + '; removal is unconfirmed');
+      const remaining = keys.filter((key) => run.addedKeys.has(key));
+      if (remaining.length === 0) break;
+
+      // Strict: only a row this run created, matched by its recorded _afrrk, clicked in one call.
+      const targetKey = String(remaining[0]);
+      const clicked = await inPage(FX.deleteRowByAfrrk, { afrrk: targetKey });
+      must(
+        clicked && clicked.ok,
+        label + ' delete failed for row #' + targetKey + ': ' + (clicked ? clicked.reason : 'no result')
+      );
+
+      try {
+        await until(label + ' delete settled', FX.oracleGone, targetKey, { timeoutMs: 40000 });
+      } catch (err) {
+        // Keep going so the final check reports the surviving key with a clear message.
+        break;
+      }
+      const after = await oracleKeysStrict();
+      must(after !== null, 'table3::db disappeared during ' + label + '; removal is unconfirmed');
+      if (after.indexOf(targetKey) >= 0) break;
+
+      // Delete's own finally re-enables the panel buttons: wait for idle before the next round,
+      // otherwise the next Delete click lands on a disabled button.
+      await until('panel idle after ' + label, FX.stopHidden, undefined, { timeoutMs: 30000 });
+
+      deleted += 1;
+      // Only forget a key once its absence is confirmed: a baseline diff or a count drop alone
+      // must never make an unrelated row deletable or hide a surviving target.
+      run.addedKeys.delete(targetKey);
+    }
+
+    const remainingKeys = await oracleKeysStrict();
+    must(
+      remainingKeys !== null,
+      'table3::db disappeared during the final ' + label + ' check; removal is unconfirmed'
+    );
+    const remaining = remainingKeys.filter((key) => run.addedKeys.has(key));
+    must(remaining.length === 0, label + ' left _afrrk behind: ' + remaining.join(','));
+    return deleted;
   }
 
   // "All" clears both the type filter and the status filter.
@@ -294,8 +444,10 @@
   // ---------------------------------------------------------------------------
 
   const run = {
-    baselineKeys: [],
     addedKeys: new Set(),
+    // Mutating steps whose staged rows could not be attributed to this run (missing table, failed
+    // read). Cleanup reports these as incomplete instead of claiming a clean run.
+    unattributed: [],
     lastAddedDate: null,
     source: 'unknown',
     version: null,
@@ -339,14 +491,13 @@
     return {
       tab: tabId,
       version: null,
-      passed: results.filter((r) => r.pass).length,
+      passed: 0,
       failed: results.filter((r) => !r.pass).length,
+      skipped: 0,
       total: results.length,
       results,
     };
   }
-
-  run.baselineKeys = await oracleKeys();
 
   // ---------------------------------------------------------------------------
   // 1. Mount + layout
@@ -371,28 +522,23 @@
   // ---------------------------------------------------------------------------
 
   await check('log_toggle', async () => {
+    // The suite deliberately leaves the log visible for diagnostics, so a re-run on the same tab
+    // starts with it open. Normalize before asserting the open/hidden/open sequence.
+    if ((await snap()).logButton === 'Hide log') {
+      await clickPanel('#btn-toggle-logs');
+      await until('log hidden before the toggle test', FX.logDisplay, false);
+    }
+
     await clickPanel('#btn-toggle-logs');
-    let s = await until('log visible', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
-    });
+    let s = await until('log visible', FX.logDisplay, true);
     s = await snap();
     must(s.logButton === 'Hide log', 'expected "Hide log", got "' + s.logButton + '"');
 
     await clickPanel('#btn-toggle-logs');
-    await until('log hidden', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display === 'none';
-    });
+    await until('log hidden', FX.logDisplay, false);
 
     await clickPanel('#btn-toggle-logs');
-    const finalSnap = await until('log visible again', () => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const logs = sr.querySelector('#logs');
-      return Boolean(logs) && window.getComputedStyle(logs).display !== 'none';
-    });
+    const finalSnap = await until('log visible again', FX.logDisplay, true);
     must(finalSnap, 'log did not stay visible');
     return 'toggled twice, log left visible (' + (await snap()).logButton + ')';
   });
@@ -457,23 +603,56 @@
   // 5. Load source: Paste JSON fixture (the payload "Copy for MyHR" copies)
   // ---------------------------------------------------------------------------
 
-  await check('load_source', async () => {
+  const sourceOk = await check('load_source', async () => {
     let s = await snap();
 
     if (!s.pasteVisible) await clickPanel('#btn-toggle-paste');
 
-    // v0.4.0 has no local backend: the report JSON travels from Duty Tracker's
+    // Load Pasted JSON refuses the import while an operation is running, and a refusal leaves the
+    // previous queue untouched. Prove the panel is idle and then that the queue really holds the
+    // fixture before any later step is allowed to write to MyHR.
+    await waitIdle(60000);
+
+    // The extension has no local backend: the report JSON travels from Duty Tracker's
     // "Copy for MyHR" (clipboard) into Paste Clipboard / Paste JSON.
     const written = await inPage(FX.setPasteValue, JSON.stringify(FIXTURE));
     must(written, 'could not write the paste fixture');
     await clickPanel('#btn-parse-json');
-    await until('4 pasted rows', FX.rowPredicate, { rows: 4 }, { timeoutMs: 15000 });
+    await until(
+      'fixture rows loaded',
+      FX.rowPredicate,
+      { rows: 4, allPending: true, dates: FIXTURE_DATES },
+      { timeoutMs: 15000 }
+    );
 
     s = await snap();
-    run.source = 'paste-json (Copy for MyHR payload)';
+    must(!s.errorBanner, 'the fixture import reported an error: ' + s.errorBanner);
     must(s.importRowCount === 4, 'expected 4 fixture rows, got ' + s.importRowCount);
-    return run.source + ' -> 4 rows (2 standby, 1 overtime, 1 allowance)';
+    must(
+      s.importDates.join(',') === FIXTURE_DATES.join(','),
+      'imported dates are not the fixture: ' + s.importDates.join(',')
+    );
+    must(
+      s.importKinds.join(',') === 'standby,standby,overtime,allowance',
+      'imported kinds are not the fixture: ' + s.importKinds.join(',')
+    );
+    run.source = 'paste-json (Copy for MyHR payload)';
+    return (
+      run.source +
+      ' -> 4 rows (2 standby, 1 overtime, 1 allowance) for ' +
+      FIXTURE_DATES.join(' ')
+    );
   });
+
+  // Mutating checks stage rows in MyHR. When the fixture never loaded, skip them instead of
+  // filling whatever queue happened to be on the page before the run.
+  const checkWrite = async (name, fn) => {
+    if (!sourceOk) {
+      await check(name, async () => 'skipped: fixture load failed, no MyHR row was staged');
+      return;
+    }
+    await check(name, fn);
+  };
 
   // ---------------------------------------------------------------------------
   // 6. Filter pills + select-all while filtered
@@ -575,31 +754,32 @@
   // 8. Test 1 row
   // ---------------------------------------------------------------------------
 
-  await check('test_1_row', async () => {
+  await checkWrite('test_1_row', async () => {
     await waitIdle(30000);
 
     // Make sure everything pending is selected and both filters are clear.
     const before = await selectAll();
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before Test 1 row');
 
-    await clickPanel('#btn-test-one');
-    await until(
-      'Added chip incremented',
-      FX.rowPredicate,
-      { added: (before.addedChip || 0) + 1, noFilling: true },
-      { timeoutMs: 90000 }
-    );
-    await until(
-      'Pane 2 New count incremented',
-      FX.rowPredicate,
-      { newCount: before.myhrNewCount + 1, noFilling: true },
-      { timeoutMs: 60000 }
-    );
-
-    const after = await snap();
-    const keysAfter = await oracleKeys();
-    const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
-    added.forEach((key) => run.addedKeys.add(key));
+    const added = await withAttribution(keysBefore, 'test_1_row', async () => {
+      await clickPanel('#btn-test-one');
+      await until(
+        'Added chip incremented',
+        FX.rowPredicate,
+        { added: (before.addedChip || 0) + 1, noFilling: true },
+        { timeoutMs: 90000 }
+      );
+      // Attribute the row before the next assertion: a New-count mismatch must not lose the key.
+      const recorded = await recordAdditions(keysBefore, 'test_1_row');
+      await until(
+        'Pane 2 New count incremented',
+        FX.rowPredicate,
+        { newCount: before.myhrNewCount + 1, noFilling: true },
+        { timeoutMs: 60000 }
+      );
+      return recorded;
+    });
 
     const addedRow = await inPage(() => {
       const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
@@ -611,6 +791,7 @@
     });
     if (addedRow) run.lastAddedDate = addedRow;
 
+    const after = await snap();
     must(after.addedChip === (before.addedChip || 0) + 1, 'Added count did not increment by 1');
     must(after.myhrNewCount === before.myhrNewCount + 1, 'Pane 2 New count did not increment by 1');
     return (
@@ -623,7 +804,7 @@
   // 9. Mid-row Stop
   // ---------------------------------------------------------------------------
 
-  await check('mid_row_stop', async () => {
+  await checkWrite('mid_row_stop', async () => {
     let s = await snap();
     await waitIdle(30000);
     s = await snap();
@@ -637,59 +818,87 @@
     }
     if (!s.checkAll) await clickPanel('#check-all');
 
-    await clickPanel('#btn-fill-all');
-    await sleep(1600);
+    // Capture the exact starting keys so any row this fill stages is tracked for cleanup, even if
+    // it finishes before Stop lands.
+    const keysBeforeFill = await oracleKeysStrict();
+    must(keysBeforeFill !== null, 'table3::db missing before the Stop test');
+    const outcome = await withAttribution(keysBeforeFill, 'mid_row_stop', async () => {
+      await clickPanel('#btn-fill-all');
+      await sleep(1600);
 
-    const runningNow = (await snap()).stopImportVisible;
-    if (runningNow) {
-      await clickPanel('#btn-stop-import');
-    }
+      const runningNow = (await snap()).stopImportVisible;
+      if (runningNow) {
+        await clickPanel('#btn-stop-import');
+      }
 
-    await until(
-      'stop settled',
-      () => {
-        const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-        const stop = sr.querySelector('#btn-stop-import');
-        const filling = sr.querySelector('#import-tbody tr.row-filling');
-        return (!stop || window.getComputedStyle(stop).display === 'none') && !filling;
-      },
-      undefined,
-      { timeoutMs: 30000 }
-    );
+      await until(
+        'stop settled',
+        () => {
+          const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
+          const stop = sr.querySelector('#btn-stop-import');
+          const filling = sr.querySelector('#import-tbody tr.row-filling');
+          return (!stop || window.getComputedStyle(stop).display === 'none') && !filling;
+        },
+        undefined,
+        { timeoutMs: 30000 }
+      );
 
-    // The ADF dialog must be closed, not left half-filled.
-    await until(
-      'Manage Contributions dialog closed',
-      () => {
-        const el = document.querySelector('[id$=":AT3:_ATp:soc3::content"]');
-        if (!el) return true;
-        const style = window.getComputedStyle(el);
-        const rect = el.getBoundingClientRect();
-        return style.display === 'none' || rect.width === 0 || rect.height === 0;
-      },
-      undefined,
-      { timeoutMs: 20000 }
-    );
+      // The ADF dialog must be closed, not left half-filled.
+      await until(
+        'Manage Contributions dialog closed',
+        () => {
+          const el = document.querySelector('[id$=":AT3:_ATp:soc3::content"]');
+          if (!el) return true;
+          const style = window.getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          return style.display === 'none' || rect.width === 0 || rect.height === 0;
+        },
+        undefined,
+        { timeoutMs: 20000 }
+      );
+
+      const staged = await recordAdditions(keysBeforeFill, 'mid_row_stop');
+      return { staged, runningNow };
+    });
+    const { staged, runningNow } = outcome;
 
     const finalSnap = await snap();
     must(!finalSnap.filling, 'a row is stuck in Filling...');
     must(!finalSnap.stopImportVisible, 'Stop button still visible when idle');
 
     if (!runningNow) {
-      return 'note: fill finished before Stop landed (fast path); idle state verified';
+      return (
+        'inconclusive: Fill finished before Stop landed, so no pre-OK interruption was observed' +
+        ' (idle state verified, ' + staged.length + ' added row(s) tracked for cleanup)'
+      );
     }
+    // Scope the assertion to the current Stop click: everything after the last "Stop requested;".
+    // index-based, so the 250-line log cap cannot make an earlier run's line satisfy it.
+    const stopMark = finalSnap.logText.lastIndexOf('Stop requested;');
+    const stopLog = stopMark < 0 ? '' : finalSnap.logText.slice(stopMark);
+    if (stopLog.includes('Stopped by user.')) {
+      return (
+        'Stopped mid-row; d2 closed, no stuck Filling row, log has "Stopped by user.", Stop hidden,' +
+        ' ' + staged.length + ' added row(s) tracked for cleanup'
+      );
+    }
+    // Stop can land after dialog OK: the current row then completes and the batch stops between
+    // rows without the "Stopped by user." line. That is a missed cancellation window, not a fail.
     must(
-      finalSnap.logText.includes('Stopped by user.'),
-      'log is missing "Stopped by user." after Stop'
+      staged.length > 0,
+      'Stop was requested while filling, yet no row completed and the log has no "Stopped by user."'
     );
-    return 'Stopped mid-row; d2 closed, no stuck Filling row, log has "Stopped by user.", Stop hidden';
+    return (
+      'inconclusive: Stop landed after dialog OK, so the row completed and the batch stopped' +
+      ' between rows (' + staged.length + ' added row(s) tracked for cleanup)'
+    );
   });
 
   // ---------------------------------------------------------------------------
   // 10. Pane 2 Edit + Escape
   // ---------------------------------------------------------------------------
 
-  await check('pane2_edit_escape', async () => {
+  await checkWrite('pane2_edit_escape', async () => {
     await waitIdle(30000);
     const s = await snap();
     must(s.myhrRowCount > 0, 'Pane 2 has no New rows to edit');
@@ -742,30 +951,31 @@
   // 11. Pane 2 Delete, verified against table3::db (ghost-row regression)
   // ---------------------------------------------------------------------------
 
-  await check('pane2_delete_verified', async () => {
+  await checkWrite('pane2_delete_verified', async () => {
     await waitIdle(30000);
     const before = await snap();
     must(before.myhrRowCount > 0, 'Pane 2 has no New rows to delete');
     must(run.addedKeys.size > 0, 'no row was added during this run to delete');
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before the Pane 2 delete test');
 
-    const targetIndex = await inPage((args) => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
-        tr.querySelector('[data-act="delete"]')
-      );
-      const idx = args.date ? rows.findIndex((tr) => (tr.children[0].textContent || '').includes(args.date)) : -1;
-      return idx >= 0 ? idx : rows.length - 1;
-    }, { date: run.lastAddedDate || '' });
+    // Strict: delete a row this run actually created, matched by its recorded _afrrk, never by
+    // the date of whatever row happens to be last in Pane 2.
+    const runCreated = keysBefore.filter((key) => run.addedKeys.has(key));
+    must(
+      runCreated.length > 0,
+      'none of the _afrrk added during this run is still in table3::db: ' +
+        Array.from(run.addedKeys).join(',')
+    );
+    const targetKey = String(runCreated[0]);
 
-    must(targetIndex >= 0, 'could not locate a Pane 2 row to delete');
-
-    const clicked = await inPage(FX.clickRowAction, {
-      tbody: '#myhr-tbody',
-      action: '[data-act="delete"]',
-      index: targetIndex,
-    });
-    must(clicked && clicked.ok, 'Delete click failed: ' + (clicked ? clicked.reason : 'no result'));
+    // One in-page call matches the exact row and clicks its button, so the row cannot drift
+    // between a lookup and a separate click.
+    const clicked = await inPage(FX.deleteRowByAfrrk, { afrrk: targetKey });
+    must(
+      clicked && clicked.ok,
+      'Delete click failed: ' + (clicked ? clicked.reason : 'no result')
+    );
 
     try {
       await until(
@@ -781,15 +991,17 @@
       );
     }
 
-    const keysAfter = await oracleKeys();
+    // A vanished table is not "the row was removed": the whole table3::db must still be there.
+    const keysAfter = await oracleKeysStrict();
+    must(keysAfter !== null, 'table3::db disappeared during the delete; removal is unconfirmed');
     const removed = diffKeys(keysBefore, keysAfter);
     must(keysAfter.length === keysBefore.length - 1, 'table3::db key count ' + keysBefore.length + '->' + keysAfter.length);
     must(removed.length === 1, 'expected exactly 1 removed _afrrk, got ' + removed.length);
     must(
-      run.addedKeys.has(removed[0]),
-      'deleted _afrrk #' + removed[0] + ' was not added during this run'
+      removed[0] === targetKey,
+      'deleted _afrrk #' + removed[0] + ' is not the run-created row #' + targetKey
     );
-    run.addedKeys.delete(removed[0]);
+    run.addedKeys.delete(targetKey);
 
     const after = await snap();
     must(after.myhrNewCount === before.myhrNewCount - 1, 'Pane 2 New count mismatch after delete');
@@ -804,13 +1016,24 @@
   // 12. Pane 1 Reset + single per-row Add
   // ---------------------------------------------------------------------------
 
-  await check('pane1_reset_and_single_add', async () => {
+  await checkWrite('pane1_reset_and_single_add', async () => {
     await waitIdle(30000);
     let s = await snap();
     if (s.activeFilter !== 'all' || s.activeStatus !== null) {
       await clickPanel('.filter-pill[data-filter="all"]');
       s = await snap();
     }
+
+    // A run-created row still in MyHR would come back to Pending on Reset and could be staged a
+    // second time by the per-row Add below. Clear every one of them first; leave
+    // `cleanupAddedRows` out of this path, because that flag is off by default.
+    if (run.unattributed.length > 0) {
+      return (
+        'skipped: rows staged by ' + run.unattributed.join(', ') +
+        ' could not be attributed, so Reset and Add could duplicate one'
+      );
+    }
+    const cleared = await deleteRunCreatedRows('pane1_reset');
 
     await clickPanel('#btn-reset');
     const reset = await until(
@@ -825,7 +1048,8 @@
     const totalRows = s.importRowCount;
     must(totalRows > 0, 'no rows available for per-row Add');
 
-    const keysBefore = await oracleKeys();
+    const keysBefore = await oracleKeysStrict();
+    must(keysBefore !== null, 'table3::db missing before the per-row Add');
     const before = s;
 
     const clicked = await inPage(FX.clickRowAction, {
@@ -835,22 +1059,22 @@
     });
     must(clicked && clicked.ok, 'per-row Add click failed: ' + (clicked ? clicked.reason : 'no result'));
 
-    await until(
-      'single row added',
-      FX.rowPredicate,
-      { added: 1, noFilling: true },
-      { timeoutMs: 90000 }
-    );
-    await until(
-      'Pane 2 count after single add',
-      FX.rowPredicate,
-      { newCount: before.myhrNewCount + 1, noFilling: true },
-      { timeoutMs: 60000 }
-    );
-
-    const keysAfter = await oracleKeys();
-    const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
-    added.forEach((key) => run.addedKeys.add(key));
+    const added = await withAttribution(keysBefore, 'per_row_add', async () => {
+      await until(
+        'single row added',
+        FX.rowPredicate,
+        { added: 1, noFilling: true },
+        { timeoutMs: 90000 }
+      );
+      const recorded = await recordAdditions(keysBefore, 'per_row_add');
+      await until(
+        'Pane 2 count after single add',
+        FX.rowPredicate,
+        { newCount: before.myhrNewCount + 1, noFilling: true },
+        { timeoutMs: 60000 }
+      );
+      return recorded;
+    });
 
     const date = await inPage(() => {
       const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
@@ -864,18 +1088,21 @@
     const after = await snap();
     must(after.addedChip === 1, 'expected exactly 1 added row, got ' + after.addedChip);
     must(after.myhrNewCount === before.myhrNewCount + 1, 'Pane 2 New count did not increment');
-    return 'Reset -> all Pending, per-row Add -> 1 added, _afrrk=' + (added.join(',') || 'n/a');
+    return (
+      'cleared ' + cleared + ' run-created row(s) before Reset -> all Pending, per-row Add -> 1 added, _afrrk=' +
+      (added.join(',') || 'n/a')
+    );
   });
 
   // ---------------------------------------------------------------------------
   // 13. Read hidden dates & hours (if enabled)
   // ---------------------------------------------------------------------------
 
-  await check('read_hidden_if_unsynced', async () => {
+  await checkWrite('read_hidden_if_unsynced', async () => {
     await waitIdle(60000);
     const s = await snap();
     if (s.syncDisabled || /^All details synced/.test(s.syncButtonText)) {
-      return 'All details synced; reload tab to test cold-cache inspect';
+      return 'skipped: all details already synced, so Read hidden dates & hours was not exercised; reload the tab to test a cold-cache inspect';
     }
 
     await clickPanel('#btn-sync-details');
@@ -909,7 +1136,46 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 14. Paste JSON
+  // 14. Optional full fill. This runs before the final Paste JSON check on purpose: pasting
+  // reloads the fixture as Pending, so filling afterwards would stage a row that Test 1 row /
+  // Reset+Add already put in MyHR.
+  // ---------------------------------------------------------------------------
+
+  if (CONFIG.runFullFill === true) {
+    await checkWrite('full_fill', async () => {
+      await waitIdle(30000);
+      let s = await snap();
+      if (s.activeFilter !== 'all' || s.activeStatus !== null) {
+        await clickPanel('.filter-pill[data-filter="all"]');
+        s = await snap();
+      }
+      if (!s.checkAll) await clickPanel('#check-all');
+      s = await snap();
+      const pending = s.importStatuses.filter((status) => status === 'pending').length;
+      if (pending === 0) return 'skipped: nothing to fill';
+
+      const keysBefore = await oracleKeysStrict();
+      must(keysBefore !== null, 'table3::db missing before the full fill');
+      const added = await withAttribution(keysBefore, 'full_fill', async () => {
+        await clickPanel('#btn-fill-all');
+        await until(
+          'all rows filled',
+          FX.rowPredicate,
+          { allPending: false, noFilling: true },
+          { timeoutMs: 600000, intervalMs: 1000 }
+        );
+
+        const recorded = await recordAdditions(keysBefore, 'full_fill');
+        const after = await snap();
+        must(after.importStatuses.every((status) => status === 'added'), 'some rows are not Added: ' + after.importStatuses.join('/'));
+        return recorded;
+      });
+      return 'filled ' + pending + ' row(s), _afrrk added: ' + (added.join(',') || 'n/a');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15. Paste JSON (display-only after the optional fill: no MyHR mutation follows it)
   // ---------------------------------------------------------------------------
 
   await check('paste_json', async () => {
@@ -918,7 +1184,12 @@
     const written = await inPage(FX.setPasteValue, JSON.stringify(FIXTURE));
     must(written, 'could not write the paste payload');
     await clickPanel('#btn-parse-json');
-    await until('4 pasted rows', FX.rowPredicate, { rows: 4 }, { timeoutMs: 15000 });
+    await until(
+      'fixture rows loaded',
+      FX.rowPredicate,
+      { rows: 4, allPending: true, dates: FIXTURE_DATES },
+      { timeoutMs: 15000 }
+    );
 
     s = await snap();
     must(s.importRowCount === 4, 'expected 4 pasted rows, got ' + s.importRowCount);
@@ -930,105 +1201,35 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 15. Optional full fill
-  // ---------------------------------------------------------------------------
-
-  if (CONFIG.runFullFill === true) {
-    await check('full_fill', async () => {
-      await waitIdle(30000);
-      let s = await snap();
-      if (s.activeFilter !== 'all' || s.activeStatus !== null) {
-        await clickPanel('.filter-pill[data-filter="all"]');
-        s = await snap();
-      }
-      if (!s.checkAll) await clickPanel('#check-all');
-      s = await snap();
-      const pending = s.importStatuses.filter((status) => status === 'pending').length;
-      if (pending === 0) return 'nothing to fill';
-
-      const keysBefore = await oracleKeys();
-      await clickPanel('#btn-fill-all');
-      await until(
-        'all rows filled',
-        FX.rowPredicate,
-        { allPending: false, noFilling: true },
-        { timeoutMs: 600000, intervalMs: 1000 }
-      );
-
-      const after = await snap();
-      must(after.importStatuses.every((status) => status === 'added'), 'some rows are not Added: ' + after.importStatuses.join('/'));
-      const keysAfter = await oracleKeys();
-      const added = keysAfter.filter((key) => keysBefore.indexOf(key) < 0);
-      added.forEach((key) => run.addedKeys.add(key));
-      return 'filled ' + pending + ' row(s), _afrrk added: ' + (added.join(',') || 'n/a');
-    });
-  }
-
-  // ---------------------------------------------------------------------------
   // 16. Optional cleanup: delete only rows added during this run
   // ---------------------------------------------------------------------------
 
   if (CONFIG.cleanupAddedRows === true) {
-    await check('cleanup', async () => {
+    await checkWrite('cleanup', async () => {
       await waitIdle(60000);
-      let deleted = 0;
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        const keys = await oracleKeys();
-        const extras = keys.filter((key) => run.addedKeys.has(key));
-        if (extras.length === 0) break;
-
-        const before = await snap();
-        if (before.myhrNewCount === 0) break;
-
-        const targetIndex = await inPage((args) => {
-          const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-          const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
-            tr.querySelector('[data-act="delete"]')
-          );
-          const idx = args.date ? rows.findIndex((tr) => (tr.children[0].textContent || '').includes(args.date)) : -1;
-          return idx >= 0 ? idx : rows.length - 1;
-        }, { date: run.lastAddedDate || '' });
-        if (targetIndex < 0) break;
-
-        const clicked = await inPage(FX.clickRowAction, {
-          tbody: '#myhr-tbody',
-          action: '[data-act="delete"]',
-          index: targetIndex,
-        });
-        if (!clicked || !clicked.ok) break;
-
-        try {
-          await until(
-            'cleanup delete settled',
-            FX.rowPredicate,
-            { newCount: before.myhrNewCount - 1, noFilling: true },
-            { timeoutMs: 40000 }
-          );
-        } catch (err) {
-          break;
-        }
-        deleted += 1;
-        run.addedKeys.clear();
-        const after = await oracleKeys();
-        after.forEach((key) => {
-          if (run.baselineKeys.indexOf(key) < 0) run.addedKeys.add(key);
-        });
-      }
-
-      const remaining = (await oracleKeys()).filter((key) => run.addedKeys.has(key));
-      must(remaining.length === 0, 'cleanup left _afrrk behind: ' + remaining.join(','));
+      // An addition this run could not attribute cannot be cleaned safely, and must not be
+      // reported as a clean MyHR either.
+      must(
+        run.unattributed.length === 0,
+        'cleanup is incomplete: _afrrk additions from ' +
+          run.unattributed.join(', ') +
+          ' could not be attributed; inspect MyHR and reconcile the remaining rows by hand'
+      );
+      const deleted = await deleteRunCreatedRows('cleanup');
       return 'deleted ' + deleted + ' row(s) added during this run';
     });
   }
 
-  const passed = results.filter((r) => r.pass).length;
+  const passed = results.filter((r) => r.pass && !r.skipped).length;
   const failed = results.filter((r) => !r.pass).length;
+  const skipped = results.filter((r) => r.skipped).length;
 
   return {
     tab: tabId,
     version: run.version,
     passed,
     failed,
+    skipped,
     total: results.length,
     results,
   };

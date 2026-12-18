@@ -8,6 +8,7 @@
 
   let bridgeSeq = 0;
   const bridgePending = new Map();
+  const bridgeWaitCancellers = new Set();
 
   // True only inside the real extension page. Node unit tests set
   // globalThis.__DT_MYHR_TEST_MODE__ so importing this file never boots the UI.
@@ -22,13 +23,18 @@
   function installBridgeListener() {
     if (typeof window === 'undefined') return;
     window.addEventListener('message', (event) => {
+      // Fail closed: only this window, this origin, and a real boolean verdict count.
       if (event.source !== window) return;
+      if (event.origin !== window.location.origin) return;
       const data = event.data;
       if (!data || data.source !== 'duty-tracker-adf') return;
+      if (data.type !== 'ADF_SYNC_REPLY') return;
+      if (typeof data.synced !== 'boolean') return;
+      if (data.id === undefined || data.id === null) return;
       const resolver = bridgePending.get(data.id);
       if (resolver) {
         bridgePending.delete(data.id);
-        resolver(Boolean(data.synced));
+        resolver({ synced: data.synced, unavailable: data.unavailable === true });
       }
     });
   }
@@ -40,19 +46,33 @@
   function checkAdfSynced() {
     return new Promise((resolve) => {
       const id = ++bridgeSeq;
-      const timer = setTimeout(() => {
+      let timer = null;
+      const finish = (reply) => {
+        if (timer) clearTimeout(timer);
+        timer = null;
         bridgePending.delete(id);
-        resolve(true);
+        bridgeWaitCancellers.delete(cancel);
+        resolve(reply);
+      };
+      // Stop cancels the wait instead of leaving the panel blocked for the full reply timeout.
+      const cancel = () => finish({ synced: false, unavailable: false, cancelled: true });
+      bridgeWaitCancellers.add(cancel);
+      timer = setTimeout(() => {
+        timer = null;
+        // A timeout is never "synced". Answering true there is what let a broken bridge look healthy.
+        finish({ synced: false, unavailable: true });
       }, 1500);
-      bridgePending.set(id, (synced) => {
-        clearTimeout(timer);
-        resolve(synced);
-      });
+      bridgePending.set(id, finish);
       window.postMessage(
         { source: 'duty-tracker-ext', type: 'CHECK_ADF_SYNC', id },
         window.location.origin
       );
     });
+  }
+
+  function cancelBridgeWaits() {
+    bridgeWaitCancellers.forEach((cancel) => cancel());
+    bridgeWaitCancellers.clear();
   }
 
   const STOP_ABORT = 'STOP_ABORT';
@@ -69,9 +89,93 @@
     return Boolean(err) && err.name === STOP_ABORT;
   }
 
+  // A failure after the MyHR OK click is not retryable: MyHR may already hold the row, so a
+  // second Fill would submit the same contribution again. Mark it and keep it out of the queue.
+  function markUnconfirmed(err) {
+    const wrapped = err instanceof Error ? err : new Error(String(err));
+    wrapped.unconfirmed = true;
+    return wrapped;
+  }
+
+  function isUnconfirmedError(err) {
+    return Boolean(err) && err.unconfirmed === true;
+  }
+
+  function classifyFillFailure(err) {
+    if (isStopAbort(err)) return 'stop';
+    if (isUnconfirmedError(err)) return 'unconfirmed';
+    return 'error';
+  }
+
+  // Reset returns rows to Pending, but an unconfirmed row may already exist in MyHR: keep it where
+  // the user left it until they reconcile the contribution by hand ("Mark checked").
+  function resetRowsForRetry(rows) {
+    (rows || []).forEach((row) => {
+      if (row.status === 'unconfirmed') return;
+      row.status = 'pending';
+      row.error = null;
+    });
+    return rows;
+  }
+
+  // Last line of defence: an unconfirmed row may already be in MyHR, so no caller (button,
+  // per-row Add or a stale render) may hand it to Fill again.
+  function withoutUnconfirmedRows(rows) {
+    return (rows || []).filter((row) => row.status !== 'unconfirmed');
+  }
+
+  /** One contribution: plan, option, date and hours identify the same row in MyHR. */
+  function contributionKey(row) {
+    const candidate = row || {};
+    return [
+      normalizeText(candidate.plan),
+      normalizeText(candidate.optionLabel),
+      myhrDateToIso(candidate.myhrDate || candidate.date),
+      formatHours(candidate.hours),
+    ].join('|');
+  }
+
+  /**
+   * A fresh import replaces the queue, but a contribution left unconfirmed may already exist in
+   * MyHR. Pasting the same report again must not turn that contribution back into ordinary
+   * Pending work, or Fill and per-row Add would stage it a second time. Matching rows keep their
+   * unconfirmed state until the user reconciles them; unrelated rows load normally.
+   */
+  function mergeUnconfirmedRows(previousRows, importedRows) {
+    const unresolved = new Map();
+    (previousRows || []).forEach((row) => {
+      if (row.status !== 'unconfirmed') return;
+      unresolved.set(contributionKey(row), row);
+    });
+
+    return (importedRows || []).map((row) => {
+      const previous = unresolved.get(contributionKey(row));
+      if (!previous) return row;
+      row.status = 'unconfirmed';
+      row.error = previous.error || row.error;
+      return row;
+    });
+  }
+
+  /** The user checked MyHR: release one reconciled row back to ordinary Pending work. */
+  function reconcileRow(row) {
+    if (!row) return row;
+    row.status = 'pending';
+    row.error = null;
+    return row;
+  }
+
   function throwIfAborted() {
     if (!stopChecksEnabled || !abortRequested) return;
     throw createStopAbort();
+  }
+
+  // Every MyHR-mutating operation starts from a clean Stop state. A Stop requested during one
+  // operation must never abort the next one, and Delete does not run through the fill/read
+  // runners' finally blocks, so it needs the same reset.
+  function beginMyhrOperation() {
+    abortRequested = false;
+    stopChecksEnabled = true;
   }
 
   // Abort-aware sleep: short chunks so Stop takes effect within ~120ms.
@@ -95,7 +199,47 @@
     return rect.width > 0 && rect.height > 0;
   }
 
+  // Every dynamic value that reaches innerHTML goes through here first.
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // MyHR's Save, Continue and Submit are the user's decisions, never ours. \b also catches the
+  // labels ADF writes with trailing punctuation, such as `Continue…` or `Save!`.
+  const UNSAFE_NATIVE_TARGET = /\b(save|continue|submit)\b/i;
+
+  function nativeLabelText(el) {
+    if (!el) return '';
+    const attr = (name) =>
+      typeof el.getAttribute === 'function' ? el.getAttribute(name) : null;
+    return [el.textContent, el.value, attr('title'), attr('aria-label')]
+      .filter((value) => typeof value === 'string' && value !== '')
+      .join(' ');
+  }
+
+  function assertSafeNativeTarget(el) {
+    if (!el) throw new Error('Refusing to click: the native target is missing');
+    const match = UNSAFE_NATIVE_TARGET.exec(nativeLabelText(el));
+    if (match) {
+      throw new Error(
+        `Refusing to click "${match[1]}": MyHR Save, Continue and Submit are never clicked automatically`
+      );
+    }
+    return el;
+  }
+
+  function clickNative(el) {
+    assertSafeNativeTarget(el);
+    el.click();
+  }
+
   function clickElement(el) {
+    assertSafeNativeTarget(el);
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
     el.click();
@@ -105,14 +249,31 @@
     const start = Date.now();
     await sleep(120);
     let consecutiveSynced = 0;
+    let consecutiveUnavailable = 0;
     while (Date.now() - start < timeoutMs) {
       throwIfAborted();
-      const synced = await checkAdfSynced();
-      if (synced) {
-        consecutiveSynced += 1;
-        if (consecutiveSynced >= 2) return true;
-      } else {
+      const reply = await checkAdfSynced();
+      // Stop can land during the bridge wait. Re-check before the reply is classified, so a
+      // cancelled wait never counts towards the unavailable streak.
+      throwIfAborted();
+      if (reply.cancelled) continue;
+      if (reply.unavailable) {
+        // A missing or mute bridge is not a green light: count it and stop after a short streak.
         consecutiveSynced = 0;
+        consecutiveUnavailable += 1;
+        if (consecutiveUnavailable >= 3) {
+          throw new Error(
+            'Oracle ADF sync bridge is unavailable, so MyHR state is unverified. Check MyHR before retrying.'
+          );
+        }
+      } else {
+        consecutiveUnavailable = 0;
+        if (reply.synced) {
+          consecutiveSynced += 1;
+          if (consecutiveSynced >= 2) return true;
+        } else {
+          consecutiveSynced = 0;
+        }
       }
       await sleep(150);
     }
@@ -264,9 +425,12 @@
     });
   }
 
-  function getNativeRowKeys() {
+  // Answers null when table3::db is absent. A remove-and-refresh delete must distinguish "table
+  // momentarily missing" from "row gone", or it reports a false success and drops the cached
+  // date/hours of a row that still exists.
+  function getNativeRowKeysStrict() {
     const db = document.querySelector('[id$=":AT3:_ATp:table3::db"]');
-    if (!db) return new Set();
+    if (!db) return null;
     return new Set(
       Array.from(db.querySelectorAll('tr[_afrrk]')).map((tr) => tr.getAttribute('_afrrk'))
     );
@@ -277,12 +441,14 @@
       return data.map((item, idx) => {
         const plan = item.plan || PLAN_STANDBY;
         const optionLabel = item.option || item.optionLabel || '';
+        // requireRowDate accepts date or myhrDate, so resolve once for all three fields.
+        const date = item.date || item.myhrDate || '';
         return {
           id: `custom-${idx}`,
           kind: classifyRowKind(plan, optionLabel),
-          date: item.date || '',
-          myhrDate: isoToMyhrDate(item.date || item.myhrDate || ''),
-          dayLabel: item.dayLabel || weekdayFromDate(item.date || ''),
+          date,
+          myhrDate: isoToMyhrDate(date),
+          dayLabel: item.dayLabel || weekdayFromDate(date),
           plan,
           optionLabel,
           rateType: item.rateType || null,
@@ -302,13 +468,18 @@
     const overtimeLines = Array.isArray(data?.overtimeLines) ? data.overtimeLines : [];
 
     standbyLines.forEach((line, idx) => {
+      // A midnight handover arrives as "0.0000": no hours means no MyHR row for that day.
+      if (Number(line.hours) === 0) return;
       const isSundayHoliday = line.rateType === 'SUNDAY_HOLIDAY';
+      // requireRowDate accepts date or myhrDate, so the mapper must resolve the same way or the
+      // validated date is dropped and Fill writes an empty date into MyHR.
+      const date = line.date || line.myhrDate;
       rows.push({
-        id: `standby-${idx}-${line.date}`,
+        id: `standby-${idx}-${date}`,
         kind: 'standby',
-        date: line.date,
-        myhrDate: isoToMyhrDate(line.date),
-        dayLabel: line.dayLabel ? line.dayLabel.slice(0, 3) : weekdayFromDate(line.date),
+        date,
+        myhrDate: isoToMyhrDate(date),
+        dayLabel: line.dayLabel ? line.dayLabel.slice(0, 3) : weekdayFromDate(date),
         plan: PLAN_STANDBY,
         optionLabel: isSundayHoliday ? 'Sunday (holiday)' : 'Monday - Saturday',
         rateType: line.rateType,
@@ -325,12 +496,13 @@
     overtimeLines.forEach((line, idx) => {
       const pct = line.allowancePercentage != null ? Number(line.allowancePercentage) : null;
       const isAllowance = Boolean(line.isAllowanceEntry && pct != null);
+      const date = line.date || line.myhrDate;
       rows.push({
-        id: `overtime-${idx}-${line.date}-${isAllowance ? pct : 'base'}`,
+        id: `overtime-${idx}-${date}-${isAllowance ? pct : 'base'}`,
         kind: isAllowance ? 'allowance' : 'overtime',
-        date: line.date,
-        myhrDate: isoToMyhrDate(line.date),
-        dayLabel: weekdayFromDate(line.date),
+        date,
+        myhrDate: isoToMyhrDate(date),
+        dayLabel: weekdayFromDate(date),
         plan: PLAN_OVERTIME,
         optionLabel: isAllowance ? allowanceOptionLabel(pct) : 'Overtime hours',
         rateType: null,
@@ -351,7 +523,8 @@
   // without a DOM; the panel wrappers below pass their current state in.
   function importRowStatusBucket(row) {
     if (row.status === 'added') return 'done';
-    if (row.status === 'error') return 'error';
+    // An unconfirmed row is a warning the user must reconcile, so it lives with the errors.
+    if (row.status === 'error' || row.status === 'unconfirmed') return 'error';
     return 'pending'; // pending + filling
   }
 
@@ -362,6 +535,199 @@
     }
     if (statusFilter && importRowStatusBucket(row) !== statusFilter) return false;
     return true;
+  }
+
+  /**
+   * The one answer both the buttons and the Fill run use: rows the user can currently see,
+   * has selected, and that still need filling. Filtering to Overtime therefore never fills a
+   * hidden, still-checked Standby row.
+   */
+  function getFillableRows(rows, { filter = 'all', statusFilter = null } = {}) {
+    return (rows || []).filter(
+      (row) =>
+        row.selected === true &&
+        matchesImportFiltersFor(row, filter, statusFilter) &&
+        row.status !== 'added' &&
+        row.status !== 'filling' &&
+        // Post-OK failures may already exist in MyHR: never re-send them automatically.
+        row.status !== 'unconfirmed'
+    );
+  }
+
+  const STANDBY_RATE_TYPES = new Set(['WEEKDAY_SATURDAY', 'SUNDAY_HOLIDAY']);
+  const SUPPORTED_PLANS = new Set([PLAN_STANDBY, PLAN_OVERTIME]);
+
+  function isPlainObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function validCalendarDate(year, month, day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    return (
+      probe.getUTCFullYear() === year &&
+      probe.getUTCMonth() === month - 1 &&
+      probe.getUTCDate() === day
+    );
+  }
+
+  /** The canonical ISO date, or '' when the value is not a real `YYYY-MM-DD` / `DD-MM-YYYY` date. */
+  function parseImportDate(value) {
+    const text = String(value ?? '').trim();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (iso && validCalendarDate(Number(iso[1]), Number(iso[2]), Number(iso[3]))) return text;
+    const dmy = /^(\d{2})-(\d{2})-(\d{4})$/.exec(text);
+    if (dmy && validCalendarDate(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]))) {
+      return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    }
+    return '';
+  }
+
+  function invalidPayload(message) {
+    return new Error(`Invalid import payload: ${message}`);
+  }
+
+  function requireRowObject(item, where) {
+    if (!isPlainObject(item)) {
+      const found = item === null ? 'null' : Array.isArray(item) ? 'an array' : typeof item;
+      throw invalidPayload(`${where} must be an object, got ${found}`);
+    }
+    return item;
+  }
+
+  function requireRowDate(item, where) {
+    const raw = item.date ?? item.myhrDate;
+    if (!parseImportDate(raw)) {
+      throw invalidPayload(
+        `${where} has an invalid date "${String(raw ?? '')}" (expected YYYY-MM-DD or DD-MM-YYYY)`
+      );
+    }
+  }
+
+  function requireRowHours(item, where, { allowZero = false } = {}) {
+    const raw = item.hours;
+    const isNumber = typeof raw === 'number';
+    const isNumericText = typeof raw === 'string' && raw.trim() !== '';
+
+    // A boolean or an object must never reach Number(): `true` would become 1 hour.
+    if (!isNumber && !isNumericText) {
+      throw invalidPayload(
+        `${where} has invalid hours "${String(raw ?? '')}" (expected a number or a numeric string)`
+      );
+    }
+
+    const hours = Number(raw);
+    if (!Number.isFinite(hours) || (allowZero ? hours < 0 : hours <= 0)) {
+      throw invalidPayload(
+        `${where} has invalid hours "${String(raw)}" (expected ${
+          allowZero ? 'zero or a positive number' : 'a number greater than 0'
+        })`
+      );
+    }
+    // A positive value that rounds to "0.00" would write zero hours into MyHR. Midnight handover
+    // lines are exactly zero and are skipped when the rows are built, so only non-zero values fail.
+    if (hours !== 0 && formatHours(hours) === '0.00') {
+      throw invalidPayload(
+        `${where} has hours "${String(raw)}" that format to 0.00 in MyHR (expected at least 0.01)`
+      );
+    }
+  }
+
+  /**
+   * The rows `reportToRows` builds, refusing a payload that ends up with nothing to import. That
+   * happens when every standby line is a zero-hour midnight handover: a valid report, but there is
+   * no row to add in MyHR, and an empty queue would look like a successful load.
+   */
+  function mapValidatedRows(data) {
+    const rows = reportToRows(data);
+
+    if (rows.length === 0) {
+      throw invalidPayload('the payload has no rows with hours above zero');
+    }
+
+    return rows;
+  }
+
+  /**
+   * Validates a pasted payload completely before anything replaces the queue, then returns the rows
+   * `reportToRows` builds. It throws naming the first bad row and field, and the caller leaves the
+   * previous queue untouched because nothing is assigned until this returns.
+   */
+  function validateImportPayload(data) {
+    if (Array.isArray(data)) {
+      if (data.length === 0) throw invalidPayload('the array contains no rows');
+
+      data.forEach((item, idx) => {
+        const where = `row ${idx + 1}`;
+        requireRowObject(item, where);
+        if (item.plan !== undefined && item.plan !== null && !SUPPORTED_PLANS.has(item.plan)) {
+          throw invalidPayload(
+            `${where} has unsupported plan "${String(item.plan)}" (expected "${PLAN_STANDBY}" or "${PLAN_OVERTIME}")`
+          );
+        }
+        requireRowDate(item, where);
+        requireRowHours(item, where);
+      });
+
+      return mapValidatedRows(data);
+    }
+
+    if (!isPlainObject(data)) {
+      const found = data === null ? 'null' : typeof data;
+      throw invalidPayload(
+        `expected an object with standbyLines/overtimeLines arrays or an array of rows, got ${found}`
+      );
+    }
+
+    const hasStandby = Array.isArray(data.standbyLines);
+    const hasOvertime = Array.isArray(data.overtimeLines);
+    if (!hasStandby && !hasOvertime) {
+      throw invalidPayload('the object has no standbyLines or overtimeLines array');
+    }
+
+    if (hasStandby) {
+      data.standbyLines.forEach((line, idx) => {
+        const where = `standbyLines[${idx}]`;
+        requireRowObject(line, where);
+        requireRowDate(line, where);
+        // A midnight handover is a real line at "0.0000": it is skipped when the rows are built,
+        // but it is still a valid number, never a negative or a malformed value.
+        requireRowHours(line, where, { allowZero: true });
+        if (!STANDBY_RATE_TYPES.has(line.rateType)) {
+          throw invalidPayload(
+            `${where} has unknown rateType "${String(line.rateType ?? '')}" (expected WEEKDAY_SATURDAY or SUNDAY_HOLIDAY)`
+          );
+        }
+      });
+    }
+
+    if (hasOvertime) {
+      data.overtimeLines.forEach((line, idx) => {
+        const where = `overtimeLines[${idx}]`;
+        requireRowObject(line, where);
+        requireRowDate(line, where);
+        requireRowHours(line, where);
+        // `"false"` must not coerce to true: the flag decides whether a percentage is required.
+        if (line.isAllowanceEntry !== undefined && typeof line.isAllowanceEntry !== 'boolean') {
+          throw invalidPayload(
+            `${where} has invalid isAllowanceEntry "${String(line.isAllowanceEntry)}" (expected a boolean)`
+          );
+        }
+        if (line.isAllowanceEntry === true) {
+          const pct = Number(line.allowancePercentage);
+          if (
+            line.allowancePercentage === null ||
+            line.allowancePercentage === undefined ||
+            !Number.isFinite(pct) ||
+            pct <= 0
+          ) {
+            throw invalidPayload(`${where} is an allowance entry without a valid allowancePercentage`);
+          }
+        }
+      });
+    }
+
+    return mapValidatedRows(data);
   }
 
   function countImportStatuses(rows) {
@@ -391,6 +757,12 @@
     );
   }
 
+  /** Every percentage an option label carries, as numbers, so `50%` never matches `150%`. */
+  function optionPercentages(text) {
+    const matches = normalizeText(text).match(/\d+(?:[.,]\d+)?\s*%/g) || [];
+    return matches.map((token) => Number(token.replace(/[^\d.,]/g, '').replace(',', '.')));
+  }
+
   function matchContributionOption(options, row) {
     const nonEmpty = options.filter((o) => o.value !== '' && normalizeText(o.text) !== '');
 
@@ -409,20 +781,22 @@
 
     if (row.isAllowanceEntry && row.allowancePercentage != null) {
       const pctNum = Number(row.allowancePercentage);
-      const pctToken = `${pctNum}%`;
-      const exactAll = nonEmpty.find((o) => {
+      const samePct = nonEmpty.filter((o) => optionPercentages(o.text).includes(pctNum));
+      const exactAll = samePct.find((o) => {
         const t = normalizeText(o.text);
-        return t.includes(pctToken) && (t.includes('overtime all') || t.includes('extra hours'));
+        return t.includes('overtime all') || t.includes('extra hours');
       });
       if (exactAll) return exactAll;
-      return nonEmpty.find((o) => normalizeText(o.text).includes(pctToken));
+      return samePct[0];
     }
 
-    const target = normalizeText(row.optionLabel || 'Overtime hours');
-    return (
-      nonEmpty.find((o) => normalizeText(o.text) === target) ||
-      nonEmpty.find((o) => normalizeText(o.text) === 'overtime hours')
-    );
+    // An explicit option is a contract: selecting base overtime instead would stage the wrong
+    // contribution. Only an import that omits the option may default to `Overtime hours`.
+    const explicit = normalizeText(row.optionLabel);
+    if (!explicit) {
+      return nonEmpty.find((o) => normalizeText(o.text) === 'overtime hours');
+    }
+    return nonEmpty.find((o) => normalizeText(o.text) === explicit);
   }
 
   function setSelectValue(selectEl, value) {
@@ -464,6 +838,33 @@
     if (!dialog) return null;
     return Array.from(dialog.querySelectorAll('button')).find(
       (b) => isVisible(b) && normalizeText(b.textContent) === 'ok'
+    );
+  }
+
+  /**
+   * The Cancel/Close control of the contribution dialog. Scoped to the dialog ids ADF renders
+   * (`d2`, `dialog1`) and to the popup that owns the entry fields, so a page-level `::cancel`
+   * match somewhere else can never dismiss the wrong thing.
+   */
+  function findDialogCancelButton(dateInput = null) {
+    for (const suffix of [':AT3:_ATp:d2::cancel', ':dialog1::cancel', ':dialog1::close']) {
+      const btn = document.querySelector(`[id$="${suffix}"]`);
+      if (btn && isVisible(btn)) return btn;
+    }
+
+    const anchor = dateInput || document.querySelector('[id$=":screenEntryValueDate::content"]');
+    const popup =
+      (anchor && typeof anchor.closest === 'function'
+        ? anchor.closest('[id*="dialog"], [role="dialog"], [id$="::pop"]')
+        : null) ||
+      document.querySelector('[id$=":dialog1"]') ||
+      document.querySelector('[id$=":AT3:_ATp:d2"]');
+    if (!popup) return null;
+
+    return (
+      Array.from(popup.querySelectorAll('button, a')).find(
+        (el) => isVisible(el) && /^(cancel|close)$/i.test(normalizeText(el.textContent))
+      ) || null
     );
   }
 
@@ -531,7 +932,14 @@
   async function fillSingleRowInMyHr(row, log) {
     stopChecksEnabled = true;
     throwIfAborted();
-    const keysBefore = getNativeRowKeys();
+    // Snapshot the baseline strictly: an empty baseline from a missing table would make every
+    // existing row look new. Fail before touching MyHR.
+    const keysBefore = getNativeRowKeysStrict();
+    if (!keysBefore) {
+      throw new Error(
+        'MyHR contributions table is unavailable, so the row baseline is unknown. Reload MyHR and retry.'
+      );
+    }
     const existingPlan = document.querySelector('[id$=":AT3:_ATp:soc3::content"]');
     if (!existingPlan || !isVisible(existingPlan)) {
       log(`Opening "Manage Contributions" dialog for ${row.myhrDate} (${row.optionLabel}, ${row.hours}h)...`);
@@ -588,61 +996,143 @@
     throwIfAborted();
     log('Clicking OK...');
     clickElement(okBtn);
-    // Past this point the row is committed, so keep stop checks off until the end.
+    // Past this point the row is committed, so keep stop checks off. A failure here is not
+    // retryable: MyHR may already hold the row, and a second Fill would submit it again.
     stopChecksEnabled = false;
+    try {
+      await waitForElementGone(
+        () => document.querySelector('[id$=":AT3:_ATp:soc3::content"]'),
+        { label: 'Manage Contributions dialog' }
+      );
+      await waitForAdfSync();
 
-    await waitForElementGone(
-      () => document.querySelector('[id$=":AT3:_ATp:soc3::content"]'),
-      { label: 'Manage Contributions dialog' }
-    );
-    await waitForAdfSync();
+      // ADF can refresh table3::db slightly after the dialog closes, so poll for the new row key
+      // instead of checking once. Strict reads fail closed: a missing table is never "no new row".
+      const pollStart = Date.now();
+      let addedKey = null;
+      let confirmedKeys = null;
+      while (Date.now() - pollStart < 5000) {
+        const keys = getNativeRowKeysStrict();
+        if (keys) {
+          confirmedKeys = keys;
+          addedKey = Array.from(keys).find((k) => !keysBefore.has(k)) || null;
+          if (addedKey) break;
+        }
+        await sleep(150);
+      }
 
-    // ADF can refresh table3::db slightly after the dialog closes, so poll for the new row key
-    // instead of checking once.
-    const pollStart = Date.now();
-    let addedKey = null;
-    while (Date.now() - pollStart < 5000) {
-      addedKey = Array.from(getNativeRowKeys()).find((k) => !keysBefore.has(k)) || null;
-      if (addedKey) break;
-      await sleep(150);
+      // Closing the dialog is not proof of a new row. Without a new _afrrk and a higher row count
+      // the row is not marked added, and the batch stops so the user can look at MyHR themselves.
+      if (!confirmedKeys) {
+        throw new Error(
+          `MyHR contributions table is unavailable, so the new row for ${row.myhrDate} ` +
+            `(${row.optionLabel}, ${row.hours}h) could not be confirmed.`
+        );
+      }
+      if (!addedKey || confirmedKeys.size <= keysBefore.size) {
+        throw new Error(
+          `MyHR did not confirm a new row for ${row.myhrDate} (${row.optionLabel}, ${row.hours}h). ` +
+            'Verify MyHR before retrying.'
+        );
+      }
+
+      log(`Added ${row.myhrDate} | ${row.optionLabel} | ${row.hours}h (row #${addedKey})`);
+      return addedKey;
+    } catch (err) {
+      throw markUnconfirmed(err);
+    } finally {
+      stopChecksEnabled = true;
     }
-
-    stopChecksEnabled = true;
-    log(`Added ${row.myhrDate} | ${row.optionLabel} | ${row.hours}h${addedKey ? ` (row #${addedKey})` : ''}`);
-    return addedKey;
   }
 
-  async function closeOpenAdfDialogs(log) {
+  // Escape dismisses ADF dialogs without applying their values, which is the only safe way to
+  // close a popup that offers no Cancel.
+  function pressEscapeKey(target) {
+    if (!target || typeof target.dispatchEvent !== 'function') return;
+    for (const type of ['keydown', 'keyup']) {
+      target.dispatchEvent(
+        new KeyboardEvent(type, {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }
+  }
+
+  async function closeOpenAdfDialogs(log, { closeTimeoutMs = 6000 } = {}) {
     const wasEnabled = stopChecksEnabled;
     stopChecksEnabled = false;
     try {
-      const cancelBtn =
-        document.querySelector('[id$=":AT3:_ATp:d2::cancel"]') ||
-        document.querySelector('[id$=":dialog1::cancel"]');
-      if (cancelBtn && isVisible(cancelBtn)) {
-        clickElement(cancelBtn);
-        await sleep(400);
-        log('Closed the half-filled MyHR dialog.');
-      } else {
-        const dateInput = document.querySelector('[id$=":screenEntryValueDate::content"]');
-        if (dateInput && isVisible(dateInput)) {
-          for (const type of ['keydown', 'keyup']) {
-            dateInput.dispatchEvent(
-              new KeyboardEvent(type, {
-                key: 'Escape',
-                code: 'Escape',
-                keyCode: 27,
-                which: 27,
-                bubbles: true,
-                cancelable: true,
-              })
-            );
-          }
-          await sleep(400);
-          log('Dismissed the half-filled MyHR dialog.');
+      const dateInputFinder = () => document.querySelector('[id$=":screenEntryValueDate::content"]');
+      // The popup can be identified by its date field, its plan control, or its Cancel button.
+      // Watching only the date field reports "closed" while the soc3 Plan dialog is still open.
+      const dialogOpenFinder = () => {
+        const dateInput = dateInputFinder();
+        if (dateInput && isVisible(dateInput)) return dateInput;
+        const planControl = document.querySelector('[id$=":AT3:_ATp:soc3::content"]');
+        if (planControl && isVisible(planControl)) return planControl;
+        const cancel = findDialogCancelButton();
+        return cancel && isVisible(cancel) ? cancel : null;
+      };
+      // Clicking Cancel is a request, not proof. Only claim the dialog is gone once the element
+      // that identified it has actually disappeared; otherwise the next Fill can reuse stale edits.
+      const verifyClosed = async () => {
+        try {
+          await waitForElementGone(dialogOpenFinder, {
+            label: 'half-filled MyHR dialog',
+            timeoutMs: closeTimeoutMs,
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const dismiss = (dialogEl) => {
+        const cancel = findDialogCancelButton();
+        if (cancel && isVisible(cancel)) {
+          clickElement(cancel);
+          return 'Closed';
+        }
+        const target = dateInputFinder() || dialogEl;
+        if (!target) return null;
+        pressEscapeKey(target);
+        return 'Dismissed';
+      };
+
+      let action = dismiss(dialogOpenFinder());
+      if (action) {
+        const closed = await verifyClosed();
+        log(
+          closed
+            ? `${action} the half-filled MyHR dialog.`
+            : 'The half-filled MyHR dialog is still open. Close it in MyHR before filling another row.'
+        );
+      }
+      try {
+        await waitForAdfSync(8000);
+      } catch (err) {
+        // The sync verdict is for the log only: it must not skip the late-dialog check below.
+        log(`Cleanup note: ${err instanceof Error ? err.message : String(err)}`);
+      }
+
+      // ADF can open the entry dialog after the sync settles. If nothing was visible when cleanup
+      // started, look again so a late dialog is not left behind the idle panel.
+      if (!action) {
+        const lateDialog = dialogOpenFinder();
+        if (lateDialog) {
+          action = dismiss(lateDialog);
+          const closed = await verifyClosed();
+          log(
+            closed
+              ? 'Closed a dialog that opened during Stop cleanup.'
+              : 'A dialog opened during Stop cleanup and is still open. Close it in MyHR before filling another row.'
+          );
         }
       }
-      await waitForAdfSync(8000);
     } catch (err) {
       log(`Cleanup note: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -650,14 +1140,14 @@
     }
   }
 
-  async function inspectNativeRowDetails(afrrk, log) {
+  async function inspectNativeRowDetails(afrrk, log, { closeTimeoutMs = 6000 } = {}) {
     throwIfAborted();
     const updLink = document.querySelector(`[id$=":AT3:_ATp:table3:${afrrk}:cil1"]`);
     if (!updLink) throw new Error(`Update link for row #${afrrk} not found`);
 
     // Plain .click() only: clickElement's synthetic mousedown/mouseup pair can
     // double-activate ADF's client behavior and open/close the popup immediately.
-    updLink.click();
+    clickNative(updLink);
     const dateEl = await waitForElement(
       () => document.querySelector('[id$=":screenEntryValueDate::content"]'),
       { label: `Date input for row #${afrrk}` }
@@ -671,10 +1161,7 @@
     // Closing the popup is cleanup, so never let Stop abort it halfway.
     stopChecksEnabled = false;
 
-    const cancelBtn =
-      document.querySelector('[id$=":AT3:_ATp:d2::cancel"]') ||
-      document.querySelector('[id$=":dialog1::close"]') ||
-      document.querySelector('[id$="::cancel"]');
+    const cancelBtn = findDialogCancelButton(dateEl);
     const dateInputFinder = () => document.querySelector('[id$=":screenEntryValueDate::content"]');
 
     if (cancelBtn) {
@@ -682,38 +1169,23 @@
     } else if (dateInputFinder()) {
       // Some row detail popups (e.g. table3:<n>:dialog1) only expose OK, which would
       // re-apply the values. Escape dismisses them without touching the data.
-      const escapeTarget = dateEl || document.body;
-      escapeTarget.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Escape',
-          code: 'Escape',
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
-      escapeTarget.dispatchEvent(
-        new KeyboardEvent('keyup', {
-          key: 'Escape',
-          code: 'Escape',
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
+      pressEscapeKey(dateEl || document.body);
     }
 
     if (dateInputFinder()) {
       try {
         await waitForElementGone(dateInputFinder, {
           label: `Row #${afrrk} detail popup`,
-          timeoutMs: 6000,
+          timeoutMs: closeTimeoutMs,
         });
         await waitForAdfSync();
       } catch {
-        log(`Note: row #${afrrk} detail popup stayed open; left it untouched.`);
+        // A popup still on screen would make the next inspection read this row's date and hours
+        // instead of the next row's. Stop the batch and let the user close it.
+        stopChecksEnabled = true;
+        throw new Error(
+          `Row #${afrrk} detail popup is still open. Close it in MyHR before reading another row.`
+        );
       }
     }
     stopChecksEnabled = true;
@@ -728,7 +1200,7 @@
     log(`Deleting MyHR row #${afrrk}...`);
     // Plain .click() only: clickElement's synthetic mousedown/mouseup pair can
     // double-activate ADF's client behavior on cil4 and leave a ghost row behind.
-    delLink.click();
+    clickNative(delLink);
     await waitForElement(
       () => document.querySelector('[id$=":AT3:d3::ok"]'),
       { label: 'Delete Compensation OK button' }
@@ -739,31 +1211,83 @@
     // must be selected before OK actually submits the row for deletion.
     const delRb = document.querySelector('[id$=":AT3:deleteRB::content"]');
     if (delRb && !delRb.disabled && !delRb.checked) {
-      delRb.click();
+      clickNative(delRb);
       await waitForAdfSync();
     }
 
     // ADF can re-render the dialog during sync, so re-query the button right before clicking it.
     const okBtn = document.querySelector('[id$=":AT3:d3::ok"]');
     if (!okBtn) throw new Error('Delete Compensation OK button disappeared after sync');
-    okBtn.click();
-    await waitForElementGone(
-      () => document.querySelector('[id$=":AT3:d3::ok"]'),
-      { label: 'Delete Compensation dialog' }
-    );
-    await waitForAdfSync();
+    clickNative(okBtn);
 
-    // The dialog closing is not proof of deletion: ADF tears the popup down
-    // client-side before the server confirms. Wait for the row key to disappear.
-    const pollStart = Date.now();
-    while (Date.now() - pollStart < confirmTimeoutMs) {
-      if (!getNativeRowKeys().has(String(afrrk))) {
-        log(`Deleted MyHR row #${afrrk}.`);
-        return;
+    // Past this point MyHR has received the delete: Stop must not abort verification, or the panel
+    // would release while state.rowCache still describes a row that is already gone.
+    stopChecksEnabled = false;
+    try {
+      await waitForElementGone(
+        () => document.querySelector('[id$=":AT3:d3::ok"]'),
+        { label: 'Delete Compensation dialog' }
+      );
+      await waitForAdfSync();
+
+      // The dialog closing is not proof of deletion: ADF tears the popup down client-side before
+      // the server confirms. Wait for the row key to disappear, and treat a missing table as
+      // unconfirmed rather than as an empty table.
+      const pollStart = Date.now();
+      let lastPollSawTable = false;
+      while (Date.now() - pollStart < confirmTimeoutMs) {
+        const keys = getNativeRowKeysStrict();
+        lastPollSawTable = keys !== null;
+        if (keys) {
+          if (!keys.has(String(afrrk))) {
+            log(`Deleted MyHR row #${afrrk}.`);
+            return;
+          }
+        }
+        // A transiently missing table is a refresh, not a deletion: keep polling.
+        await sleep(pollMs);
       }
-      await sleep(pollMs);
+      if (!lastPollSawTable) {
+        throw new Error(
+          `MyHR contributions table is unavailable while confirming the delete of row #${afrrk}; deletion is unconfirmed`
+        );
+      }
+      throw new Error(`MyHR row #${afrrk} was still present after delete`);
+    } finally {
+      stopChecksEnabled = true;
     }
-    throw new Error(`MyHR row #${afrrk} was still present after delete`);
+  }
+
+  /**
+   * Closes Delete's confirmation without clicking OK. Stop can land after the dialog opened, and
+   * leaving it on screen would let the next click confirm a delete the user stopped. Returns a
+   * warning only when the dialog is still open; post-OK verification never reaches this helper.
+   */
+  async function closeDeleteConfirmation({ closeTimeoutMs = 6000 } = {}) {
+    const dialogOpen = () => document.querySelector('[id$=":AT3:d3::ok"]');
+    if (!dialogOpen()) return null;
+
+    const wasEnabled = stopChecksEnabled;
+    stopChecksEnabled = false;
+    try {
+      const cancel = [':AT3:d3::cancel', ':AT3:d3::close']
+        .map((suffix) => document.querySelector(`[id$="${suffix}"]`))
+        .find((btn) => btn && isVisible(btn));
+      if (cancel) {
+        clickNative(cancel);
+      } else {
+        pressEscapeKey(document.body);
+      }
+      await waitForElementGone(dialogOpen, {
+        label: 'Delete Compensation dialog',
+        timeoutMs: closeTimeoutMs,
+      });
+      return null;
+    } catch {
+      return 'Delete was stopped, but the MyHR delete confirmation is still open. Close it in MyHR.';
+    } finally {
+      stopChecksEnabled = wasEnabled;
+    }
   }
 
   function findMountTarget() {
@@ -1027,6 +1551,10 @@
       error: null,
       logs: [],
     };
+
+    // Bumped on every fill start and every import attempt: a clipboard read that lands after
+    // either one is stale and must not replace the queue.
+    let importGeneration = 0;
 
     function addLog(msg) {
       const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -1358,6 +1886,7 @@
         tr.row-added { background: #f0fdf4; }
         tr.row-filling { background: #eff6ff; }
         tr.row-error { background: #fef2f2; }
+        tr.row-unconfirmed { background: #fffbeb; }
         .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
         .muted { color: #94a3b8; font-style: italic; }
         .pill {
@@ -1376,6 +1905,7 @@
         .status-filling { color: #2563eb; font-weight: 600; }
         .status-added { color: #15803d; font-weight: 600; }
         .status-error { color: #b91c1c; font-weight: 600; }
+        .status-unconfirmed { color: #b45309; font-weight: 600; }
         .actions-cell { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
         .empty {
           padding: 12px;
@@ -1614,11 +2144,11 @@
       } = sumHoursByKind(newRows);
 
       els.myhrSummary.innerHTML = `
-        <span class="chip">New rows: <strong>${newRows.length}</strong></span>
-        <span class="chip">Standby: <strong>${standbyHours.toFixed(2)}h</strong></span>
-        <span class="chip">Overtime: <strong>${overtimeHours.toFixed(2)}h</strong></span>
-        <span class="chip">Allowance: <strong>${allowanceHours.toFixed(2)}h</strong></span>
-        ${missingCount > 0 ? `<span class="chip warn">${missingCount} row(s) missing hidden date/hours</span>` : ''}
+        <span class="chip">New rows: <strong>${escHtml(newRows.length)}</strong></span>
+        <span class="chip">Standby: <strong>${escHtml(standbyHours.toFixed(2))}h</strong></span>
+        <span class="chip">Overtime: <strong>${escHtml(overtimeHours.toFixed(2))}h</strong></span>
+        <span class="chip">Allowance: <strong>${escHtml(allowanceHours.toFixed(2))}h</strong></span>
+        ${missingCount > 0 ? `<span class="chip warn">${escHtml(missingCount)} row(s) missing hidden date/hours</span>` : ''}
       `;
 
       const displayRows = state.showProcessed ? [...newRows, ...processedRows] : newRows;
@@ -1642,20 +2172,21 @@
                 : 'pill-other';
 
         const dateHtml = row.dutyDate
-          ? `<strong>${row.dutyDate}</strong>`
-          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates & hours">Hidden</span>`;
+          ? `<strong>${escHtml(row.dutyDate)}</strong>`
+          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates &amp; hours">Hidden</span>`;
 
         const hoursHtml = row.hours
-          ? row.hours
-          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates & hours">?</span>`;
+          ? escHtml(row.hours)
+          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates &amp; hours">?</span>`;
 
+        tr.dataset.afrrk = String(row.afrrk);
         tr.innerHTML = `
           <td>${dateHtml}</td>
-          <td>${row.dayLabel || '<span class="muted">-</span>'}</td>
-          <td><span class="pill ${pillClass}">${row.plan}</span></td>
-          <td>${row.option}</td>
+          <td>${row.dayLabel ? escHtml(row.dayLabel) : '<span class="muted">-</span>'}</td>
+          <td><span class="pill ${pillClass}">${escHtml(row.plan)}</span></td>
+          <td>${escHtml(row.option)}</td>
           <td class="num">${hoursHtml}</td>
-          <td><span class="${row.status === 'New' ? 'status-added' : 'status-pending'}">${row.status}</span></td>
+          <td><span class="${row.status === 'New' ? 'status-added' : 'status-pending'}">${escHtml(row.status)}</span></td>
           <td>
             <div class="actions-cell">
               ${row.hasEdit ? `<button class="sm" data-act="edit" ${state.running ? 'disabled' : ''}>Edit</button>` : ''}
@@ -1669,7 +2200,7 @@
           editBtn.addEventListener('click', () => {
             const link = document.querySelector(`[id$=":AT3:_ATp:table3:${row.afrrk}:cil1"]`);
             // Plain .click() avoids ADF double-activation on the cil1 anchor.
-            if (link) link.click();
+            if (link) clickNative(link);
           });
         }
 
@@ -1678,6 +2209,10 @@
           delBtn.addEventListener('click', async () => {
             if (state.running) return;
             setError(null);
+            // A Stop from a previous operation must not abort this Delete as soon as the
+            // confirmation dialog opens.
+            beginMyhrOperation();
+            state.stopRequested = false;
             state.running = true;
             render();
             try {
@@ -1685,8 +2220,18 @@
               delete state.rowCache[row.afrrk];
               saveRowCache(state.rowCache);
             } catch (err) {
-              setError(`Delete failed: ${err.message}`);
+              if (isStopAbort(err)) {
+                // Stop before OK leaves Delete's confirmation on screen: close that exact dialog
+                // without clicking OK, and tell the user if it refuses to go.
+                const warning = await closeDeleteConfirmation();
+                if (warning) setError(warning);
+                else addLog('Stopped by user; closed the MyHR delete confirmation.');
+              } else {
+                setError(`Delete failed: ${err.message}`);
+              }
             } finally {
+              beginMyhrOperation();
+              state.stopRequested = false;
               state.running = false;
               render();
             }
@@ -1718,9 +2263,12 @@
         btn.classList.toggle('active', btn.dataset.filter === state.filter);
       });
 
-      const selectedPending = visibleRows.filter((r) => r.selected && r.status !== 'added');
-      els.btnTestOne.disabled = state.running || selectedPending.length === 0;
-      els.btnFillAll.disabled = state.running || selectedPending.length === 0;
+      const fillable = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
+      els.btnTestOne.disabled = state.running || fillable.length === 0;
+      els.btnFillAll.disabled = state.running || fillable.length === 0;
       els.btnReset.disabled = state.running || state.rows.length === 0;
 
       if (state.rows.length === 0) {
@@ -1739,11 +2287,11 @@
       const addedCount = state.rows.filter((r) => r.status === 'added').length;
 
       els.importSummary.innerHTML = `
-        <span class="chip">Selected: <strong>${state.rows.filter((r) => r.selected).length}/${state.rows.length}</strong></span>
-        <span class="chip">Standby: <strong>${standbyHours.toFixed(2)}h</strong></span>
-        <span class="chip">Overtime: <strong>${overtimeHours.toFixed(2)}h</strong></span>
-        <span class="chip">Allowance: <strong>${allowanceHours.toFixed(2)}h</strong></span>
-        <span class="chip">Added: <strong>${addedCount}</strong></span>
+        <span class="chip">Selected: <strong>${escHtml(state.rows.filter((r) => r.selected).length)}/${escHtml(state.rows.length)}</strong></span>
+        <span class="chip">Standby: <strong>${escHtml(standbyHours.toFixed(2))}h</strong></span>
+        <span class="chip">Overtime: <strong>${escHtml(overtimeHours.toFixed(2))}h</strong></span>
+        <span class="chip">Allowance: <strong>${escHtml(allowanceHours.toFixed(2))}h</strong></span>
+        <span class="chip">Added: <strong>${escHtml(addedCount)}</strong></span>
       `;
 
       els.checkAll.checked = visibleRows.length > 0 && visibleRows.every((r) => r.selected);
@@ -1757,9 +2305,11 @@
       els.importTbody.innerHTML = '';
       visibleRows.forEach((row) => {
         const tr = document.createElement('tr');
+        tr.setAttribute('data-row-id', row.id);
         if (row.status === 'added') tr.className = 'row-added';
         else if (row.status === 'filling') tr.className = 'row-filling';
         else if (row.status === 'error') tr.className = 'row-error';
+        else if (row.status === 'unconfirmed') tr.className = 'row-unconfirmed';
 
         const pillClass =
           row.kind === 'standby'
@@ -1775,34 +2325,65 @@
               ? 'Filling...'
               : row.status === 'error'
                 ? 'Error'
-                : 'Pending';
+                : row.status === 'unconfirmed'
+                  ? 'Unconfirmed'
+                  : 'Pending';
 
         tr.innerHTML = `
           <td><input type="checkbox" ${row.selected ? 'checked' : ''} ${state.running ? 'disabled' : ''} /></td>
-          <td><strong>${row.myhrDate}</strong></td>
-          <td>${row.dayLabel}</td>
-          <td><span class="pill ${pillClass}">${row.plan}</span></td>
-          <td>${row.optionLabel}${row.capped ? ' <small style="color:#64748b;">(capped)</small>' : ''}</td>
-          <td class="num">${row.hours}</td>
-          <td class="status-${row.status}" title="${row.error ? row.error.replace(/"/g, '&quot;') : ''}">${statusLabel}</td>
+          <td><strong>${escHtml(row.myhrDate)}</strong></td>
+          <td>${escHtml(row.dayLabel)}</td>
+          <td><span class="pill ${pillClass}">${escHtml(row.plan)}</span></td>
+          <td>${escHtml(row.optionLabel)}${row.capped ? ' <small style="color:#64748b;">(capped)</small>' : ''}</td>
+          <td class="num">${escHtml(row.hours)}</td>
+          <td class="status-${row.status}" title="${row.error ? escHtml(row.error) : ''}">${escHtml(statusLabel)}</td>
           <td>
             <div class="actions-cell">
-              <button class="sm" data-act="add-one" ${state.running ? 'disabled' : ''}>${row.status === 'added' ? 'Re-add' : 'Add'}</button>
+              <button class="sm" data-act="add-one" ${state.running || row.status === 'unconfirmed' ? 'disabled' : ''}${row.status === 'unconfirmed' ? ' title="Check MyHR first: this row may already be added"' : ''}>${row.status === 'added' ? 'Re-add' : 'Add'}</button>
+              ${row.status === 'unconfirmed' ? `<button class="sm" data-act="reconcile" ${state.running ? 'disabled' : ''} title="Only after you checked MyHR: release this row back to Pending">Mark checked</button>` : ''}
             </div>
           </td>
         `;
 
         tr.querySelector('input[type="checkbox"]').addEventListener('change', (e) => {
           row.selected = e.target.checked;
+          const rowId = row.id;
+          // render() rebuilds the table body, so the focused checkbox is destroyed. Put focus back
+          // on the replacement row or keyboard users cannot Tab to the next one.
           render();
+          focusImportRow(rowId);
         });
 
         tr.querySelector('[data-act="add-one"]').addEventListener('click', () => {
+          if (row.status === 'unconfirmed') return;
           runFillRows([row]);
         });
 
+        const reconcileBtn = tr.querySelector('[data-act="reconcile"]');
+        if (reconcileBtn) {
+          reconcileBtn.addEventListener('click', () => {
+            if (state.running) return;
+            // Only the user can reconcile a contribution: after checking MyHR they release this
+            // row, which makes it fillable again. Nothing here decides it is safe automatically.
+            addLog(
+              `Marked ${row.myhrDate} (${row.optionLabel}) as checked in MyHR; it is Pending again.`
+            );
+            reconcileRow(row);
+            setError(null);
+            render();
+          });
+        }
+
         els.importTbody.appendChild(tr);
       });
+    }
+
+    function focusImportRow(rowId) {
+      const target = Array.from(els.importTbody.querySelectorAll('tr')).find(
+        (rowEl) => rowEl.getAttribute('data-row-id') === rowId
+      );
+      const input = target && target.querySelector('input[type="checkbox"]');
+      if (input) input.focus();
     }
 
     function syncStopButtons() {
@@ -1838,15 +2419,40 @@
       schedulePanelHeight();
     }
 
+    /**
+     * Both import handlers replace the queue the same way: the payload is already validated, and
+     * every contribution an earlier fill left unconfirmed keeps that state instead of coming back
+     * as fresh Pending work.
+     */
+    function loadImportedRows(rows, sourceLabel) {
+      state.rows = mergeUnconfirmedRows(state.rows, rows);
+      const kept = state.rows.filter((row) => row.status === 'unconfirmed').length;
+      state.showPaste = false;
+      addLog(`Loaded ${state.rows.length} row(s) from ${sourceLabel}.`);
+      if (kept > 0) {
+        addLog(
+          `${kept} unconfirmed row(s) stayed Unconfirmed: check MyHR, then use "Mark checked" before filling them.`
+        );
+      }
+      render();
+    }
+
     async function runFillRows(toProcess) {
       setError(null);
-      if (!toProcess || toProcess.length === 0) return;
+      const requested = (toProcess || []).length;
+      // Refuse unconfirmed rows here too: the buttons already disable them, but a stale render or
+      // a programmatic caller must never re-submit a contribution that may already exist in MyHR.
+      toProcess = withoutUnconfirmedRows(toProcess);
+      if (toProcess.length !== requested) {
+        addLog('Skipping unconfirmed row(s): check MyHR before filling them again.');
+      }
+      if (toProcess.length === 0) return;
 
       state.running = true;
       state.stopRequested = false;
-      abortRequested = false;
-      stopChecksEnabled = true;
+      beginMyhrOperation();
       state.showLogs = true;
+      importGeneration += 1;
       render();
 
       try {
@@ -1866,11 +2472,24 @@
               saveRowCache(state.rowCache);
             }
           } catch (err) {
-            if (isStopAbort(err)) {
+            const failure = classifyFillFailure(err);
+            if (failure === 'stop') {
               row.status = 'pending';
               row.error = null;
               await closeOpenAdfDialogs(addLog);
               addLog('Stopped by user.');
+              break;
+            }
+            if (failure === 'unconfirmed') {
+              // MyHR accepted OK but the new row could not be confirmed. Never retry it blindly:
+              // the row is probably there, and a second Fill would duplicate the contribution.
+              row.status = 'unconfirmed';
+              row.error = err instanceof Error ? err.message : String(err);
+              addLog(`UNCONFIRMED on ${row.myhrDate} (${row.optionLabel}): ${row.error}`);
+              setError(
+                `Check MyHR for ${row.myhrDate} (${row.optionLabel}) before filling again: it may already be added.`
+              );
+              render();
               break;
             }
             row.status = 'error';
@@ -1883,9 +2502,8 @@
           render();
         }
       } finally {
-        abortRequested = false;
+        beginMyhrOperation();
         state.stopRequested = false;
-        stopChecksEnabled = true;
         state.running = false;
         render();
       }
@@ -1899,8 +2517,7 @@
 
       state.running = true;
       state.stopRequested = false;
-      abortRequested = false;
-      stopChecksEnabled = true;
+      beginMyhrOperation();
       state.showLogs = true;
       render();
 
@@ -1928,9 +2545,8 @@
           }
         }
       } finally {
-        abortRequested = false;
+        beginMyhrOperation();
         state.stopRequested = false;
-        stopChecksEnabled = true;
         state.running = false;
         render();
       }
@@ -1949,22 +2565,42 @@
     });
 
     els.btnPasteClipboard.addEventListener('click', async () => {
+      if (state.running) {
+        setError('A fill is running. Stop it or wait for it to finish before loading a new import.');
+        return;
+      }
       setError(null);
+      importGeneration += 1;
+      const myGeneration = importGeneration;
       try {
         if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
           throw new Error('this browser exposes no clipboard API');
         }
         const text = await navigator.clipboard.readText();
-        const parsed = JSON.parse(text);
-        state.rows = reportToRows(parsed);
-        state.showPaste = false;
-        addLog(`Loaded ${state.rows.length} row(s) from clipboard JSON.`);
-        render();
+        // The read is async: a later import already replaced the queue, so this answer is stale.
+        // Stay silent instead of reporting "Nothing was loaded" against the newer import.
+        if (myGeneration !== importGeneration) return;
+        if (state.running) {
+          setError(
+            'A fill started while the clipboard was being read. Nothing was loaded; try again when it finishes.'
+          );
+          return;
+        }
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (err) {
+          throw new Error(`Invalid JSON: ${err.message}`);
+        }
+        // Validate first: a bad payload leaves the current queue exactly as it was.
+        loadImportedRows(validateImportPayload(parsed), 'clipboard JSON');
       } catch (err) {
+        // A late rejection from a superseded read is not this request's failure.
+        if (myGeneration !== importGeneration) return;
         const blocked = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
         const hint = blocked
           ? 'the browser blocked the clipboard read, so paste the report by hand with "Paste JSON"'
-          : 'try "Paste JSON" if the clipboard is empty';
+          : 'try "Paste JSON"';
         setError(`Clipboard paste failed: ${hint} (${err.message}).`);
       }
     });
@@ -1997,15 +2633,24 @@
     });
 
     els.btnParseJson.addEventListener('click', () => {
+      if (state.running) {
+        setError('A fill is running. Stop it or wait for it to finish before loading a new import.');
+        return;
+      }
       setError(null);
+      importGeneration += 1;
+      let parsed;
       try {
-        const parsed = JSON.parse(els.pasteInput.value);
-        state.rows = reportToRows(parsed);
-        state.showPaste = false;
-        addLog(`Loaded ${state.rows.length} row(s) from pasted JSON.`);
-        render();
+        parsed = JSON.parse(els.pasteInput.value);
       } catch (err) {
         setError(`Invalid JSON: ${err.message}`);
+        return;
+      }
+      try {
+        // Validate first: a bad payload leaves the current queue exactly as it was.
+        loadImportedRows(validateImportPayload(parsed), 'pasted JSON');
+      } catch (err) {
+        setError(err.message);
       }
     });
 
@@ -2019,11 +2664,17 @@
     });
 
     els.btnTestOne.addEventListener('click', () => {
-      const queue = state.rows.filter((r) => r.selected && r.status !== 'added');
+      const queue = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
       runFillRows(queue.slice(0, 1));
     });
     els.btnFillAll.addEventListener('click', () => {
-      const queue = state.rows.filter((r) => r.selected && r.status !== 'added');
+      const queue = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
       runFillRows(queue);
     });
 
@@ -2031,6 +2682,9 @@
       if (!state.running || abortRequested) return;
       abortRequested = true;
       state.stopRequested = true;
+      // A pre-OK bridge wait must not keep Stop pending for its full 1500 ms reply timeout.
+      // Post-OK confirmation deliberately runs to completion, so its waits are left alone.
+      if (stopChecksEnabled) cancelBridgeWaits();
       addLog('Stop requested; aborting after the current ADF step.');
       render();
     };
@@ -2038,10 +2692,9 @@
     els.btnStopImport.addEventListener('click', requestStop);
 
     els.btnReset.addEventListener('click', () => {
-      state.rows.forEach((r) => {
-        r.status = 'pending';
-        r.error = null;
-      });
+      // Unconfirmed rows stay as they are: they may already be in MyHR, so Reset must not turn
+      // them back into ordinary Pending work.
+      resetRowsForRetry(state.rows);
       setError(null);
       render();
     });
@@ -2074,6 +2727,7 @@
   const testHooks = {
     requestStop() {
       abortRequested = true;
+      cancelBridgeWaits();
     },
     clearStop() {
       abortRequested = false;
@@ -2082,6 +2736,10 @@
     isStopRequested() {
       return abortRequested;
     },
+    stopChecksEnabled() {
+      return stopChecksEnabled;
+    },
+    beginMyhrOperation,
   };
 
   if (isBrowserRuntime()) {
@@ -2107,6 +2765,7 @@
       PLAN_OVERTIME,
       // pure mappers and formatters
       normalizeText,
+      escHtml,
       isoToMyhrDate,
       myhrDateToIso,
       weekdayFromDate,
@@ -2116,20 +2775,39 @@
       reportToRows,
       matchPlanOption,
       matchContributionOption,
+      optionPercentages,
       // row filtering and counting
       importRowStatusBucket,
       matchesImportFiltersFor,
+      getFillableRows,
+      withoutUnconfirmedRows,
+      resetRowsForRetry,
+      contributionKey,
+      mergeUnconfirmedRows,
+      reconcileRow,
       countImportStatuses,
       sumHoursByKind,
+      // import payload validation
+      parseImportDate,
+      validateImportPayload,
+      // native click safety
+      assertSafeNativeTarget,
       // DOM readers and actions
       readNativeMyhrRows,
-      getNativeRowKeys,
+      getNativeRowKeysStrict,
+      findDialogCancelButton,
       deleteNativeRow,
+      closeDeleteConfirmation,
       inspectNativeRowDetails,
       fillSingleRowInMyHr,
+      closeOpenAdfDialogs,
       // async / abort plumbing
       abortableSleep: sleep,
+      waitForAdfSync,
+      cancelBridgeWaits,
       isStopAbort,
+      isUnconfirmedError,
+      classifyFillFailure,
       throwIfAborted,
       installBridgeListener,
       isBrowserRuntime,

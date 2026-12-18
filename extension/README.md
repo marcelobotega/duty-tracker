@@ -1,6 +1,6 @@
-# Duty Tracker - MyHR Chrome Extension
+# Duty Tracker - MyHR Browser Extension
 
-A lightweight, zero-build Manifest V3 Chrome extension for Oracle Fusion Cloud MyHR (`Manage Personal Contributions`).
+A lightweight, zero-build Manifest V3 extension for Oracle Fusion Cloud MyHR (`Manage Personal Contributions`), running unchanged in Chrome/Chromium and Firefox 128 or newer.
 
 ## What it does (v1.0.0)
 
@@ -12,7 +12,7 @@ The panel mounts above MyHR's native `My Contributions` table and shows both sid
 Other behaviour:
 
 - **Copy for MyHR -> Paste Clipboard** is the primary workflow: in the Duty Tracker desktop app open the period's Report segment, click **Copy for MyHR**, then click **Paste Clipboard** in the panel. **Paste JSON** loads the same report JSON from a textarea for older builds or hand-edited payloads.
-- No local backend and no HTTP requests: the report travels on the clipboard, so the extension ships no background worker and keeps only the Oracle host permission.
+- No local backend and no HTTP requests: the report travels on the clipboard, so the extension ships no background worker and keeps only the Oracle host permission alongside the `storage` and `clipboardRead` permissions.
 - **Read hidden dates & hours** inspects rows you added manually in MyHR (ADF hides their date and hours behind the edit dialog) and fills in the real values.
 - **Show original MyHR view** / **Back to Duty Tracker view** in the header swaps to MyHR's own table: the panel body collapses to the slim header bar so ADF can give the native table the full space, then swaps back.
 - Shows `Show log` in the header, keeps the action buttons above the table, and sizes itself to the window (about 650-800px on a tall screen); each pane's table scrolls on its own with no clipped rows or buttons.
@@ -22,9 +22,43 @@ Other behaviour:
 
 ## Install (Load Unpacked)
 
-1. Open `chrome://extensions` in Chrome.
+The bundle is plain MV3 with no build step, so both browsers load this `extension/` directory as is. Firefox must be 128 or newer (`strict_min_version` in `manifest.json`): that is the first version that honours `content_scripts[].world: "MAIN"`, which the ADF bridge depends on.
+
+### Chrome and Chromium browsers
+
+1. Open `chrome://extensions`.
 2. Enable **Developer mode** (top right).
 3. Click **Load unpacked** and select this `extension/` directory.
+4. Reload any MyHR tab that was already open.
+
+### Firefox 128 or newer
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on...** and pick `extension/manifest.json`.
+3. Reload any MyHR tab that was already open, then open **Manage Personal Contributions**.
+
+Temporary add-ons last for the browser session only: Firefox drops them when it quits. Use the signed build below when the panel should survive a restart.
+
+Firefox asks for the `storage` and `clipboardRead` permissions at install. Review or revoke them in `about:addons` -> **Duty Tracker - MyHR Helper** -> **Permissions**. A clipboard read also needs the site permission: when the panel reports that the browser blocked the clipboard read, allow clipboard access for the MyHR tab from the address-bar permission icon, or fall back to **Paste JSON**.
+
+### Permanent internal distribution (Firefox)
+
+Temporary add-ons disappear on restart, so sign the build through Mozilla's unlisted channel:
+
+```bash
+npx --yes web-ext sign \
+  --source-dir extension \
+  --channel unlisted \
+  --ignore-files 'test/**' 'test.sh' 'e2e/**' 'README.md' \
+  --api-key "$WEB_EXT_API_KEY" \
+  --api-secret "$WEB_EXT_API_SECRET"
+```
+
+`WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` come from https://addons.mozilla.org/developers/addon/api/key/. An AMO account is enough: an unlisted add-on is signed without ever being listed publicly. The command writes a signed `.xpi` into `web-ext-artifacts/`, which installs by dragging it into `about:addons` or by opening it with Firefox. The `--ignore-files` patterns keep the unit suite and this README out of the signed package.
+
+The fixed `browser_specific_settings.gecko.id` (`duty-tracker-myhr@marcelorodrigo.dev`) lets a new `.xpi` replace the previous install in place instead of showing up as a second add-on. There is no update URL, so updates mean signing a new build and installing that `.xpi`. Bump `version` in `extension/manifest.json` first, because AMO refuses a version it has already signed.
+
+AMO has required `browser_specific_settings.gecko.data_collection_permissions` for new submissions since 3 November 2025, but Firefox only reads that key from 140 onward, and `web-ext lint` warns about it. This manifest leaves it out to keep Firefox 128 working. If AMO rejects the submission for the missing key, add `"data_collection_permissions": { "required": ["none"] }` next to the `gecko.id` and raise `strict_min_version` to `140.0`: the extension collects and transmits nothing.
 
 ## Usage & Safe Testing
 
@@ -51,11 +85,12 @@ node extension/test/browser/extension-smoke.mjs
 
 `./extension/test.sh` assumes the repository root. From another directory use a path that is valid there, such as `../extension/test.sh` from `app/`, or the script's absolute path: the script resolves its own directory for its files, but the invocation path itself depends on where you run it. It runs:
 
-- `test/manifest.test.mjs` - MV3 manifest shape, a semver version, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
+- `test/manifest.test.mjs` - MV3 manifest shape, a semver version, the `storage` and `clipboardRead` permissions, the Firefox `browser_specific_settings.gecko` id and `strict_min_version`, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
 - `test/mapper.test.mjs` - `reportToRows` (full `OnCallPeriodReportResponse`, bare array, `SUNDAY_HOLIDAY` vs `WEEKDAY_SATURDAY`, allowances), plus `isoToMyhrDate`, `formatHours`, `allowanceOptionLabel`, `matchContributionOption` (no base-overtime substitution, exact allowance percentages) and the row filter/status-count helpers.
 - `test/dom-actions.test.mjs` - mocked-DOM tests for `deleteNativeRow` (plain `.click()`, no synthetic mouse events, delete radio handling, success only once the row leaves `table3::db`, throws instead of logging a ghost row), `inspectNativeRowDetails`, `closeDeleteConfirmation`, and abort-aware `Stop` behaviour including cancelling a pending ADF bridge wait.
+- `test/webext-api.test.mjs` - the cross-browser helpers (`getExtensionApi`, `readStorageKey`, `writeStorageValues`, `getExtensionVersion`) against both a promise-based `browser.storage.local` and a callback-based `chrome.storage.local`, including `runtime.lastError`, a missing API and a throwing API: every failure degrades quietly instead of breaking the panel.
 
-Tests import `content.js` with `globalThis.__DT_MYHR_TEST_MODE__ = true`, which skips the panel mount, `MutationObserver` and `window` listeners. Chrome runtime behaviour is unchanged.
+Tests import `content.js` with `globalThis.__DT_MYHR_TEST_MODE__ = true`, which skips the panel mount, `MutationObserver` and `window` listeners. Browser runtime behaviour is unchanged: `content.js` resolves `globalThis.browser ?? globalThis.chrome` at call time, so the same file serves both stores.
 
 `test/browser/extension-smoke.mjs` loads the unpacked `extension/` in real Chromium through Playwright, serves `test/browser/fixture.html` at the real MyHR host URL so the manifest match fires, and checks the mounted panel, version badge, Paste JSON of the 4-row fixture, filter pills and collapse/expand. It never talks to Oracle and never clicks Save/Continue/Submit.
 

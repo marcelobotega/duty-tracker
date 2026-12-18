@@ -25,10 +25,11 @@ and how to verify the app.
   `fixtures/**`.
 - `.agents/skills/` — vendored agent skills (`tailwindcss`, `vitest`, `vue-best-practices`,
   `ui-sdk`), pinned by `skills-lock.json`. They apply to the renderer.
-- `extension/` — a zero-build Manifest V3 Chrome extension for MyHR, with no server and no HTTP
-  requests: it pastes the report JSON copied by the app's `Copy for MyHR`. Tested from the
-  repository root with `./extension/test.sh` (not from inside `app/`); the live browser suite is
-  `extension/e2e/myhr-e2e.js`.
+- `extension/` — a zero-build Manifest V3 WebExtension for MyHR that runs in Chrome/Chromium and
+  Firefox 128+, with no server and no HTTP requests: it pastes the report JSON copied by the app's
+  `Copy for MyHR`. Tested from the repository root with `./extension/test.sh` (not from inside
+  `app/`); the live browser suite is `extension/e2e/myhr-e2e.js`. Firefox loads it from
+  `about:debugging` or as a signed unlisted `.xpi`; see `extension/README.md`.
 - `.github/` — CI (`check` on Ubuntu, macOS `e2e` package/smoke), release and PR-title workflows.
 
 Always `cd app` first for app commands; nothing in `app/` builds from the repo root. Prerequisites on macOS: Go 1.26, Node 26,

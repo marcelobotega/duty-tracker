@@ -5,12 +5,16 @@ updates:
     directory: /app/frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 2
 
   # The extension's dev-only tooling (pnpm lockfile at extension/pnpm-lock.yaml).
   - package-ecosystem: npm
     directory: /extension
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 2
 
   # The Go backend (go.mod and go.sum at app/).
   - package-ecosystem: gomod

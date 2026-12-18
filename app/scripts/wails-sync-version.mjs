@@ -5,10 +5,16 @@ import { fileURLToPath } from 'node:url'
 
 /**
  * Keeps the Wails build assets in step with app/frontend/package.json, the single version source
- * (#739). Runs before every build; `wails3 package` copies Info.plist after syncing.
+ * (#739). Runs before every build; `wails3 package` copies Info.plist after syncing, and `--print`
+ * feeds the same version into the Go binary's `-ldflags -X` (#771).
  */
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const version = JSON.parse(readFileSync(join(appRoot, 'frontend', 'package.json'), 'utf8')).version
+
+if (process.argv.includes('--print')) {
+  console.log(version)
+  process.exit(0)
+}
 
 function sync(path, update) {
   const absolute = join(appRoot, path)

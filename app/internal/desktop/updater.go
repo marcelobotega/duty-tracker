@@ -8,9 +8,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 )
 
-// AppVersion is the running release version passed to the updater. The release pipeline keeps it
-// in step with app/frontend/package.json and Info.plist (#771).
-var AppVersion = "0.1.12"
+// AppVersion is the running release version passed to the updater. app/frontend/package.json is
+// the sole version source: the package task injects it with -ldflags -X and syncs Info.plist
+// (#739, #771). Direct `go build`/`go test` binaries keep this dev fallback.
+var AppVersion = "0.0.0-dev"
 
 // UpdaterOptions configures the Wails updater adapter. The zero ManifestURL and PublicKey use the
 // compiled-in endpoint and key; tests may override them.

@@ -15,8 +15,10 @@ const {
   inspectNativeRowDetails,
   fillSingleRowInMyHr,
   closeOpenAdfDialogs,
+  closeDeleteConfirmation,
   abortableSleep,
   classifyFillFailure,
+  waitForAdfSync,
   __test,
 } = content;
 
@@ -192,8 +194,9 @@ function createContext(options = {}) {
     // Emulate the MAIN-world ADF bridge: reply to CHECK_ADF_SYNC synchronously
     // so checkAdfSynced() never waits for its 1500ms timeout.
     postMessage(message) {
-      const reply =
-        message && message.source === 'duty-tracker-ext' && message.type === 'CHECK_ADF_SYNC'
+      const reply = ctx.onBridgeMessage
+        ? ctx.onBridgeMessage(message)
+        : message && message.source === 'duty-tracker-ext' && message.type === 'CHECK_ADF_SYNC'
           ? { source: 'duty-tracker-adf', type: 'ADF_SYNC_REPLY', id: message.id, synced: true }
           : message;
       for (const handler of listeners) {
@@ -440,6 +443,53 @@ test('closeOpenAdfDialogs reports a dialog that refuses to close', async () => {
 });
 
 // ---------------------------------------------------------------------------
+// closeDeleteConfirmation: Stop before Delete's OK must not leave d3 on screen
+// ---------------------------------------------------------------------------
+
+test('closeDeleteConfirmation closes the d3 confirmation without clicking OK', async () => {
+  const ctx = createContext();
+  ctx.dialogOpen = true;
+  installGlobals(ctx);
+  __test.clearStop();
+  // Escape on the page dismisses the confirmation, as ADF does.
+  ctx.document.body.onDispatch = (event) => {
+    if (event.type === 'keydown' && event.key === 'Escape') ctx.dialogOpen = false;
+  };
+
+  const message = await closeDeleteConfirmation({ closeTimeoutMs: 500 });
+
+  assert.equal(ctx.okBtn.clicks, 0, 'OK would confirm the delete the user stopped');
+  assert.equal(ctx.dialogOpen, false);
+  assert.equal(message, null, 'a dialog that closed needs no warning');
+});
+
+test('closeDeleteConfirmation tells the user when the confirmation stays open', async () => {
+  const ctx = createContext();
+  ctx.dialogOpen = true;
+  installGlobals(ctx);
+  __test.clearStop();
+  // Nothing dismisses the dialog: the helper must not claim it closed.
+  ctx.document.body.onDispatch = null;
+
+  const message = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
+
+  assert.equal(ctx.okBtn.clicks, 0);
+  assert.equal(ctx.dialogOpen, true);
+  assert.match(message, /still open/i);
+});
+
+test('closeDeleteConfirmation is a no-op when no confirmation is open', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  __test.clearStop();
+
+  const message = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
+
+  assert.equal(message, null);
+  assert.equal(ctx.okBtn.clicks, 0);
+});
+
+// ---------------------------------------------------------------------------
 // inspectNativeRowDetails
 // ---------------------------------------------------------------------------
 
@@ -476,6 +526,51 @@ test('inspectNativeRowDetails throws when the update link is missing', async () 
   await assert.rejects(() => inspectNativeRowDetails('12', () => {}), /Update link for row #12 not found/);
 });
 
+test('inspectNativeRowDetails stops the batch when the detail popup refuses to close', async () => {
+  const ctx = createContext();
+  // Cancel does nothing and Escape is ignored: the popup stays on screen.
+  ctx.cancelBtn.onClick = null;
+  ctx.dateInput.onDispatch = null;
+  installGlobals(ctx);
+
+  await assert.rejects(
+    () => inspectNativeRowDetails('12', () => {}, { closeTimeoutMs: 100 }),
+    /detail popup is still open/
+  );
+  assert.equal(ctx.popupOpen, true);
+  assert.equal(
+    __test.stopChecksEnabled(),
+    true,
+    'the runner must not inherit disabled Stop checks from the cleanup phase'
+  );
+});
+
+test('closeOpenAdfDialogs still looks for a late dialog when the sync wait fails', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  __test.clearStop();
+  const messages = [];
+  // The bridge reports itself unavailable, so waitForAdfSync rejects, and ADF opens the entry
+  // dialog during that wait. The late-dialog check must run anyway.
+  ctx.onBridgeMessage = (message) => {
+    if (!message || message.type !== 'CHECK_ADF_SYNC') return message;
+    ctx.popupOpen = true;
+    return { source: 'duty-tracker-adf', type: 'ADF_SYNC_REPLY', id: message.id, synced: false, unavailable: true };
+  };
+
+  await closeOpenAdfDialogs((msg) => messages.push(msg), { closeTimeoutMs: 500 });
+
+  assert.ok(
+    messages.some((msg) => msg.includes('bridge is unavailable')),
+    'the sync failure is still reported: ' + messages.join(' | ')
+  );
+  assert.ok(
+    messages.includes('Closed a dialog that opened during Stop cleanup.'),
+    'a dialog that opened during the failed sync wait must still be dismissed: ' + messages.join(' | ')
+  );
+  assert.equal(ctx.popupOpen, false);
+});
+
 // ---------------------------------------------------------------------------
 // Abort-aware Stop behaviour
 // ---------------------------------------------------------------------------
@@ -489,6 +584,27 @@ test('beginMyhrOperation clears a Stop requested during a previous operation', (
 
   assert.equal(__test.isStopRequested(), false);
   assert.equal(__test.stopChecksEnabled(), true);
+});
+
+test('waitForAdfSync stops waiting when Stop cancels the pending bridge wait', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  __test.clearStop();
+  // A mute bridge holds every check for the full 1500 ms reply timeout.
+  ctx.window.postMessage = () => {};
+
+  const started = Date.now();
+  const pending = waitForAdfSync(20000);
+  // Let the first bridge check start (waitForAdfSync sleeps 120 ms first), then Stop.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  __test.requestStop();
+
+  await assert.rejects(pending, (err) => err && err.name === 'STOP_ABORT');
+  const elapsed = Date.now() - started;
+  assert.ok(
+    elapsed < 1000,
+    'Stop must cancel the bridge wait instead of awaiting its reply timeout (took ' + elapsed + 'ms)'
+  );
 });
 
 test('classifyFillFailure separates stop, post-OK unconfirmed and ordinary failures', () => {

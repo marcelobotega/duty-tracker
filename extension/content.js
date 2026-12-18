@@ -8,6 +8,7 @@
 
   let bridgeSeq = 0;
   const bridgePending = new Map();
+  const bridgeWaitCancellers = new Set();
 
   // True only inside the real extension page. Node unit tests set
   // globalThis.__DT_MYHR_TEST_MODE__ so importing this file never boots the UI.
@@ -45,20 +46,33 @@
   function checkAdfSynced() {
     return new Promise((resolve) => {
       const id = ++bridgeSeq;
-      const timer = setTimeout(() => {
+      let timer = null;
+      const finish = (reply) => {
+        if (timer) clearTimeout(timer);
+        timer = null;
         bridgePending.delete(id);
-        // A timeout is never "synced". Answering true there is what let a broken bridge look healthy.
-        resolve({ synced: false, unavailable: true });
-      }, 1500);
-      bridgePending.set(id, (reply) => {
-        clearTimeout(timer);
+        bridgeWaitCancellers.delete(cancel);
         resolve(reply);
-      });
+      };
+      // Stop cancels the wait instead of leaving the panel blocked for the full reply timeout.
+      const cancel = () => finish({ synced: false, unavailable: false, cancelled: true });
+      bridgeWaitCancellers.add(cancel);
+      timer = setTimeout(() => {
+        timer = null;
+        // A timeout is never "synced". Answering true there is what let a broken bridge look healthy.
+        finish({ synced: false, unavailable: true });
+      }, 1500);
+      bridgePending.set(id, finish);
       window.postMessage(
         { source: 'duty-tracker-ext', type: 'CHECK_ADF_SYNC', id },
         window.location.origin
       );
     });
+  }
+
+  function cancelBridgeWaits() {
+    bridgeWaitCancellers.forEach((cancel) => cancel());
+    bridgeWaitCancellers.clear();
   }
 
   const STOP_ABORT = 'STOP_ABORT';
@@ -94,7 +108,7 @@
   }
 
   // Reset returns rows to Pending, but an unconfirmed row may already exist in MyHR: keep it where
-  // the user left it until they reconcile the contribution by hand.
+  // the user left it until they reconcile the contribution by hand ("Mark checked").
   function resetRowsForRetry(rows) {
     (rows || []).forEach((row) => {
       if (row.status === 'unconfirmed') return;
@@ -108,6 +122,47 @@
   // per-row Add or a stale render) may hand it to Fill again.
   function withoutUnconfirmedRows(rows) {
     return (rows || []).filter((row) => row.status !== 'unconfirmed');
+  }
+
+  /** One contribution: plan, option, date and hours identify the same row in MyHR. */
+  function contributionKey(row) {
+    const candidate = row || {};
+    return [
+      normalizeText(candidate.plan),
+      normalizeText(candidate.optionLabel),
+      myhrDateToIso(candidate.myhrDate || candidate.date),
+      formatHours(candidate.hours),
+    ].join('|');
+  }
+
+  /**
+   * A fresh import replaces the queue, but a contribution left unconfirmed may already exist in
+   * MyHR. Pasting the same report again must not turn that contribution back into ordinary
+   * Pending work, or Fill and per-row Add would stage it a second time. Matching rows keep their
+   * unconfirmed state until the user reconciles them; unrelated rows load normally.
+   */
+  function mergeUnconfirmedRows(previousRows, importedRows) {
+    const unresolved = new Map();
+    (previousRows || []).forEach((row) => {
+      if (row.status !== 'unconfirmed') return;
+      unresolved.set(contributionKey(row), row);
+    });
+
+    return (importedRows || []).map((row) => {
+      const previous = unresolved.get(contributionKey(row));
+      if (!previous) return row;
+      row.status = 'unconfirmed';
+      row.error = previous.error || row.error;
+      return row;
+    });
+  }
+
+  /** The user checked MyHR: release one reconciled row back to ordinary Pending work. */
+  function reconcileRow(row) {
+    if (!row) return row;
+    row.status = 'pending';
+    row.error = null;
+    return row;
   }
 
   function throwIfAborted() {
@@ -198,6 +253,10 @@
     while (Date.now() - start < timeoutMs) {
       throwIfAborted();
       const reply = await checkAdfSynced();
+      // Stop can land during the bridge wait. Re-check before the reply is classified, so a
+      // cancelled wait never counts towards the unavailable streak.
+      throwIfAborted();
+      if (reply.cancelled) continue;
       if (reply.unavailable) {
         // A missing or mute bridge is not a green light: count it and stop after a short streak.
         consecutiveSynced = 0;
@@ -698,6 +757,12 @@
     );
   }
 
+  /** Every percentage an option label carries, as numbers, so `50%` never matches `150%`. */
+  function optionPercentages(text) {
+    const matches = normalizeText(text).match(/\d+(?:[.,]\d+)?\s*%/g) || [];
+    return matches.map((token) => Number(token.replace(/[^\d.,]/g, '').replace(',', '.')));
+  }
+
   function matchContributionOption(options, row) {
     const nonEmpty = options.filter((o) => o.value !== '' && normalizeText(o.text) !== '');
 
@@ -716,20 +781,22 @@
 
     if (row.isAllowanceEntry && row.allowancePercentage != null) {
       const pctNum = Number(row.allowancePercentage);
-      const pctToken = `${pctNum}%`;
-      const exactAll = nonEmpty.find((o) => {
+      const samePct = nonEmpty.filter((o) => optionPercentages(o.text).includes(pctNum));
+      const exactAll = samePct.find((o) => {
         const t = normalizeText(o.text);
-        return t.includes(pctToken) && (t.includes('overtime all') || t.includes('extra hours'));
+        return t.includes('overtime all') || t.includes('extra hours');
       });
       if (exactAll) return exactAll;
-      return nonEmpty.find((o) => normalizeText(o.text).includes(pctToken));
+      return samePct[0];
     }
 
-    const target = normalizeText(row.optionLabel || 'Overtime hours');
-    return (
-      nonEmpty.find((o) => normalizeText(o.text) === target) ||
-      nonEmpty.find((o) => normalizeText(o.text) === 'overtime hours')
-    );
+    // An explicit option is a contract: selecting base overtime instead would stage the wrong
+    // contribution. Only an import that omits the option may default to `Overtime hours`.
+    const explicit = normalizeText(row.optionLabel);
+    if (!explicit) {
+      return nonEmpty.find((o) => normalizeText(o.text) === 'overtime hours');
+    }
+    return nonEmpty.find((o) => normalizeText(o.text) === explicit);
   }
 
   function setSelectValue(selectEl, value) {
@@ -978,6 +1045,24 @@
     }
   }
 
+  // Escape dismisses ADF dialogs without applying their values, which is the only safe way to
+  // close a popup that offers no Cancel.
+  function pressEscapeKey(target) {
+    if (!target || typeof target.dispatchEvent !== 'function') return;
+    for (const type of ['keydown', 'keyup']) {
+      target.dispatchEvent(
+        new KeyboardEvent(type, {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }
+  }
+
   async function closeOpenAdfDialogs(log, { closeTimeoutMs = 6000 } = {}) {
     const wasEnabled = stopChecksEnabled;
     stopChecksEnabled = false;
@@ -992,20 +1077,6 @@
         if (planControl && isVisible(planControl)) return planControl;
         const cancel = findDialogCancelButton();
         return cancel && isVisible(cancel) ? cancel : null;
-      };
-      const pressEscape = (target) => {
-        for (const type of ['keydown', 'keyup']) {
-          target.dispatchEvent(
-            new KeyboardEvent(type, {
-              key: 'Escape',
-              code: 'Escape',
-              keyCode: 27,
-              which: 27,
-              bubbles: true,
-              cancelable: true,
-            })
-          );
-        }
       };
       // Clicking Cancel is a request, not proof. Only claim the dialog is gone once the element
       // that identified it has actually disappeared; otherwise the next Fill can reuse stale edits.
@@ -1028,7 +1099,7 @@
         }
         const target = dateInputFinder() || dialogEl;
         if (!target) return null;
-        pressEscape(target);
+        pressEscapeKey(target);
         return 'Dismissed';
       };
 
@@ -1041,7 +1112,12 @@
             : 'The half-filled MyHR dialog is still open. Close it in MyHR before filling another row.'
         );
       }
-      await waitForAdfSync(8000);
+      try {
+        await waitForAdfSync(8000);
+      } catch (err) {
+        // The sync verdict is for the log only: it must not skip the late-dialog check below.
+        log(`Cleanup note: ${err instanceof Error ? err.message : String(err)}`);
+      }
 
       // ADF can open the entry dialog after the sync settles. If nothing was visible when cleanup
       // started, look again so a late dialog is not left behind the idle panel.
@@ -1064,7 +1140,7 @@
     }
   }
 
-  async function inspectNativeRowDetails(afrrk, log) {
+  async function inspectNativeRowDetails(afrrk, log, { closeTimeoutMs = 6000 } = {}) {
     throwIfAborted();
     const updLink = document.querySelector(`[id$=":AT3:_ATp:table3:${afrrk}:cil1"]`);
     if (!updLink) throw new Error(`Update link for row #${afrrk} not found`);
@@ -1093,38 +1169,23 @@
     } else if (dateInputFinder()) {
       // Some row detail popups (e.g. table3:<n>:dialog1) only expose OK, which would
       // re-apply the values. Escape dismisses them without touching the data.
-      const escapeTarget = dateEl || document.body;
-      escapeTarget.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Escape',
-          code: 'Escape',
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
-      escapeTarget.dispatchEvent(
-        new KeyboardEvent('keyup', {
-          key: 'Escape',
-          code: 'Escape',
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
+      pressEscapeKey(dateEl || document.body);
     }
 
     if (dateInputFinder()) {
       try {
         await waitForElementGone(dateInputFinder, {
           label: `Row #${afrrk} detail popup`,
-          timeoutMs: 6000,
+          timeoutMs: closeTimeoutMs,
         });
         await waitForAdfSync();
       } catch {
-        log(`Note: row #${afrrk} detail popup stayed open; left it untouched.`);
+        // A popup still on screen would make the next inspection read this row's date and hours
+        // instead of the next row's. Stop the batch and let the user close it.
+        stopChecksEnabled = true;
+        throw new Error(
+          `Row #${afrrk} detail popup is still open. Close it in MyHR before reading another row.`
+        );
       }
     }
     stopChecksEnabled = true;
@@ -1194,6 +1255,38 @@
       throw new Error(`MyHR row #${afrrk} was still present after delete`);
     } finally {
       stopChecksEnabled = true;
+    }
+  }
+
+  /**
+   * Closes Delete's confirmation without clicking OK. Stop can land after the dialog opened, and
+   * leaving it on screen would let the next click confirm a delete the user stopped. Returns a
+   * warning only when the dialog is still open; post-OK verification never reaches this helper.
+   */
+  async function closeDeleteConfirmation({ closeTimeoutMs = 6000 } = {}) {
+    const dialogOpen = () => document.querySelector('[id$=":AT3:d3::ok"]');
+    if (!dialogOpen()) return null;
+
+    const wasEnabled = stopChecksEnabled;
+    stopChecksEnabled = false;
+    try {
+      const cancel = [':AT3:d3::cancel', ':AT3:d3::close']
+        .map((suffix) => document.querySelector(`[id$="${suffix}"]`))
+        .find((btn) => btn && isVisible(btn));
+      if (cancel) {
+        clickNative(cancel);
+      } else {
+        pressEscapeKey(document.body);
+      }
+      await waitForElementGone(dialogOpen, {
+        label: 'Delete Compensation dialog',
+        timeoutMs: closeTimeoutMs,
+      });
+      return null;
+    } catch {
+      return 'Delete was stopped, but the MyHR delete confirmation is still open. Close it in MyHR.';
+    } finally {
+      stopChecksEnabled = wasEnabled;
     }
   }
 
@@ -2019,7 +2112,15 @@
               delete state.rowCache[row.afrrk];
               saveRowCache(state.rowCache);
             } catch (err) {
-              setError(`Delete failed: ${err.message}`);
+              if (isStopAbort(err)) {
+                // Stop before OK leaves Delete's confirmation on screen: close that exact dialog
+                // without clicking OK, and tell the user if it refuses to go.
+                const warning = await closeDeleteConfirmation();
+                if (warning) setError(warning);
+                else addLog('Stopped by user; closed the MyHR delete confirmation.');
+              } else {
+                setError(`Delete failed: ${err.message}`);
+              }
             } finally {
               beginMyhrOperation();
               state.stopRequested = false;
@@ -2131,6 +2232,7 @@
           <td>
             <div class="actions-cell">
               <button class="sm" data-act="add-one" ${state.running || row.status === 'unconfirmed' ? 'disabled' : ''}${row.status === 'unconfirmed' ? ' title="Check MyHR first: this row may already be added"' : ''}>${row.status === 'added' ? 'Re-add' : 'Add'}</button>
+              ${row.status === 'unconfirmed' ? `<button class="sm" data-act="reconcile" ${state.running ? 'disabled' : ''} title="Only after you checked MyHR: release this row back to Pending">Mark checked</button>` : ''}
             </div>
           </td>
         `;
@@ -2148,6 +2250,21 @@
           if (row.status === 'unconfirmed') return;
           runFillRows([row]);
         });
+
+        const reconcileBtn = tr.querySelector('[data-act="reconcile"]');
+        if (reconcileBtn) {
+          reconcileBtn.addEventListener('click', () => {
+            if (state.running) return;
+            // Only the user can reconcile a contribution: after checking MyHR they release this
+            // row, which makes it fillable again. Nothing here decides it is safe automatically.
+            addLog(
+              `Marked ${row.myhrDate} (${row.optionLabel}) as checked in MyHR; it is Pending again.`
+            );
+            reconcileRow(row);
+            setError(null);
+            render();
+          });
+        }
 
         els.importTbody.appendChild(tr);
       });
@@ -2192,6 +2309,24 @@
       renderImportTab();
       syncStopButtons();
       schedulePanelHeight();
+    }
+
+    /**
+     * Both import handlers replace the queue the same way: the payload is already validated, and
+     * every contribution an earlier fill left unconfirmed keeps that state instead of coming back
+     * as fresh Pending work.
+     */
+    function loadImportedRows(rows, sourceLabel) {
+      state.rows = mergeUnconfirmedRows(state.rows, rows);
+      const kept = state.rows.filter((row) => row.status === 'unconfirmed').length;
+      state.showPaste = false;
+      addLog(`Loaded ${state.rows.length} row(s) from ${sourceLabel}.`);
+      if (kept > 0) {
+        addLog(
+          `${kept} unconfirmed row(s) stayed Unconfirmed: check MyHR, then use "Mark checked" before filling them.`
+        );
+      }
+      render();
     }
 
     async function runFillRows(toProcess) {
@@ -2330,10 +2465,12 @@
       const myGeneration = importGeneration;
       try {
         const text = await navigator.clipboard.readText();
-        // The read is async: a fill or another import may have started while it was pending.
-        if (state.running || myGeneration !== importGeneration) {
+        // The read is async: a later import already replaced the queue, so this answer is stale.
+        // Stay silent instead of reporting "Nothing was loaded" against the newer import.
+        if (myGeneration !== importGeneration) return;
+        if (state.running) {
           setError(
-            'A fill or another import started while the clipboard was being read. Nothing was loaded; try again when it finishes.'
+            'A fill started while the clipboard was being read. Nothing was loaded; try again when it finishes.'
           );
           return;
         }
@@ -2344,12 +2481,10 @@
           throw new Error(`Invalid JSON: ${err.message}`);
         }
         // Validate first: a bad payload leaves the current queue exactly as it was.
-        const rows = validateImportPayload(parsed);
-        state.rows = rows;
-        state.showPaste = false;
-        addLog(`Loaded ${state.rows.length} row(s) from clipboard JSON.`);
-        render();
+        loadImportedRows(validateImportPayload(parsed), 'clipboard JSON');
       } catch (err) {
+        // A late rejection from a superseded read is not this request's failure.
+        if (myGeneration !== importGeneration) return;
         setError(`Clipboard paste failed (try "Paste JSON"): ${err.message}`);
       }
     });
@@ -2397,11 +2532,7 @@
       }
       try {
         // Validate first: a bad payload leaves the current queue exactly as it was.
-        const rows = validateImportPayload(parsed);
-        state.rows = rows;
-        state.showPaste = false;
-        addLog(`Loaded ${state.rows.length} row(s) from pasted JSON.`);
-        render();
+        loadImportedRows(validateImportPayload(parsed), 'pasted JSON');
       } catch (err) {
         setError(err.message);
       }
@@ -2435,6 +2566,9 @@
       if (!state.running || abortRequested) return;
       abortRequested = true;
       state.stopRequested = true;
+      // A pre-OK bridge wait must not keep Stop pending for its full 1500 ms reply timeout.
+      // Post-OK confirmation deliberately runs to completion, so its waits are left alone.
+      if (stopChecksEnabled) cancelBridgeWaits();
       addLog('Stop requested; aborting after the current ADF step.');
       render();
     };
@@ -2477,6 +2611,7 @@
   const testHooks = {
     requestStop() {
       abortRequested = true;
+      cancelBridgeWaits();
     },
     clearStop() {
       abortRequested = false;
@@ -2524,12 +2659,16 @@
       reportToRows,
       matchPlanOption,
       matchContributionOption,
+      optionPercentages,
       // row filtering and counting
       importRowStatusBucket,
       matchesImportFiltersFor,
       getFillableRows,
       withoutUnconfirmedRows,
       resetRowsForRetry,
+      contributionKey,
+      mergeUnconfirmedRows,
+      reconcileRow,
       countImportStatuses,
       sumHoursByKind,
       // import payload validation
@@ -2542,11 +2681,14 @@
       getNativeRowKeysStrict,
       findDialogCancelButton,
       deleteNativeRow,
+      closeDeleteConfirmation,
       inspectNativeRowDetails,
       fillSingleRowInMyHr,
       closeOpenAdfDialogs,
       // async / abort plumbing
       abortableSleep: sleep,
+      waitForAdfSync,
+      cancelBridgeWaits,
       isStopAbort,
       isUnconfirmedError,
       classifyFillFailure,

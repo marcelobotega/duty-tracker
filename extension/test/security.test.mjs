@@ -19,6 +19,9 @@ const {
   validateImportPayload,
   parseImportDate,
   assertSafeNativeTarget,
+  contributionKey,
+  mergeUnconfirmedRows,
+  reconcileRow,
   PLAN_STANDBY,
   PLAN_OVERTIME,
 } = content;
@@ -402,6 +405,86 @@ test('resetRowsForRetry returns rows to Pending but preserves unconfirmed rows',
   assert.equal(rows[1].status, 'unconfirmed', 'Reset must not turn an unconfirmed row back into work');
   assert.equal(rows[1].error, 'Check MyHR first');
   assert.equal(rows[2].status, 'pending');
+});
+
+function importedRow(overrides = {}) {
+  return {
+    id: 'overtime-0-2026-01-07',
+    kind: 'overtime',
+    plan: PLAN_OVERTIME,
+    optionLabel: 'Overtime hours',
+    date: '2026-01-07',
+    myhrDate: '07-01-2026',
+    hours: '2.00',
+    selected: true,
+    status: 'pending',
+    error: null,
+    ...overrides,
+  };
+}
+
+test('contributionKey treats ISO and MyHR dates of the same contribution as equal', () => {
+  assert.equal(
+    contributionKey(importedRow()),
+    contributionKey(importedRow({ date: '07-01-2026', myhrDate: '07-01-2026' }))
+  );
+  assert.notEqual(contributionKey(importedRow()), contributionKey(importedRow({ hours: '4.00' })));
+  assert.notEqual(
+    contributionKey(importedRow()),
+    contributionKey(importedRow({ myhrDate: '08-01-2026' }))
+  );
+});
+
+test('mergeUnconfirmedRows keeps an unconfirmed contribution unconfirmed across a re-import', () => {
+  const previous = [importedRow({ status: 'unconfirmed', error: 'MyHR did not confirm a new row' })];
+  const merged = mergeUnconfirmedRows(previous, [importedRow()]);
+
+  assert.equal(merged[0].status, 'unconfirmed', 'a re-import must not make the contribution fillable again');
+  assert.equal(merged[0].error, 'MyHR did not confirm a new row');
+  assert.deepEqual(
+    getFillableRows(merged, {}),
+    [],
+    'Fill and per-row Add must still refuse the matching contribution'
+  );
+});
+
+test('mergeUnconfirmedRows loads unrelated contributions normally', () => {
+  const previous = [importedRow({ status: 'unconfirmed', error: 'Check MyHR first' })];
+  const merged = mergeUnconfirmedRows(previous, [
+    importedRow({ id: 'standby-0-2026-01-05', kind: 'standby', plan: PLAN_STANDBY, optionLabel: 'Monday - Saturday', myhrDate: '05-01-2026', hours: '24.00' }),
+    importedRow({ id: 'overtime-1-2026-01-08', myhrDate: '08-01-2026', hours: '1.50' }),
+  ]);
+
+  assert.deepEqual(
+    merged.map((row) => row.status),
+    ['pending', 'pending'],
+    'only the interrupted contribution is held back'
+  );
+  assert.equal(merged.length, 2, 'the import, not the old queue, decides which rows exist');
+});
+
+test('mergeUnconfirmedRows leaves the import untouched when nothing was unconfirmed', () => {
+  const previous = [importedRow({ status: 'error', error: 'boom' })];
+  const merged = mergeUnconfirmedRows(previous, [importedRow()]);
+  assert.equal(merged[0].status, 'pending');
+  assert.equal(merged[0].error, null);
+});
+
+test('mergeUnconfirmedRows tolerates missing queues', () => {
+  assert.deepEqual(mergeUnconfirmedRows(null, []), []);
+  assert.deepEqual(mergeUnconfirmedRows([], null), []);
+});
+
+test('reconcileRow is the explicit way back to Pending', () => {
+  const row = importedRow({ status: 'unconfirmed', error: 'Check MyHR first' });
+  reconcileRow(row);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.error, null);
+  assert.deepEqual(
+    getFillableRows([row], {}).map((entry) => entry.id),
+    [row.id],
+    'the user can fill the contribution again only after reconciling it'
+  );
 });
 
 test('validateImportPayload rejects a non-boolean isAllowanceEntry', () => {

@@ -28,6 +28,8 @@ The deliberate exception is documented in the file: `Test 1 row`, `Fill selected
 
 Rows are created in MyHR only when the suite exercises `Test 1 row`, `Fill selected`, per-row `Add`, or `CONFIG.runFullFill`. Set `cleanupAddedRows: true` to delete exactly those rows again at the end (tracked by `_afrrk`).
 
+`cleanupAddedRows: true` deletes only rows the suite could attribute to this run, so it does not currently guarantee a clean MyHR: if a fill stages a row and then fails its own check before the new `_afrrk` can be read, the step records that gap, the `cleanup` step fails instead of claiming success, and you must inspect MyHR and reconcile the remaining rows by hand before submitting anything. `pane1_reset_and_single_add` also clears every run-created row before it clicks `Reset`, so an earlier step cannot leave a row that the per-row `Add` would stage a second time.
+
 ## CONFIG flags
 
 ```js
@@ -50,15 +52,15 @@ const CONFIG = {
 | `log_toggle` | `Show log` / `Hide log`, left visible for diagnostics |
 | `collapse_expand` | `Collapse` (< 60px) and `Expand` |
 | `native_view_toggle` | `Show original MyHR view` / `Back to Duty Tracker view` |
-| `load_source` | `Paste JSON` fixture (the `Copy for MyHR` payload) |
+| `load_source` | `Paste JSON` fixture (the `Copy for MyHR` payload); waits for the panel to be idle and for the fixture's dates before any write step runs |
 | `filter_pills_and_select_all` | Standby, Overtime, select-all while filtered, Pending, Added, Error, All |
 | `show_processed_toggle` | Show/Hide Processed |
 | `test_1_row` | one ADF fill, Pane 1 Added count and Pane 2 New count increments |
 | `mid_row_stop` | Stop mid-run, `d2` closed, no stuck `Filling...`, log has `Stopped by user.` |
 | `pane2_edit_escape` | Pane 2 `Edit`, closes Oracle dialog with Escape |
 | `pane2_delete_verified` | Pane 2 `Delete`, row count decrements and `_afrrk` leaves `table3::db` (v0.3.3 ghost-row regression) |
-| `pane1_reset_and_single_add` | `Reset`, then per-row `Add` |
-| `read_hidden_if_unsynced` | `Read hidden dates & hours`, or pass with an `All details synced` note |
+| `pane1_reset_and_single_add` | clears every run-created row, then `Reset` and per-row `Add` |
+| `read_hidden_if_unsynced` | `Read hidden dates & hours`, or `skipped:` when every detail was already cached |
 | `paste_json` | 4-row payload loads cleanly |
 | `full_fill`, `cleanup` | only with the matching CONFIG flag |
 

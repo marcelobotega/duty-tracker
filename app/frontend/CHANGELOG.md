@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.1...v0.4.0) (2026-12-18)
+
+
+### Features
+
+* **app:** replace update-ready toast with a top banner ([#807](https://github.com/marcelorodrigo/duty-tracker/issues/807)) ([89aafc6](https://github.com/marcelorodrigo/duty-tracker/commit/89aafc6ff839400a72da588c79461a5717f9d707))
+
 ## [0.3.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.0...v0.3.1) (2026-12-18)
 
 

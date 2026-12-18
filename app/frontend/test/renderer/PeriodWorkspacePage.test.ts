@@ -316,14 +316,14 @@ describe('the period’s incidents', () => {
     )
 
     const { wrapper } = await mountWorkspace()
-    const row = wrapper.get(`[data-test="incident-row-${INCIDENT.id}"]`).element.closest('tr')
+    const card = wrapper.get(`[data-test="incident-row-${INCIDENT.id}"]`).element.closest('.app-incident-card')
 
-    expect(row?.textContent).toContain(INCIDENT.name)
-    expect(row?.textContent).toContain('7 Jan 2026 02:00 → 7 Jan 2026 04:00')
-    const overtime = row?.querySelector('[data-test="incident-overtime"]')
+    expect(card?.textContent).toContain(INCIDENT.name)
+    expect(card?.textContent).toContain('7 Jan 2026 02:00 → 7 Jan 2026 04:00')
+    const overtime = card?.querySelector('[data-test="incident-overtime"]')
 
     expect(overtime?.textContent).toBe('2h overtime + 2h 50% allowance')
-    // The cell truncates at one line, so the whole sentence is its tooltip.
+    // The card truncates the summary, so the whole sentence is its tooltip.
     expect(overtime?.getAttribute('title')).toBe('2h overtime + 2h 50% allowance')
 
     // The summary is the operation's answer for this incident, not a figure the window derived.
@@ -340,11 +340,11 @@ describe('the period’s incidents', () => {
     )
 
     const { wrapper } = await mountWorkspace()
-    const row = wrapper.get(`[data-test="incident-row-${INCIDENT.id}"]`).element.closest('tr')
+    const card = wrapper.get(`[data-test="incident-row-${INCIDENT.id}"]`).element.closest('.app-incident-card')
 
-    // The row is still there: the incident is logged, the calculation is what refuses to price it.
-    expect(row?.textContent).toContain(INCIDENT.name)
-    expect(row?.querySelector('[data-test="incident-overtime"]')?.textContent).toBe(
+    // The card is still there: the incident is logged, the calculation is what refuses to price it.
+    expect(card?.textContent).toContain(INCIDENT.name)
+    expect(card?.querySelector('[data-test="incident-overtime"]')?.textContent).toBe(
       'No overtime: every hour of this incident falls inside working hours.'
     )
   })

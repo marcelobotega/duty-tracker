@@ -116,13 +116,19 @@ everything else works the same.
 
 ## Testing
 
-Zero-dependency unit suite plus an OpenCode `browse` E2E suite. No `npm install`, no build step, so the extension stays a plain load-unpacked MV3 bundle.
+Zero-dependency unit suite, an ESLint pass and a Playwright browser smoke plus an OpenCode `browse` E2E suite. The shipped extension still has no build step and no runtime dependencies; `package.json` holds dev-only tooling.
 
 ```bash
 ./extension/test.sh
+pnpm --dir extension install --frozen-lockfile
+pnpm --dir extension exec eslint .
+pnpm --dir extension exec playwright install chromium
+node extension/test/browser/extension-smoke.mjs
 ```
 
-The command above assumes the repository root. From another directory use a path that is valid there, such as `../extension/test.sh` from `app/`, or the script's absolute path: the script resolves its own directory for its files, but the invocation path itself depends on where you run it. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js` with `node --check`, `safari/build.sh` with `bash -n`, then runs:
+`.github/workflows/extension-ci.yml` runs all of the above on `extension/**` changes. `./extension/test.sh` syntax-checks every `.js` outside `test/`, `safari/build.sh` with `bash -n`, parses `manifest.json`, runs the `node:test` suites and enforces a coverage floor (writes `extension/coverage/lcov.info`; the floor covers the Node-imported test surface, not the browser path).
+
+`./extension/test.sh` assumes the repository root. From another directory use a path that is valid there, such as `../extension/test.sh` from `app/`, or the script's absolute path: the script resolves its own directory for its files, but the invocation path itself depends on where you run it. It runs:
 
 - `test/manifest.test.mjs` - MV3 manifest shape, a semver version, the `storage` and `clipboardRead` permissions, the Firefox `browser_specific_settings.gecko` id and `strict_min_version`, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
 - `test/mapper.test.mjs` - `reportToRows` (full `OnCallPeriodReportResponse`, bare array, `SUNDAY_HOLIDAY` vs `WEEKDAY_SATURDAY`, allowances), plus `isoToMyhrDate`, `formatHours`, `allowanceOptionLabel`, `matchContributionOption` (no base-overtime substitution, exact allowance percentages) and the row filter/status-count helpers.
@@ -131,6 +137,8 @@ The command above assumes the repository root. From another directory use a path
 - `test/safari-build.test.mjs` - `safari/build.sh` exists, is executable, passes `bash -n`, documents every flag in `--help`, and drives `xcrun safari-web-extension-converter --macos-only --copy-resources` over exactly the four runtime files. The test never invokes `xcrun`, so it also runs on the Linux CI runner.
 
 Tests import `content.js` with `globalThis.__DT_MYHR_TEST_MODE__ = true`, which skips the panel mount, `MutationObserver` and `window` listeners. Browser runtime behaviour is unchanged: `content.js` resolves `globalThis.browser ?? globalThis.chrome` at call time, so the same file serves both stores.
+
+`test/browser/extension-smoke.mjs` loads the unpacked `extension/` in real Chromium through Playwright, serves `test/browser/fixture.html` at the real MyHR host URL so the manifest match fires, and checks the mounted panel, version badge, Paste JSON of the 4-row fixture, filter pills and collapse/expand. It never talks to Oracle and never clicks Save/Continue/Submit.
 
 ### E2E against a real MyHR tab
 

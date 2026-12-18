@@ -293,7 +293,7 @@ test('deleteNativeRow works when the delete dialog has no radio', async (t) => {
   assert.equal(ctx.okBtn.clicks, 1);
 });
 
-test('deleteNativeRow logs success only after the row key disappears on a later poll', async (t) => {
+test('deleteNativeRow logs success only after the row key disappears on a later poll', async () => {
   // Keep the row through the first confirmation read, then drop it: a "check once" regression
   // would fail here instead of passing on a row that was already gone before the first poll.
   const ctx = createContext({ removeRowOnOk: false, removeRowAfterReads: 2 });
@@ -311,7 +311,7 @@ test('deleteNativeRow logs success only after the row key disappears on a later 
   assert.equal(ctx.rowKeys.has('12'), false);
 });
 
-test('deleteNativeRow throws when the row key stays in table3::db and never logs success', async (t) => {
+test('deleteNativeRow throws when the row key stays in table3::db and never logs success', async () => {
   const ctx = createContext({ removeRowOnOk: false });
   installGlobals(ctx);
   const messages = [];
@@ -493,7 +493,7 @@ test('closeDeleteConfirmation is a no-op when no confirmation is open', async ()
 // inspectNativeRowDetails
 // ---------------------------------------------------------------------------
 
-test('inspectNativeRowDetails reads hidden date and hours via plain .click()', async (t) => {
+test('inspectNativeRowDetails reads hidden date and hours via plain .click()', async () => {
   const ctx = createContext();
   installGlobals(ctx);
   const messages = [];
@@ -506,7 +506,7 @@ test('inspectNativeRowDetails reads hidden date and hours via plain .click()', a
   assert.ok(messages.includes('Read row #12: date=05-01-2026, hours=8.00'));
 });
 
-test('inspectNativeRowDetails dismisses a popup that only exposes Escape', async (t) => {
+test('inspectNativeRowDetails dismisses a popup that only exposes Escape', async () => {
   const ctx = createContext({ hasCancelButton: false });
   installGlobals(ctx);
 

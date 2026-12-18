@@ -25,8 +25,8 @@ const (
 //
 // The macOS chrome uses Wails' MacTitleBarHiddenInset preset with a 44 pt invisible drag band,
 // which meets the 44 px CSS band at 1x. Accepted deviation (#742): the preset places the traffic
-// lights at 18/19 pt instead of Electron's 18/15 pt — 1 pt right and 4 pt lower. No private AppKit
-// traffic-light calls are used. The window stays hidden until the web view finishes loading.
+// lights 1 pt right and 4 pt lower than the 18/15 pt target. No private AppKit traffic-light calls
+// are used. The window stays hidden until the web view finishes loading.
 func WindowOptions(preference ThemePreference, systemDark bool) application.WebviewWindowOptions {
 	preference = NormalizeThemePreference(preference)
 

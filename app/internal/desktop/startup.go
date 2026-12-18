@@ -12,8 +12,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// DataDirectoryName is the folder inside the framework data-home path that holds the database,
-// matching the existing Electron userData directory so user data survives the migration.
+// DataDirectoryName is the folder inside the framework data-home path that holds the database. The
+// name is fixed so an existing installation keeps finding its data.
 const DataDirectoryName = "Duty Tracker"
 
 // DatabasePath appends Duty Tracker and the database file to the framework data-home path
@@ -106,7 +106,9 @@ type MainWindowHooks struct {
 // AttachMainWindowEvents subscribes the main window's focus and closing events.
 func AttachMainWindowEvents(window RuntimeWindow, hooks MainWindowHooks) func() {
 	if window == nil {
-		return func() {}
+		return func() {
+			// A nil window has nothing to unsubscribe.
+		}
 	}
 	stopFocus := window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
 		if hooks.OnFocus != nil {

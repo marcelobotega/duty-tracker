@@ -12,6 +12,7 @@ export interface SettingsPane {
   readonly name: string
   readonly label: string
   readonly icon: IconName
+  readonly updateReadyDot?: boolean
 }
 
 /**
@@ -27,7 +28,7 @@ export const DESTINATIONS: readonly Destination[] = [
 ]
 
 /**
- * The four panes Settings is made of (#676), in the order the sidebar lists them.
+ * The five panes Settings is made of (#676), in the order the sidebar lists them.
  *
  * One list, read by the sidebar navigation and by the layout that titles the pane, so a fifth pane
  * is one row here rather than an edit in every place that names them.
@@ -36,7 +37,8 @@ export const SETTINGS_PANES: readonly SettingsPane[] = [
   { name: 'settings-profile', label: 'Profile', icon: 'profile' },
   { name: 'settings-allowance', label: 'Allowance', icon: 'earnings' },
   { name: 'settings-feed', label: 'Calendar feed', icon: 'periodActive' },
-  { name: 'settings-data', label: 'Data', icon: 'database' }
+  { name: 'settings-data', label: 'Data', icon: 'database' },
+  { name: 'settings-updates', label: 'Updates', icon: 'update', updateReadyDot: true }
 ]
 
 /**

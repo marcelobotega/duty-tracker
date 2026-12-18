@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   setupReset: vi.fn(),
   themeGet: vi.fn(),
   themeSet: vi.fn(),
+  updatesStatus: vi.fn(),
+  updatesCheck: vi.fn(),
+  updatesApply: vi.fn(),
+  updatesSetAutomatic: vi.fn(),
   sidebarSet: vi.fn(),
   externalOpen: vi.fn(),
   clipboardWriteText: vi.fn(),
@@ -62,6 +66,12 @@ vi.mock(
       Reset: mocks.setupReset
     },
     ThemeService: { Get: mocks.themeGet, Set: mocks.themeSet },
+    UpdatesService: {
+      Status: mocks.updatesStatus,
+      Check: mocks.updatesCheck,
+      Apply: mocks.updatesApply,
+      SetAutomatic: mocks.updatesSetAutomatic
+    },
     SidebarService: { Set: mocks.sidebarSet },
     CompensationRateService: {
       List: mocks.ratesList,
@@ -167,13 +177,21 @@ describe('the Wails bridge adapter', () => {
       'profile',
       'setup',
       'sidebar',
-      'theme'
+      'theme',
+      'updates'
     ])
     expect(Object.keys(bridge.clock)).toEqual(['now'])
     expect(Object.keys(bridge.profile).sort()).toEqual(['create', 'delete', 'get', 'update'])
     expect(Object.keys(bridge.calendarFeed)).toEqual(['preview'])
     expect(Object.keys(bridge.setup).sort()).toEqual(['complete', 'reset', 'status'])
     expect(Object.keys(bridge.theme).sort()).toEqual(['get', 'set'])
+    expect(Object.keys(bridge.updates).sort()).toEqual([
+      'apply',
+      'check',
+      'on',
+      'setAutomatic',
+      'status'
+    ])
     expect(Object.keys(bridge.sidebar)).toEqual(['set'])
     expect(Object.keys(bridge.external)).toEqual(['open'])
     expect(Object.keys(bridge.clipboard)).toEqual(['writeText'])
@@ -211,6 +229,7 @@ describe('the Wails bridge adapter', () => {
     expect(Object.isFrozen(bridge.calendarFeed)).toBe(true)
     expect(Object.isFrozen(bridge.setup)).toBe(true)
     expect(Object.isFrozen(bridge.theme)).toBe(true)
+    expect(Object.isFrozen(bridge.updates)).toBe(true)
     expect(Object.isFrozen(bridge.sidebar)).toBe(true)
     expect(Object.isFrozen(bridge.external)).toBe(true)
     expect(Object.isFrozen(bridge.clipboard)).toBe(true)
@@ -229,6 +248,64 @@ describe('the Wails bridge adapter', () => {
       data: { now: '2026-01-05T00:30' }
     })
     expect(mocks.clockNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('subscribes to the typed app:update event through updates.on', () => {
+    const unsubscribe = vi.fn()
+    let dispatch: ((event: { data: unknown }) => void) | undefined
+    mocks.on.mockImplementation((eventName: string, callback: (event: { data: unknown }) => void) => {
+      expect(eventName).toBe('app:update')
+      dispatch = callback
+      return unsubscribe
+    })
+    const bridge = createWailsBridge()
+    const listener = vi.fn()
+    const stop = bridge.updates.on(listener)
+    const status = {
+      currentVersion: '1.0.0',
+      state: 'ready',
+      version: '1.2.0',
+      notes: '',
+      error: '',
+      automatic: true,
+      written: 0,
+      total: 0
+    }
+
+    dispatch?.({ data: status })
+    expect(listener).toHaveBeenCalledWith(status)
+    stop()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps update operations to their generated bindings', async () => {
+    const status = {
+      currentVersion: '1.0.0',
+      state: 'idle',
+      version: '',
+      notes: '',
+      error: '',
+      automatic: true,
+      written: 0,
+      total: 0
+    }
+    mocks.updatesStatus.mockResolvedValue(status)
+    mocks.updatesCheck.mockResolvedValue(undefined)
+    mocks.updatesApply.mockResolvedValue(undefined)
+    mocks.updatesSetAutomatic.mockResolvedValue({ automatic: false })
+    const bridge = createWailsBridge()
+
+    await expect(bridge.updates.status()).resolves.toEqual({ ok: true, data: status })
+    await expect(bridge.updates.check()).resolves.toEqual({ ok: true, data: undefined })
+    await expect(bridge.updates.apply()).resolves.toEqual({ ok: true, data: undefined })
+    await expect(bridge.updates.setAutomatic({ automatic: false })).resolves.toEqual({
+      ok: true,
+      data: { automatic: false }
+    })
+    expect(mocks.updatesStatus).toHaveBeenCalledTimes(1)
+    expect(mocks.updatesCheck).toHaveBeenCalledTimes(1)
+    expect(mocks.updatesApply).toHaveBeenCalledTimes(1)
+    expect(mocks.updatesSetAutomatic).toHaveBeenCalledWith({ automatic: false })
   })
 
   it('maps profile, setup, theme, sidebar, external and clipboard operations to their generated bindings', async () => {

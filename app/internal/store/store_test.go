@@ -109,8 +109,8 @@ func TestRowPlumbing(t *testing.T) {
 	}
 }
 
-func TestOpenStoreFixtureElectron011(t *testing.T) {
-	fixture, err := os.ReadFile("testdata/electron-0.1.11.db")
+func TestOpenStoreFixtureLegacyV3(t *testing.T) {
+	fixture, err := os.ReadFile("testdata/legacy-v3.db")
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}

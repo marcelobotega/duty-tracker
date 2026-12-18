@@ -17,12 +17,13 @@ const ROUTE_MAP: readonly { path: string, name: string, heading: string, text?: 
   // `Current` is the active-or-next period's workspace, so its heading is that period's range.
   { path: '/', name: 'current', heading: '5 Jan 2026 – 12 Jan 2026' },
   { path: '/periods', name: 'periods', heading: 'Periods' },
-  // `/settings` is the index redirect; the four panes are the reachable screens.
+  // `/settings` is the index redirect; the five panes are the reachable screens.
   // Each pane names itself: the sidebar says Settings, so the workspace's `h1` is the pane (#676).
   { path: '/settings/profile', name: 'settings-profile', heading: 'Profile', text: 'Working days' },
   { path: '/settings/allowance', name: 'settings-allowance', heading: 'Allowance', text: 'Time slot' },
   { path: '/settings/feed', name: 'settings-feed', heading: 'Calendar feed', text: 'Incident.io calendar feed URL' },
   { path: '/settings/data', name: 'settings-data', heading: 'Data', text: 'Start over' },
+  { path: '/settings/updates', name: 'settings-updates', heading: 'Updates', text: 'Current version' },
   // One workspace, one header: every segment renders the period's range as its title.
   { path: '/oncall/1', name: 'period', heading: '5 Jan 2026 – 12 Jan 2026' },
   { path: '/oncall/1/earnings', name: 'period-earnings', heading: '5 Jan 2026 – 12 Jan 2026' },

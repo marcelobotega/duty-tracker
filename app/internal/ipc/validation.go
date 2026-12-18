@@ -17,7 +17,7 @@ const overtimeDayTypeOptions = `Invalid option: expected one of "WEEKDAY"|"SATUR
 const requiredStringMessage = "Invalid input: expected string, received undefined"
 
 // validateProfileInput checks the wire shapes the contract promises; the domain rules run after in
-// the use case. It mirrors the Zod schema the Electron contract validated at this boundary.
+// the use case.
 func validateProfileInput(input contract.EngineerProfileInput) error {
 	var issues ValidationIssues
 
@@ -56,7 +56,7 @@ func validateProfileInput(input contract.EngineerProfileInput) error {
 }
 
 // validateCompensationRateInput checks the wire shapes the contract promises; the domain rules
-// run after in the use case. It mirrors the Zod schema the Electron contract validated here.
+// run after in the use case.
 func validateCompensationRateInput(input contract.CompensationRateInput) error {
 	var issues ValidationIssues
 

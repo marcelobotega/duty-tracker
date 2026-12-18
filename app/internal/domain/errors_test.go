@@ -59,91 +59,103 @@ func errorCases() []errorCase {
 func TestDomainErrors(t *testing.T) {
 	for _, tc := range errorCases() {
 		t.Run(tc.code+": "+tc.message, func(t *testing.T) {
-			var appErr *AppError
-			if !errors.As(tc.err, &appErr) {
-				t.Fatalf("%T is not an AppError", tc.err)
-			}
-			if appErr.Code != tc.code {
-				t.Errorf("Code = %q, want %q", appErr.Code, tc.code)
-			}
-			if appErr.Message != tc.message {
-				t.Errorf("Message = %q, want %q", appErr.Message, tc.message)
-			}
-			if tc.err.Error() != tc.message {
-				t.Errorf("Error() = %q, want %q", tc.err.Error(), tc.message)
-			}
+			assertDomainError(t, tc)
 		})
 	}
 
-	t.Run("keeps the protected rate id it exposes", func(t *testing.T) {
-		err := NewProtectedCompensationRateError(3)
-		if err.CompensationRateID != 3 {
-			t.Errorf("CompensationRateID = %d, want 3", err.CompensationRateID)
-		}
-	})
+	t.Run("keeps the protected rate id it exposes", keepsProtectedRateID)
+	t.Run("keeps the cause a parse failure carries", keepsParseCause)
+	t.Run("wraps field issues on input refusals", wrapsFieldIssues)
+	t.Run("serialises the wire shape {code, message, details} without the cause", serialisesWireShape)
+	t.Run("wraps validation issues as VALIDATION_FAILED", wrapsValidationIssues)
+}
 
-	t.Run("keeps the cause a parse failure carries", func(t *testing.T) {
-		cause := errors.New("unexpected end of file")
-		err := NewCalendarFeedParseError("Failed to parse calendar feed", cause)
-		if !errors.Is(err, cause) {
-			t.Errorf("errors.Is(err, cause) = false")
-		}
-		if err.Cause != cause {
-			t.Errorf("Cause = %v, want %v", err.Cause, cause)
-		}
-	})
+func assertDomainError(t *testing.T, tc errorCase) {
+	t.Helper()
 
-	t.Run("wraps field issues on input refusals", func(t *testing.T) {
-		err := NewInvalidProfileError("At least one working day must be specified", "workingDays")
-		if len(err.Details) != 1 || err.Details[0].Field != "workingDays" ||
-			err.Details[0].Message != "At least one working day must be specified" {
-			t.Errorf("Details = %+v", err.Details)
-		}
+	var appErr *AppError
+	if !errors.As(tc.err, &appErr) {
+		t.Fatalf("%T is not an AppError", tc.err)
+	}
+	if appErr.Code != tc.code {
+		t.Errorf("Code = %q, want %q", appErr.Code, tc.code)
+	}
+	if appErr.Message != tc.message {
+		t.Errorf("Message = %q, want %q", appErr.Message, tc.message)
+	}
+	if tc.err.Error() != tc.message {
+		t.Errorf("Error() = %q, want %q", tc.err.Error(), tc.message)
+	}
+}
 
-		rateErr := NewInvalidHourlyRateError("", "hourlyRate")
-		if rateErr.Message != "Hourly rate must be greater than 1" ||
-			len(rateErr.Details) != 1 || rateErr.Details[0].Field != "hourlyRate" ||
-			rateErr.Details[0].Message != rateErr.Message {
-			t.Errorf("hourly rate error = %+v", rateErr)
-		}
+func keepsProtectedRateID(t *testing.T) {
+	err := NewProtectedCompensationRateError(3)
+	if err.CompensationRateID != 3 {
+		t.Errorf("CompensationRateID = %d, want 3", err.CompensationRateID)
+	}
+}
 
-		details := []FieldIssue{{Field: "holidays.1.date", Message: "outside"}}
-		holidayErr := NewHolidayDateOutOfPeriodError("outside", details...)
-		if len(holidayErr.Details) != 1 || holidayErr.Details[0].Field != "holidays.1.date" {
-			t.Errorf("Details = %+v", holidayErr.Details)
-		}
-	})
+func keepsParseCause(t *testing.T) {
+	cause := errors.New("unexpected end of file")
+	err := NewCalendarFeedParseError("Failed to parse calendar feed", cause)
+	if !errors.Is(err, cause) {
+		t.Errorf("errors.Is(err, cause) = false")
+	}
+	if err.Cause != cause {
+		t.Errorf("Cause = %v, want %v", err.Cause, cause)
+	}
+}
 
-	t.Run("serialises the wire shape {code, message, details} without the cause", func(t *testing.T) {
-		issues := []FieldIssue{{Field: "workingDays", Message: "required"}}
-		err := NewInvalidProfileError("required", "workingDays")
-		err.Details = issues
-		payload, marshalErr := json.Marshal(err)
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-		if got := string(payload); got != `{"code":"INVALID_PROFILE","message":"required","details":[{"field":"workingDays","message":"required"}]}` {
-			t.Errorf("json = %s", got)
-		}
+func wrapsFieldIssues(t *testing.T) {
+	err := NewInvalidProfileError("At least one working day must be specified", "workingDays")
+	if len(err.Details) != 1 || err.Details[0].Field != "workingDays" ||
+		err.Details[0].Message != "At least one working day must be specified" {
+		t.Errorf("Details = %+v", err.Details)
+	}
 
-		plain := NewOnCallPeriodOverlapError()
-		payload, marshalErr = json.Marshal(plain)
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-		if got := string(payload); got != `{"code":"ON_CALL_PERIOD_OVERLAP","message":"The requested period overlaps with an existing on-call period."}` {
-			t.Errorf("json = %s", got)
-		}
-	})
+	rateErr := NewInvalidHourlyRateError("", "hourlyRate")
+	if rateErr.Message != "Hourly rate must be greater than 1" ||
+		len(rateErr.Details) != 1 || rateErr.Details[0].Field != "hourlyRate" ||
+		rateErr.Details[0].Message != rateErr.Message {
+		t.Errorf("hourly rate error = %+v", rateErr)
+	}
 
-	t.Run("wraps validation issues as VALIDATION_FAILED", func(t *testing.T) {
-		issue := FieldIssue{Field: "startDateTime", Message: "Expected a wall-clock YYYY-MM-DDTHH:MM"}
-		err := NewValidationError(issue)
-		if err.Code != "VALIDATION_FAILED" || err.Message != "The request did not pass validation." {
-			t.Errorf("validation error = %+v", err)
-		}
-		if len(err.Details) != 1 || err.Details[0] != issue {
-			t.Errorf("Details = %+v", err.Details)
-		}
-	})
+	details := []FieldIssue{{Field: "holidays.1.date", Message: "outside"}}
+	holidayErr := NewHolidayDateOutOfPeriodError("outside", details...)
+	if len(holidayErr.Details) != 1 || holidayErr.Details[0].Field != "holidays.1.date" {
+		t.Errorf("Details = %+v", holidayErr.Details)
+	}
+}
+
+func serialisesWireShape(t *testing.T) {
+	issues := []FieldIssue{{Field: "workingDays", Message: "required"}}
+	err := NewInvalidProfileError("required", "workingDays")
+	err.Details = issues
+	payload, marshalErr := json.Marshal(err)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	if got := string(payload); got != `{"code":"INVALID_PROFILE","message":"required","details":[{"field":"workingDays","message":"required"}]}` {
+		t.Errorf("json = %s", got)
+	}
+
+	plain := NewOnCallPeriodOverlapError()
+	payload, marshalErr = json.Marshal(plain)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	if got := string(payload); got != `{"code":"ON_CALL_PERIOD_OVERLAP","message":"The requested period overlaps with an existing on-call period."}` {
+		t.Errorf("json = %s", got)
+	}
+}
+
+func wrapsValidationIssues(t *testing.T) {
+	issue := FieldIssue{Field: "startDateTime", Message: "Expected a wall-clock YYYY-MM-DDTHH:MM"}
+	err := NewValidationError(issue)
+	if err.Code != "VALIDATION_FAILED" || err.Message != "The request did not pass validation." {
+		t.Errorf("validation error = %+v", err)
+	}
+	if len(err.Details) != 1 || err.Details[0] != issue {
+		t.Errorf("Details = %+v", err.Details)
+	}
 }

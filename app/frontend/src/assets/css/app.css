@@ -571,7 +571,7 @@ a.app-button {
 
 /* ---- ToastRegion / Toast ------------------------------------------------------------------ */
 
-/* The one loud surface: bottom end of the window, and only ever about a write. The part owns where
+/* The one loud surface: bottom end of the window, for a write or a ready update. The part owns where
    the region sits; this file owns how wide it is and what a toast looks like. */
 .app-toast-region {
   width: 320px;
@@ -620,6 +620,15 @@ a.app-button {
 }
 
 .app-toast__dismiss::before {
+  content: none;
+}
+
+.app-toast__action {
+  flex: none;
+  width: auto;
+}
+
+.app-toast__action::before {
   content: none;
 }
 
@@ -896,7 +905,30 @@ a.app-button {
 }
 
 .app-shell__footer-trigger {
+  position: relative;
   flex: 0 0 auto;
+}
+
+/* The update attention dot: a yellow marker on the gear trigger, the Updates menu row and the
+   Settings nav row while a staged update is ready to apply. */
+.app-notice-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--radius-full);
+  background: var(--update);
+}
+
+.app-shell__footer-dot {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+}
+
+.app-menu__item-dot,
+.app-source-list__dot {
+  margin-inline-start: auto;
 }
 
 /* The popup grows out of its trigger: from the bottom-start corner, rising the last 36 px into
@@ -1855,6 +1887,110 @@ a.app-button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.app-updates__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Release notes rendered by `utils/releaseNotes.ts`: the manifest's markdown subset, styled in
+   the same type ramp as the pane. */
+.app-release-notes {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  overflow-x: auto;
+}
+
+.app-release-notes > :first-child {
+  margin-top: 0;
+}
+
+.app-release-notes > :last-child {
+  margin-bottom: 0;
+}
+
+.app-release-notes p {
+  margin: 0 0 8px;
+}
+
+.app-release-notes h1,
+.app-release-notes h2,
+.app-release-notes h3 {
+  margin: 12px 0 6px;
+  font-weight: 600;
+  line-height: var(--text-14--line-height);
+}
+
+.app-release-notes h1 {
+  font-size: var(--text-15);
+}
+
+.app-release-notes h2,
+.app-release-notes h3 {
+  font-size: var(--text-14);
+}
+
+.app-release-notes ul,
+.app-release-notes ol {
+  margin: 4px 0 8px;
+  padding-inline-start: 22px;
+}
+
+.app-release-notes li {
+  margin: 2px 0;
+}
+
+.app-release-notes a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.app-release-notes code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+.app-release-notes pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  overflow-x: auto;
+}
+
+.app-release-notes pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.app-release-notes table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: var(--text-12);
+}
+
+.app-release-notes th,
+.app-release-notes td {
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.app-release-notes th {
+  background: var(--hover);
+  font-weight: 600;
 }
 
 /* The settings column: title and pane share one centred measure, so the heading never sits

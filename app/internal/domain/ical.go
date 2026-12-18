@@ -75,81 +75,101 @@ func newICSparseError(message string) error {
 // parseICS unfolds the content lines and builds the component tree. It rejects lines without a
 // colon and unbalanced BEGIN/END blocks the way ical.js's jCal parser does.
 func parseICS(ics string) (*icalComponent, error) {
-	lines := unfoldICalLines(ics)
-	var root *icalComponent
-	stack := make([]*icalComponent, 0)
-
-	for _, line := range lines {
+	parser := &icsParser{stack: make([]*icalComponent, 0)}
+	for _, line := range unfoldICalLines(ics) {
 		if line == "" {
 			continue
 		}
-
-		colon := findColonOutsideQuotes(line)
-		if colon < 0 {
-			return nil, newICSparseError(fmt.Sprintf("invalid line (no token \";\" or \":\") %q", line))
-		}
-
-		left := line[:colon]
-		value := line[colon+1:]
-		segments := splitOutsideQuotes(left, ';')
-		name := strings.ToLower(strings.TrimSpace(segments[0]))
-		if name == "" {
-			return nil, newICSparseError(fmt.Sprintf("invalid line (no token \";\" or \":\") %q", line))
-		}
-
-		if name == "begin" {
-			componentName := strings.ToLower(strings.TrimSpace(value))
-			component := &icalComponent{name: componentName}
-			if len(stack) == 0 {
-				if root != nil {
-					return nil, newICSparseError("unexpected component after the calendar root")
-				}
-				root = component
-			} else {
-				parent := stack[len(stack)-1]
-				component.parent = parent
-				parent.children = append(parent.children, component)
-			}
-			stack = append(stack, component)
-			continue
-		}
-
-		if name == "end" {
-			componentName := strings.ToLower(strings.TrimSpace(value))
-			if len(stack) == 0 || stack[len(stack)-1].name != componentName {
-				return nil, newICSparseError(fmt.Sprintf(
-					"invalid END:%s without a matching BEGIN",
-					strings.TrimSpace(value),
-				))
-			}
-			stack = stack[:len(stack)-1]
-			continue
-		}
-
-		if len(stack) == 0 {
-			return nil, newICSparseError(fmt.Sprintf("invalid line (no token \";\" or \":\") %q", line))
-		}
-
-		params, err := parseICalParams(segments[1:])
-		if err != nil {
+		if err := parser.readLine(line); err != nil {
 			return nil, err
 		}
-		current := stack[len(stack)-1]
-		current.properties = append(current.properties, icalProperty{
-			name:   name,
-			params: params,
-			value:  value,
-		})
 	}
 
-	if len(stack) != 0 {
+	if len(parser.stack) != 0 {
 		return nil, newICSparseError("invalid calendar: unterminated component")
 	}
-	if root == nil {
+	if parser.root == nil {
 		return nil, newICSparseError("invalid calendar: no component")
 	}
 
-	return root, nil
+	return parser.root, nil
+}
+
+type icsParser struct {
+	root  *icalComponent
+	stack []*icalComponent
+}
+
+func (p *icsParser) readLine(line string) error {
+	colon := findColonOutsideQuotes(line)
+	if colon < 0 {
+		return invalidICalLineError(line)
+	}
+
+	left := line[:colon]
+	value := line[colon+1:]
+	segments := splitOutsideQuotes(left, ';')
+	name := strings.ToLower(strings.TrimSpace(segments[0]))
+	if name == "" {
+		return invalidICalLineError(line)
+	}
+
+	switch name {
+	case "begin":
+		return p.beginComponent(value)
+	case "end":
+		return p.endComponent(value)
+	}
+	if len(p.stack) == 0 {
+		return invalidICalLineError(line)
+	}
+
+	params, err := parseICalParams(segments[1:])
+	if err != nil {
+		return err
+	}
+	current := p.stack[len(p.stack)-1]
+	current.properties = append(current.properties, icalProperty{
+		name:   name,
+		params: params,
+		value:  value,
+	})
+
+	return nil
+}
+
+func (p *icsParser) beginComponent(value string) error {
+	component := &icalComponent{name: strings.ToLower(strings.TrimSpace(value))}
+	if len(p.stack) == 0 {
+		if p.root != nil {
+			return newICSparseError("unexpected component after the calendar root")
+		}
+		p.root = component
+	} else {
+		parent := p.stack[len(p.stack)-1]
+		component.parent = parent
+		parent.children = append(parent.children, component)
+	}
+	p.stack = append(p.stack, component)
+
+	return nil
+}
+
+func (p *icsParser) endComponent(value string) error {
+	componentName := strings.ToLower(strings.TrimSpace(value))
+	if len(p.stack) == 0 || p.stack[len(p.stack)-1].name != componentName {
+		return newICSparseError(fmt.Sprintf(
+			"invalid END:%s without a matching BEGIN",
+			strings.TrimSpace(value),
+		))
+	}
+	p.stack = p.stack[:len(p.stack)-1]
+
+	return nil
+}
+
+func invalidICalLineError(line string) error {
+	return newICSparseError(fmt.Sprintf("invalid line (no token \";\" or \":\") %q", line))
 }
 
 func unfoldICalLines(ics string) []string {
@@ -271,38 +291,7 @@ func parseICALTimeValue(raw string, params map[string]string) (icalTime, error) 
 	}
 
 	if match := icalDateTimePattern.FindStringSubmatch(value); match != nil {
-		year, _ := strconv.Atoi(match[1])
-		month, _ := strconv.Atoi(match[2])
-		day, _ := strconv.Atoi(match[3])
-		hour, _ := strconv.Atoi(match[4])
-		minute, _ := strconv.Atoi(match[5])
-		second := 0
-		if match[6] != "" {
-			second, _ = strconv.Atoi(match[6])
-		}
-
-		date, err := NewLocalDate(year, month, day)
-		if err != nil {
-			return icalTime{}, err
-		}
-		timeOfDay, err := NewLocalTime(hour, minute, second, "")
-		if err != nil {
-			return icalTime{}, err
-		}
-
-		var zone *time.Location
-		switch {
-		case match[7] == "Z":
-			zone = time.UTC
-		case params["tzid"] != "":
-			location, err := time.LoadLocation(params["tzid"])
-			if err != nil {
-				return icalTime{}, fmt.Errorf("unknown timezone %q: %w", params["tzid"], err)
-			}
-			zone = location
-		}
-
-		return icalTime{date: date, time: timeOfDay, zone: zone}, nil
+		return parseICALDateTimeMatch(match, params)
 	}
 
 	if valueType == "DATE-TIME" || valueType != "" {
@@ -314,6 +303,48 @@ func parseICALTimeValue(raw string, params map[string]string) (icalTime, error) 
 	}
 
 	return icalTime{}, fmt.Errorf("invalid date or date-time %q", raw)
+}
+
+func parseICALDateTimeMatch(match []string, params map[string]string) (icalTime, error) {
+	year, _ := strconv.Atoi(match[1])
+	month, _ := strconv.Atoi(match[2])
+	day, _ := strconv.Atoi(match[3])
+	hour, _ := strconv.Atoi(match[4])
+	minute, _ := strconv.Atoi(match[5])
+	second := 0
+	if match[6] != "" {
+		second, _ = strconv.Atoi(match[6])
+	}
+
+	date, err := NewLocalDate(year, month, day)
+	if err != nil {
+		return icalTime{}, err
+	}
+	timeOfDay, err := NewLocalTime(hour, minute, second, "")
+	if err != nil {
+		return icalTime{}, err
+	}
+	zone, err := icalTimeZone(match[7] == "Z", params["tzid"])
+	if err != nil {
+		return icalTime{}, err
+	}
+
+	return icalTime{date: date, time: timeOfDay, zone: zone}, nil
+}
+
+func icalTimeZone(utc bool, tzid string) (*time.Location, error) {
+	switch {
+	case utc:
+		return time.UTC, nil
+	case tzid != "":
+		location, err := time.LoadLocation(tzid)
+		if err != nil {
+			return nil, fmt.Errorf("unknown timezone %q: %w", tzid, err)
+		}
+		return location, nil
+	default:
+		return nil, nil
+	}
 }
 
 func parseICALDate(value string) (icalTime, error) {

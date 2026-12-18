@@ -2,12 +2,10 @@ package golden
 
 import (
 	"encoding/json"
-	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/marcelorodrigo/duty-tracker/app/internal/contract"
-	"github.com/marcelorodrigo/duty-tracker/app/internal/domain"
 	"github.com/shopspring/decimal"
 )
 
@@ -105,49 +103,17 @@ func TestOvertimeGoldenFixturesReplay(t *testing.T) {
 
 	for _, tc := range overtimeCases {
 		t.Run("reproduces "+tc.fixture, func(t *testing.T) {
-			fixture := readFixture(t, tc.fixture)
-			data, err := replayFixture(t, fixture)
-
-			if fixture.Expected.Status < 400 {
-				if err != nil {
-					t.Fatalf("replay failed: %v", err)
-				}
-				actual, ok := data.(contract.OvertimeEntries)
-				if !ok {
-					t.Fatalf("data = %T, want contract.OvertimeEntries", data)
-				}
-				expected := expectedOvertimeEntries(t, fixture.Expected.Body)
-				if !reflect.DeepEqual(actual, expected) {
-					t.Fatalf("actual = %+v\nexpected = %+v", actual, expected)
-				}
-
-				return
-			}
-
-			if err == nil {
-				t.Fatalf("%s recorded a refusal, but the operation answered %+v", tc.fixture, data)
-			}
-
-			var body struct {
-				Detail string `json:"detail"`
-			}
-			if err := json.Unmarshal(fixture.Expected.Body, &body); err != nil {
-				t.Fatalf("decode expected refusal: %v", err)
-			}
-
-			var appErr *domain.AppError
-			if !errors.As(err, &appErr) {
-				t.Fatalf("err = %T (%v), want *domain.AppError", err, err)
-			}
-			if appErr.Code != string(tc.code) {
-				t.Errorf("code = %q, want %q", appErr.Code, tc.code)
-			}
-			if appErr.Message != body.Detail {
-				t.Errorf("message = %q, want %q", appErr.Message, body.Detail)
-			}
-			if len(appErr.Details) != 0 {
-				t.Errorf("details = %+v, want none", appErr.Details)
-			}
+			replayGoldenFixture(t, tc.fixture, tc.code, "", assertOvertimeResponse)
 		})
 	}
+}
+
+func assertOvertimeResponse(t *testing.T, fixture goldenFixture, data any) {
+	t.Helper()
+
+	actual, ok := data.(contract.OvertimeEntries)
+	if !ok {
+		t.Fatalf("data = %T, want contract.OvertimeEntries", data)
+	}
+	assertGoldenEqual(t, actual, expectedOvertimeEntries(t, fixture.Expected.Body))
 }

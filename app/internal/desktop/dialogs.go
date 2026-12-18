@@ -24,8 +24,8 @@ type DialogButton struct {
 	Cancel  bool
 }
 
-// DialogRequest is the app-level dialog shape. Electron's `message` becomes Title (the alert
-// headline) and `detail` becomes Message (the informative text).
+// DialogRequest is the app-level dialog shape: Title is the alert headline and Message the
+// informative text.
 type DialogRequest struct {
 	Kind    DialogKind
 	Title   string
@@ -132,8 +132,8 @@ func wailsMessageDialog(app *application.App, kind DialogKind) *application.Mess
 	}
 }
 
-// applyDialogRequest maps the Electron-style title/message pair and button flags onto a Wails
-// MessageDialog. Production calls it from WailsDialogPresenter.
+// applyDialogRequest maps the title/message pair and button flags onto a Wails MessageDialog.
+// Production calls it from WailsDialogPresenter.
 func applyDialogRequest(dialog *application.MessageDialog, request DialogRequest, onButton func(index int)) {
 	request = request.Normalized()
 	dialog.SetTitle(request.Title).SetMessage(request.Message)

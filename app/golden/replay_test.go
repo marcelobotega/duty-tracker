@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -108,6 +109,94 @@ func readFixture(t *testing.T, name string) goldenFixture {
 	}
 
 	return fixture
+}
+
+// replayGoldenFixture runs one table fixture and checks either its success payload or its refusal.
+func replayGoldenFixture(
+	t *testing.T,
+	fixtureName string,
+	wantCode contract.ErrorCode,
+	wantField string,
+	checkResponse func(t *testing.T, fixture goldenFixture, data any),
+) {
+	t.Helper()
+
+	fixture := readFixture(t, fixtureName)
+	data, err := replayFixture(t, fixture)
+
+	if fixture.Expected.Status >= 400 {
+		assertGoldenRefusal(t, fixtureName, wantCode, wantField, fixture, data, err)
+		return
+	}
+
+	if err != nil {
+		t.Fatalf("replay failed: %v", err)
+	}
+	if string(fixture.Expected.Body) == "null" {
+		if data != nil {
+			t.Fatalf("data = %v, want nil for a no-content response", data)
+		}
+		return
+	}
+
+	checkResponse(t, fixture, data)
+}
+
+func assertGoldenRefusal(
+	t *testing.T,
+	fixtureName string,
+	wantCode contract.ErrorCode,
+	wantField string,
+	fixture goldenFixture,
+	data any,
+	err error,
+) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatalf("%s recorded a refusal, but the operation answered %+v", fixtureName, data)
+	}
+
+	var body struct {
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(fixture.Expected.Body, &body); err != nil {
+		t.Fatalf("decode expected refusal: %v", err)
+	}
+
+	var appErr *domain.AppError
+	if !errors.As(err, &appErr) {
+		t.Fatalf("err = %T (%v), want *domain.AppError", err, err)
+	}
+	if string(appErr.Code) != string(wantCode) {
+		t.Errorf("code = %q, want %q", appErr.Code, wantCode)
+	}
+	if appErr.Message != body.Detail {
+		t.Errorf("message = %q, want %q", appErr.Message, body.Detail)
+	}
+	assertGoldenDetails(t, appErr.Details, wantField, body.Detail)
+}
+
+func assertGoldenDetails(t *testing.T, details []domain.FieldIssue, wantField, detail string) {
+	t.Helper()
+
+	if wantField == "" {
+		if len(details) != 0 {
+			t.Errorf("details = %+v, want none", details)
+		}
+		return
+	}
+	if len(details) != 1 || details[0].Field != wantField || details[0].Message != detail {
+		t.Errorf("details = %+v, want field %q with message %q", details, wantField, detail)
+	}
+}
+
+func assertGoldenEqual(t *testing.T, actual, expected any) {
+	t.Helper()
+
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("actual = %+v\nexpected = %+v", actual, expected)
+	}
 }
 
 // harness holds the real store and the services the golden fixtures currently replay through.
@@ -238,94 +327,137 @@ func (h *harness) request(t *testing.T, fixture goldenFixture) (any, error) {
 	if err != nil {
 		t.Fatalf("decode fixture path %q: %v", fixture.Request.Path, err)
 	}
-	path := parsed.Path
-	method := fixture.Request.Method
 
-	if path == "/api/v1/profile" {
+	switch {
+	case parsed.Path == "/api/v1/profile":
 		return h.profileRequest(t, fixture)
+	case hasRoutePrefix(parsed.Path, "/api/v1/compensation-rates"):
+		return h.rateRequest(t, parsed, fixture)
+	case hasRoutePrefix(parsed.Path, "/api/v1/oncall-periods"):
+		return h.periodRequest(t, parsed, fixture)
+	case hasRoutePrefix(parsed.Path, "/api/v1/incidents"):
+		return h.incidentRequest(t, parsed, fixture)
+	default:
+		return unroutedFixture(t, fixture)
 	}
-	if path == "/api/v1/compensation-rates" && method == "GET" {
-		return h.rates.List(pageQueryFromURL(parsed))
-	}
-	if path == "/api/v1/compensation-rates" && method == "POST" {
-		return h.rates.Create(rateInputFromFixture(t, fixture.Request.Body))
-	}
-	if match := oneRatePattern.FindStringSubmatch(path); match != nil {
-		id, _ := strconv.Atoi(match[1])
-		if method == "PUT" {
-			return h.rates.Update(rateEditFromFixture(t, id, fixture.Request.Body))
+}
+
+func hasRoutePrefix(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+func unroutedFixture(t *testing.T, fixture goldenFixture) (any, error) {
+	t.Helper()
+	t.Fatalf("fixture asks for %s %s, which this replay does not route",
+		fixture.Request.Method, fixture.Request.Path)
+
+	return nil, nil
+}
+
+func (h *harness) rateRequest(t *testing.T, parsed *url.URL, fixture goldenFixture) (any, error) {
+	method := fixture.Request.Method
+	if parsed.Path == "/api/v1/compensation-rates" {
+		switch method {
+		case "GET":
+			return h.rates.List(pageQueryFromURL(parsed))
+		case "POST":
+			return h.rates.Create(rateInputFromFixture(t, fixture.Request.Body))
 		}
-		if method == "DELETE" {
+	}
+	if match := oneRatePattern.FindStringSubmatch(parsed.Path); match != nil {
+		id, _ := strconv.Atoi(match[1])
+		switch method {
+		case "PUT":
+			return h.rates.Update(rateEditFromFixture(t, id, fixture.Request.Body))
+		case "DELETE":
 			return nil, h.rates.Delete(contract.CompensationRateDeleteRequest{ID: id})
 		}
 	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func (h *harness) periodRequest(t *testing.T, parsed *url.URL, fixture goldenFixture) (any, error) {
+	path := parsed.Path
+	method := fixture.Request.Method
+
 	if path == "/api/v1/oncall-periods" && method == "GET" {
 		return h.periods.List(pageQueryFromURL(parsed))
 	}
 	if path == "/api/v1/oncall-periods" && method == "POST" {
-		var input contract.NewOnCallPeriod
-		if len(fixture.Request.Body) > 0 {
-			if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-				t.Fatalf("decode period request: %v", err)
-			}
-		}
+		input := decodeOptionalBody[contract.NewOnCallPeriod](t, fixture.Request.Body, "period request")
 		return h.periods.Create(input)
 	}
 	if match := onePeriodPattern.FindStringSubmatch(path); match != nil {
-		id, _ := strconv.Atoi(match[1])
-		switch method {
-		case "GET":
-			return h.periods.Get(contract.OnCallPeriodRequest{ID: id})
-		case "PUT":
-			var input contract.OnCallPeriodUpdate
-			if len(fixture.Request.Body) > 0 {
-				if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-					t.Fatalf("decode period update request: %v", err)
-				}
-			}
-			input.ID = id
-			return h.periods.Update(input)
-		case "DELETE":
-			return nil, h.periods.Delete(contract.OnCallPeriodRequest{ID: id})
-		}
+		return h.periodDetailRequest(t, match[1], method, fixture)
 	}
 	if match := periodHolidaysPattern.FindStringSubmatch(path); match != nil {
-		id, _ := strconv.Atoi(match[1])
-		if method == "GET" {
-			return h.holidays.GetHolidays(contract.HolidayPeriodRequest{ID: id})
-		}
-		if method == "PUT" {
-			var holidays []contract.Holiday
-			if len(fixture.Request.Body) > 0 {
-				if err := unmarshalUseNumber(fixture.Request.Body, &holidays); err != nil {
-					t.Fatalf("decode holidays request: %v", err)
-				}
-			}
-			return h.holidays.ReplaceHolidays(contract.HolidaySetRequest{ID: id, Holidays: holidays})
-		}
+		return h.periodHolidayRequest(t, match[1], method, fixture)
 	}
 	if match := periodCalculationPattern.FindStringSubmatch(path); match != nil {
-		id, _ := strconv.Atoi(match[1])
-		request := contract.OnCallPeriodRequest{ID: id}
-		switch {
-		case method == "POST" && match[2] == "calculate":
-			return h.calculations.Calculate(request)
-		case method == "GET" && match[2] == "earnings":
-			return h.calculations.GetEarnings(request)
-		case method == "GET" && match[2] == "report":
-			return h.calculations.GetReport(request)
-		}
+		return h.periodCalculationRequest(t, match[1], match[2], method, fixture)
 	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func (h *harness) periodDetailRequest(t *testing.T, rawID, method string, fixture goldenFixture) (any, error) {
+	id, _ := strconv.Atoi(rawID)
+	switch method {
+	case "GET":
+		return h.periods.Get(contract.OnCallPeriodRequest{ID: id})
+	case "PUT":
+		input := decodeOptionalBody[contract.OnCallPeriodUpdate](t, fixture.Request.Body, "period update request")
+		input.ID = id
+		return h.periods.Update(input)
+	case "DELETE":
+		return nil, h.periods.Delete(contract.OnCallPeriodRequest{ID: id})
+	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func (h *harness) periodHolidayRequest(t *testing.T, rawID, method string, fixture goldenFixture) (any, error) {
+	id, _ := strconv.Atoi(rawID)
+	if method == "GET" {
+		return h.holidays.GetHolidays(contract.HolidayPeriodRequest{ID: id})
+	}
+	if method == "PUT" {
+		holidays := decodeOptionalBody[[]contract.Holiday](t, fixture.Request.Body, "holidays request")
+		return h.holidays.ReplaceHolidays(contract.HolidaySetRequest{ID: id, Holidays: holidays})
+	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func (h *harness) periodCalculationRequest(
+	t *testing.T,
+	rawID, action, method string,
+	fixture goldenFixture,
+) (any, error) {
+	id, _ := strconv.Atoi(rawID)
+	request := contract.OnCallPeriodRequest{ID: id}
+	switch {
+	case method == "POST" && action == "calculate":
+		return h.calculations.Calculate(request)
+	case method == "GET" && action == "earnings":
+		return h.calculations.GetEarnings(request)
+	case method == "GET" && action == "report":
+		return h.calculations.GetReport(request)
+	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func (h *harness) incidentRequest(t *testing.T, parsed *url.URL, fixture goldenFixture) (any, error) {
+	path := parsed.Path
+	method := fixture.Request.Method
+
 	if path == "/api/v1/incidents" && method == "GET" {
 		return h.incidents.List(incidentListQueryFromURL(parsed))
 	}
 	if path == "/api/v1/incidents" && method == "POST" {
-		var input contract.IncidentLogRequest
-		if len(fixture.Request.Body) > 0 {
-			if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-				t.Fatalf("decode incident log request: %v", err)
-			}
-		}
+		input := decodeOptionalBody[contract.IncidentLogRequest](t, fixture.Request.Body, "incident log request")
 		return h.incidents.Log(input)
 	}
 	if match := incidentCalculationPattern.FindStringSubmatch(path); match != nil && method == "POST" {
@@ -333,28 +465,39 @@ func (h *harness) request(t *testing.T, fixture goldenFixture) (any, error) {
 		return h.incidents.Calculate(contract.IncidentRequest{ID: id})
 	}
 	if match := oneIncidentPattern.FindStringSubmatch(path); match != nil {
-		id, _ := strconv.Atoi(match[1])
-		switch method {
-		case "GET":
-			return h.incidents.Get(contract.IncidentRequest{ID: id})
-		case "PUT":
-			var input contract.IncidentUpdate
-			if len(fixture.Request.Body) > 0 {
-				if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-					t.Fatalf("decode incident update request: %v", err)
-				}
-			}
-			input.ID = id
-			return h.incidents.Update(input)
-		case "DELETE":
-			return nil, h.incidents.Delete(contract.IncidentRequest{ID: id})
-		}
+		return h.incidentDetailRequest(t, match[1], method, fixture)
 	}
 
-	t.Fatalf("fixture asks for %s %s, which this replay does not route",
-		method, fixture.Request.Path)
+	return unroutedFixture(t, fixture)
+}
 
-	return nil, nil
+func (h *harness) incidentDetailRequest(t *testing.T, rawID, method string, fixture goldenFixture) (any, error) {
+	id, _ := strconv.Atoi(rawID)
+	switch method {
+	case "GET":
+		return h.incidents.Get(contract.IncidentRequest{ID: id})
+	case "PUT":
+		input := decodeOptionalBody[contract.IncidentUpdate](t, fixture.Request.Body, "incident update request")
+		input.ID = id
+		return h.incidents.Update(input)
+	case "DELETE":
+		return nil, h.incidents.Delete(contract.IncidentRequest{ID: id})
+	}
+
+	return unroutedFixture(t, fixture)
+}
+
+func decodeOptionalBody[T any](t *testing.T, raw json.RawMessage, label string) T {
+	t.Helper()
+	var input T
+	if len(raw) == 0 {
+		return input
+	}
+	if err := unmarshalUseNumber(raw, &input); err != nil {
+		t.Fatalf("decode %s: %v", label, err)
+	}
+
+	return input
 }
 
 func (h *harness) profileRequest(t *testing.T, fixture goldenFixture) (any, error) {
@@ -364,20 +507,10 @@ func (h *harness) profileRequest(t *testing.T, fixture goldenFixture) (any, erro
 	case "GET":
 		return h.profile.Get()
 	case "POST":
-		var input givenProfile
-		if len(fixture.Request.Body) > 0 {
-			if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-				t.Fatalf("decode profile request: %v", err)
-			}
-		}
+		input := decodeOptionalBody[givenProfile](t, fixture.Request.Body, "profile request")
 		return h.profile.Create(profilePayload(input))
 	case "PUT":
-		var input givenProfile
-		if len(fixture.Request.Body) > 0 {
-			if err := unmarshalUseNumber(fixture.Request.Body, &input); err != nil {
-				t.Fatalf("decode profile request: %v", err)
-			}
-		}
+		input := decodeOptionalBody[givenProfile](t, fixture.Request.Body, "profile request")
 		return h.profile.Update(profilePayload(input))
 	case "DELETE":
 		return nil, h.profile.Delete()

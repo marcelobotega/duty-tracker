@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.0...v0.2.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** leave Settings only in the sidebar footer ([#793](https://github.com/marcelorodrigo/duty-tracker/issues/793)) ([53d9028](https://github.com/marcelorodrigo/duty-tracker/commit/53d9028464de8a0f7614bb7f7709e04425d81d92))
+
 ## [0.2.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.12...v0.2.0) (2026-12-18)
 
 

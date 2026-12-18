@@ -38,15 +38,15 @@ afterEach(() => {
 /**
  * The shell (#608): the window's frame, not a screen. The header, its theme button and its settings
  * button are gone — the source list is the only navigation — and the three things the contract fixes
- * are the three destinations, the empty title-bar band and the one toast region.
+ * are the two stateless destinations, the empty title-bar band and the one toast region.
  */
 describe('the shell', () => {
-  it('offers exactly the three stateless destinations', async () => {
+  it('offers exactly the two stateless destinations', async () => {
     const { wrapper } = await mountApp()
     const rows = wrapper.findAll('.app-source-list a')
 
-    expect(rows.map((row) => row.text())).toEqual(['Current', 'Periods', 'Settings'])
-    expect(rows.map((row) => row.attributes('href'))).toEqual(['/', '/periods', '/settings'])
+    expect(rows.map((row) => row.text())).toEqual(['Current', 'Periods'])
+    expect(rows.map((row) => row.attributes('href'))).toEqual(['/', '/periods'])
   })
 
   it('marks the destination the window is on', async () => {
@@ -88,8 +88,8 @@ describe('the shell', () => {
     expect(band.element.contains(toggle.element)).toBe(false)
     expect(toggle.attributes('aria-controls')).toBe('app-sidebar')
     expect(wrapper.find('.app-shell > header').exists()).toBe(false)
-    // The header's two buttons left with it: Settings is a destination, and the theme is a Settings
-    // control, not a window button.
+    // The header's two buttons left with it: Settings lives in the sidebar footer, and the theme is
+    // a Settings control, not a window button.
     expect(wrapper.find('a[aria-label="Settings"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label^="Switch to "]').exists()).toBe(false)
   })

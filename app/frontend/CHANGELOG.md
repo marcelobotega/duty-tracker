@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.1...v0.2.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** open incident edit from the incident name ([#794](https://github.com/marcelorodrigo/duty-tracker/issues/794)) ([0fc5b6b](https://github.com/marcelorodrigo/duty-tracker/commit/0fc5b6bf1cf868a40471dc53da320b7859046f1b))
+
 ## [0.2.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.0...v0.2.1) (2026-12-18)
 
 

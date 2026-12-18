@@ -216,7 +216,9 @@ builds read the signed manifest from the static `updates` branch (overridable wi
 `WAILS_STATIC_MANIFEST_URL` repository variable), because GitHub's release-download redirect drops
 the query parameters; before publishing, the release workflow verifies the static endpoint
 preserves them. Manifest
-schema version 1 carries `version`, `channel`, `publishedAt` and `artifacts[]`; the
+schema version 1 carries `version`, `channel`, `notes`, `publishedAt` and `artifacts[]`; `notes`
+is the tag's release body (release-please's changelog-derived notes, or GitHub-generated notes for
+a hand-cut tag) so the built-in update window shows the release notes; the
 `darwin`/`arm64` artifact carries `url`, `filename`, `size`, `digestAlgo: "sha512"`, base64 SHA-512
 `digest`, `signatureAlgo: "ed25519ph"` and the base64 Ed25519ph signature over the digest bytes.
 Verification is fail-closed using the PKIX PEM public key embedded in the Go binary from

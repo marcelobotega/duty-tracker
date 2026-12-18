@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@lucide/vue':
-        specifier: ^1.92.0
-        version: 1.92.0(vue@3.5.47(typescript@6.0.3))
+        specifier: ^1.93.0
+        version: 1.93.0(vue@3.5.47(typescript@6.0.3))
       '@pinia/colada':
         specifier: ^2.0.3
         version: 2.0.3(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))
@@ -413,8 +413,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lucide/vue@1.92.0':
-    resolution: {integrity: sha512-g37eh1FB/kEze7/wMzWtlugd/sbYkFN2mvSMARAP+ecpo0PdzA2MnazH/9VoE1kp01nedh4Nc5OYnbMGSO689Q==}
+  '@lucide/vue@1.93.0':
+    resolution: {integrity: sha512-HAXDK6MXfZ7LZHb/+7U+ILW9u6fbupeJY+gjXE4welm8mJqSK5ahlmOok+9jmCxCLVchJc6ZnYlY8UcysAduUw==}
     peerDependencies:
       vue: '>=3.0.1'
 
@@ -2103,7 +2103,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lucide/vue@1.92.0(vue@3.5.47(typescript@6.0.3))':
+  '@lucide/vue@1.93.0(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       vue: 3.5.47(typescript@6.0.3)
 

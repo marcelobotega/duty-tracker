@@ -34,7 +34,7 @@
     "verify": "node ../scripts/verify.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "^1.92.0",
+    "@lucide/vue": "^1.93.0",
     "@pinia/colada": "^2.0.3",
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/vue": "^0.1.0-beta.25",

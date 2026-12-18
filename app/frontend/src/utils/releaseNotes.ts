@@ -113,7 +113,7 @@ function readTable(lines: string[], start: number): Block | null {
     index += 1
   }
 
-  return { html: `<table>${rows.map(rowHtml).join('')}</table>`, next: index }
+  return { html: `<table>${rows.map((row, index) => rowHtml(row, index)).join('')}</table>`, next: index }
 }
 
 function rowHtml(row: string, index: number): string {

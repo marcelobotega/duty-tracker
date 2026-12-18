@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.12...v0.2.0) (2026-12-18)
+
+
+### Features
+
+* **app:** add Wails v3 skeleton beside Electron ([#774](https://github.com/marcelorodrigo/duty-tracker/issues/774)) ([5c1ab51](https://github.com/marcelorodrigo/duty-tracker/commit/5c1ab51839ca83b134d22954adabb89c9d47f3f0))
+* **app:** port the backend to Go and Wails bindings ([#787](https://github.com/marcelorodrigo/duty-tracker/issues/787)) ([eb259b5](https://github.com/marcelorodrigo/duty-tracker/commit/eb259b5eabf156522dea29e8c96cac0abee20181))
+* **app:** switch build, verify and CI to Wails and delete Electron ([#788](https://github.com/marcelorodrigo/duty-tracker/issues/788)) ([6fce8b2](https://github.com/marcelorodrigo/duty-tracker/commit/6fce8b274de72bbae98a9fea090f4737392c0b62))
+
 ## [0.1.12](https://github.com/marcelorodrigo/duty-tracker/compare/v0.1.11...v0.1.12) (2026-12-18)
 
 

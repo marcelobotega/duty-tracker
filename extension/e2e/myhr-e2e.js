@@ -191,6 +191,21 @@
       btn.click();
       return { ok: true, label, count: rows.length };
     },
+    deleteRowByAfrrk: function (args) {
+      // One lookup and one click: the row and its button can never drift apart between two calls.
+      const host = document.getElementById('duty-tracker-myhr-host');
+      const sr = host && host.shadowRoot;
+      if (!sr) return { ok: false, reason: 'panel not mounted' };
+      const row = sr.querySelector(
+        '#myhr-tbody tr[data-afrrk="' + String(args.afrrk) + '"]'
+      );
+      if (!row) return { ok: false, reason: 'no Pane 2 row for _afrrk #' + args.afrrk };
+      const btn = row.querySelector('[data-act="delete"]');
+      if (!btn) return { ok: false, reason: 'row #' + args.afrrk + ' has no delete action' };
+      if (btn.disabled) return { ok: false, reason: 'row #' + args.afrrk + ' delete is disabled' };
+      btn.click();
+      return { ok: true, afrrk: String(args.afrrk) };
+    },
     setPasteValue: function (json) {
       const host = document.getElementById('duty-tracker-myhr-host');
       const sr = host && host.shadowRoot;
@@ -251,6 +266,12 @@
   async function oracleKeys() {
     const keys = await inPage(FX.oracleKeys);
     return Array.isArray(keys) ? keys.map(String) : [];
+  }
+
+  /** Like oracleKeys(), but answers null when `table3::db` is gone rather than "no rows". */
+  async function oracleKeysStrict() {
+    const keys = await inPage(FX.oracleKeys);
+    return Array.isArray(keys) ? keys.map(String) : null;
   }
 
   async function waitIdle(timeoutMs) {
@@ -759,26 +780,13 @@
     );
     const targetKey = String(runCreated[0]);
 
-    const targetIndex = await inPage((args) => {
-      const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-      const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
-        tr.querySelector('[data-act="delete"]')
-      );
-      const wanted = rows.findIndex((tr) => tr.getAttribute('data-afrrk') === String(args.afrrk));
-      return wanted;
-    }, { afrrk: targetKey });
-
+    // One in-page call matches the exact row and clicks its button, so the row cannot drift
+    // between a lookup and a separate click.
+    const clicked = await inPage(FX.deleteRowByAfrrk, { afrrk: targetKey });
     must(
-      targetIndex >= 0,
-      'Pane 2 has no row for run-created _afrrk #' + targetKey + ' (delete not attempted)'
+      clicked && clicked.ok,
+      'Delete click failed: ' + (clicked ? clicked.reason : 'no result')
     );
-
-    const clicked = await inPage(FX.clickRowAction, {
-      tbody: '#myhr-tbody',
-      action: '[data-act="delete"]',
-      index: targetIndex,
-    });
-    must(clicked && clicked.ok, 'Delete click failed: ' + (clicked ? clicked.reason : 'no result'));
 
     try {
       await until(
@@ -794,7 +802,9 @@
       );
     }
 
-    const keysAfter = await oracleKeys();
+    // A vanished table is not "the row was removed": the whole table3::db must still be there.
+    const keysAfter = await oracleKeysStrict();
+    must(keysAfter !== null, 'table3::db disappeared during the delete; removal is unconfirmed');
     const removed = diffKeys(keysBefore, keysAfter);
     must(keysAfter.length === keysBefore.length - 1, 'table3::db key count ' + keysBefore.length + '->' + keysAfter.length);
     must(removed.length === 1, 'expected exactly 1 removed _afrrk, got ' + removed.length);
@@ -993,23 +1003,13 @@
         const before = await snap();
         if (before.myhrNewCount === 0) break;
 
-        // Strict: only a row this run created, matched by its recorded _afrrk.
+        // Strict: only a row this run created, matched by its recorded _afrrk, clicked in one call.
         const targetKey = String(extras[0]);
-        const targetIndex = await inPage((args) => {
-          const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
-          const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
-            tr.querySelector('[data-act="delete"]')
-          );
-          return rows.findIndex((tr) => tr.getAttribute('data-afrrk') === String(args.afrrk));
-        }, { afrrk: targetKey });
-        must(targetIndex >= 0, 'cleanup has no Pane 2 row for _afrrk #' + targetKey);
-
-        const clicked = await inPage(FX.clickRowAction, {
-          tbody: '#myhr-tbody',
-          action: '[data-act="delete"]',
-          index: targetIndex,
-        });
-        if (!clicked || !clicked.ok) break;
+        const clicked = await inPage(FX.deleteRowByAfrrk, { afrrk: targetKey });
+        must(
+          clicked && clicked.ok,
+          'cleanup delete failed: ' + (clicked ? clicked.reason : 'no result')
+        );
 
         try {
           await until(
@@ -1022,11 +1022,11 @@
           break;
         }
         deleted += 1;
+        // Only keys this run's add steps recorded stay eligible: a baseline diff would make an
+        // unrelated row deletable during cleanup.
         run.addedKeys.delete(targetKey);
-        const after = await oracleKeys();
-        after.forEach((key) => {
-          if (run.baselineKeys.indexOf(key) < 0) run.addedKeys.add(key);
-        });
+        const after = await oracleKeysStrict();
+        must(after !== null, 'table3::db disappeared during cleanup; removal is unconfirmed');
       }
 
       const remaining = (await oracleKeys()).filter((key) => run.addedKeys.has(key));

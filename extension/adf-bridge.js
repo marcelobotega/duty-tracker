@@ -10,15 +10,19 @@
     }
   }
 
-  // Fail closed: without a real verdict the answer is "not synced", never "synced".
+  // Fail closed: without a real boolean verdict the answer is "not synced, unavailable", never
+  // "synced". A method that answers something truthy but not a boolean is not a verdict.
   function isAdfSynced(page) {
     try {
-      if (typeof page.isSynchronizedWithServer === 'function') {
-        return Boolean(page.isSynchronizedWithServer());
+      if (typeof page.isSynchronizedWithServer !== 'function') {
+        return null;
       }
-      return false;
+
+      const verdict = page.isSynchronizedWithServer();
+
+      return typeof verdict === 'boolean' ? verdict : null;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -39,7 +43,9 @@
       id: data.id,
     };
 
-    if (!page) {
+    const synced = page === null ? null : isAdfSynced(page);
+
+    if (synced === null) {
       window.postMessage(
         { ...reply, synced: false, unavailable: true },
         window.location.origin
@@ -47,6 +53,6 @@
       return;
     }
 
-    window.postMessage({ ...reply, synced: isAdfSynced(page) }, window.location.origin);
+    window.postMessage({ ...reply, synced }, window.location.origin);
   });
 })();

@@ -267,6 +267,73 @@ test('validateImportPayload accepts a bare array of custom rows', () => {
   assert.equal(rows[1].plan, PLAN_OVERTIME);
 });
 
+test('validateImportPayload skips a midnight "0.0000" standby line and imports the rest', () => {
+  const rows = validateImportPayload({
+    periodId: 1,
+    standbyLines: [
+      standby('2026-12-06', '0.0000'),
+      standby('2026-12-07', '7.0000'),
+      standby('2026-12-08', '15.0000'),
+    ],
+    overtimeLines: [],
+  });
+
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.map((row) => row.date),
+    ['2026-12-07', '2026-12-08']
+  );
+  assert.equal(
+    rows.some((row) => row.hours === '0.00'),
+    false,
+    'a zero-hour handover day must not become a MyHR row'
+  );
+});
+
+test('validateImportPayload rejects a payload whose standby lines are all zero hours', () => {
+  assert.throws(
+    () =>
+      validateImportPayload({
+        standbyLines: [standby('2026-12-06', '0.0000')],
+        overtimeLines: [],
+      }),
+    /Invalid import payload: the payload has no rows with hours above zero/
+  );
+});
+
+test('validateImportPayload rejects a boolean hours field instead of coercing it', () => {
+  assert.throws(
+    () => validateImportPayload([{ date: '2026-12-07', hours: true }]),
+    /row 1 has invalid hours "true"/
+  );
+  assert.throws(
+    () =>
+      validateImportPayload({
+        standbyLines: [standby('2026-12-07', false)],
+        overtimeLines: [],
+      }),
+    /standbyLines\[0\] has invalid hours "false"/
+  );
+});
+
+test('validateImportPayload rejects a non-boolean isAllowanceEntry', () => {
+  assert.throws(
+    () =>
+      validateImportPayload({
+        standbyLines: [],
+        overtimeLines: [
+          {
+            date: '2026-12-07',
+            hours: 4,
+            isAllowanceEntry: 'false',
+            allowancePercentage: null,
+          },
+        ],
+      }),
+    /overtimeLines\[0\] has invalid isAllowanceEntry "false" \(expected a boolean\)/
+  );
+});
+
 test('parseImportDate accepts real dates and rejects impossible ones', () => {
   assert.equal(parseImportDate('2026-12-07'), '2026-12-07');
   assert.equal(parseImportDate('07-12-2026'), '2026-12-07');
@@ -319,6 +386,16 @@ test('assertSafeNativeTarget rejects any label starting with Save, Continue or S
       () => assertSafeNativeTarget(fakeTarget({ text: label })),
       /Refusing to click/,
       `${label} leads with a committing control`
+    );
+  }
+});
+
+test('assertSafeNativeTarget rejects labels with trailing punctuation', () => {
+  for (const label of ['Continue…', 'Save!', 'Submit.']) {
+    assert.throws(
+      () => assertSafeNativeTarget(fakeTarget({ text: label })),
+      /Refusing to click/,
+      `${label} is a committing control even with punctuation`
     );
   }
 });

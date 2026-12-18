@@ -111,8 +111,9 @@
       .replace(/'/g, '&#39;');
   }
 
-  // MyHR's Save, Continue and Submit are the user's decisions, never ours.
-  const UNSAFE_NATIVE_TARGET = /(^|\s)(save|continue|submit)(\s|$)/i;
+  // MyHR's Save, Continue and Submit are the user's decisions, never ours. \b also catches the
+  // labels ADF writes with trailing punctuation, such as `Continue…` or `Save!`.
+  const UNSAFE_NATIVE_TARGET = /\b(save|continue|submit)\b/i;
 
   function nativeLabelText(el) {
     if (!el) return '';
@@ -128,7 +129,7 @@
     const match = UNSAFE_NATIVE_TARGET.exec(nativeLabelText(el));
     if (match) {
       throw new Error(
-        `Refusing to click "${match[2]}": MyHR Save, Continue and Submit are never clicked automatically`
+        `Refusing to click "${match[1]}": MyHR Save, Continue and Submit are never clicked automatically`
       );
     }
     return el;
@@ -360,6 +361,8 @@
     const overtimeLines = Array.isArray(data?.overtimeLines) ? data.overtimeLines : [];
 
     standbyLines.forEach((line, idx) => {
+      // A midnight handover arrives as "0.0000": no hours means no MyHR row for that day.
+      if (Number(line.hours) === 0) return;
       const isSundayHoliday = line.rateType === 'SUNDAY_HOLIDAY';
       rows.push({
         id: `standby-${idx}-${line.date}`,
@@ -487,13 +490,41 @@
     }
   }
 
-  function requireRowHours(item, where) {
-    const hours = Number(item.hours);
-    if (!Number.isFinite(hours) || hours <= 0) {
+  function requireRowHours(item, where, { allowZero = false } = {}) {
+    const raw = item.hours;
+    const isNumber = typeof raw === 'number';
+    const isNumericText = typeof raw === 'string' && raw.trim() !== '';
+
+    // A boolean or an object must never reach Number(): `true` would become 1 hour.
+    if (!isNumber && !isNumericText) {
       throw invalidPayload(
-        `${where} has invalid hours "${String(item.hours ?? '')}" (expected a number greater than 0)`
+        `${where} has invalid hours "${String(raw ?? '')}" (expected a number or a numeric string)`
       );
     }
+
+    const hours = Number(raw);
+    if (!Number.isFinite(hours) || (allowZero ? hours < 0 : hours <= 0)) {
+      throw invalidPayload(
+        `${where} has invalid hours "${String(raw)}" (expected ${
+          allowZero ? 'zero or a positive number' : 'a number greater than 0'
+        })`
+      );
+    }
+  }
+
+  /**
+   * The rows `reportToRows` builds, refusing a payload that ends up with nothing to import. That
+   * happens when every standby line is a zero-hour midnight handover: a valid report, but there is
+   * no row to add in MyHR, and an empty queue would look like a successful load.
+   */
+  function mapValidatedRows(data) {
+    const rows = reportToRows(data);
+
+    if (rows.length === 0) {
+      throw invalidPayload('the payload has no rows with hours above zero');
+    }
+
+    return rows;
   }
 
   /**
@@ -517,7 +548,7 @@
         requireRowHours(item, where);
       });
 
-      return reportToRows(data);
+      return mapValidatedRows(data);
     }
 
     if (!isPlainObject(data)) {
@@ -538,7 +569,9 @@
         const where = `standbyLines[${idx}]`;
         requireRowObject(line, where);
         requireRowDate(line, where);
-        requireRowHours(line, where);
+        // A midnight handover is a real line at "0.0000": it is skipped when the rows are built,
+        // but it is still a valid number, never a negative or a malformed value.
+        requireRowHours(line, where, { allowZero: true });
         if (!STANDBY_RATE_TYPES.has(line.rateType)) {
           throw invalidPayload(
             `${where} has unknown rateType "${String(line.rateType ?? '')}" (expected WEEKDAY_SATURDAY or SUNDAY_HOLIDAY)`
@@ -553,6 +586,12 @@
         requireRowObject(line, where);
         requireRowDate(line, where);
         requireRowHours(line, where);
+        // `"false"` must not coerce to true: the flag decides whether a percentage is required.
+        if (line.isAllowanceEntry !== undefined && typeof line.isAllowanceEntry !== 'boolean') {
+          throw invalidPayload(
+            `${where} has invalid isAllowanceEntry "${String(line.isAllowanceEntry)}" (expected a boolean)`
+          );
+        }
         if (line.isAllowanceEntry === true) {
           const pct = Number(line.allowancePercentage);
           if (
@@ -567,7 +606,7 @@
       });
     }
 
-    return reportToRows(data);
+    return mapValidatedRows(data);
   }
 
   function countImportStatuses(rows) {
@@ -1157,6 +1196,10 @@
       error: null,
       logs: [],
     };
+
+    // Bumped on every fill start and every import attempt: a clipboard read that lands after
+    // either one is stale and must not replace the queue.
+    let importGeneration = 0;
 
     function addLog(msg) {
       const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -1981,6 +2024,7 @@
       abortRequested = false;
       stopChecksEnabled = true;
       state.showLogs = true;
+      importGeneration += 1;
       render();
 
       try {
@@ -2087,8 +2131,17 @@
         return;
       }
       setError(null);
+      importGeneration += 1;
+      const myGeneration = importGeneration;
       try {
         const text = await navigator.clipboard.readText();
+        // The read is async: a fill or another import may have started while it was pending.
+        if (state.running || myGeneration !== importGeneration) {
+          setError(
+            'A fill or another import started while the clipboard was being read. Nothing was loaded; try again when it finishes.'
+          );
+          return;
+        }
         let parsed;
         try {
           parsed = JSON.parse(text);
@@ -2139,6 +2192,7 @@
         return;
       }
       setError(null);
+      importGeneration += 1;
       let parsed;
       try {
         parsed = JSON.parse(els.pasteInput.value);

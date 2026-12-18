@@ -69,7 +69,8 @@ export function useMyhrCopy() {
     try {
       await call(() => api().clipboard.writeText({ text: armedAtStart.json }))
     } catch (error) {
-      if (owner !== ownerAtStart) {
+      // A late failure from a previous period stays silent too, not only a late success.
+      if (owner !== ownerAtStart || armed.value !== armedAtStart) {
         return
       }
       reportFailure(error, 'Could not copy the report')

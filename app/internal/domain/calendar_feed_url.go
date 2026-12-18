@@ -15,6 +15,8 @@ const AllowedCalendarFeedHost = "app.incident.io"
 
 const calendarFeedURLField = "calendarFeedUrl"
 
+const calendarFeedInvalidURLMessage = "Calendar feed URL is not a valid URL"
+
 var (
 	calendarFeedSchemePattern    = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*):`)
 	calendarFeedAuthorityPattern = regexp.MustCompile(`(?i)^https://`)
@@ -38,7 +40,7 @@ func ValidateCalendarFeedURL(rawURL string) error {
 	}
 
 	if containsWhitespace(rawURL) {
-		return refuseCalendarFeedURL("Calendar feed URL is not a valid URL")
+		return refuseCalendarFeedURL(calendarFeedInvalidURLMessage)
 	}
 
 	schemeMatch := calendarFeedSchemePattern.FindStringSubmatch(rawURL)
@@ -48,17 +50,17 @@ func ValidateCalendarFeedURL(rawURL string) error {
 
 	// Require an explicit authority; otherwise URL parsing may treat the address as opaque.
 	if !calendarFeedAuthorityPattern.MatchString(rawURL) {
-		return refuseCalendarFeedURL("Calendar feed URL is not a valid URL")
+		return refuseCalendarFeedURL(calendarFeedInvalidURLMessage)
 	}
 
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return refuseCalendarFeedURL("Calendar feed URL is not a valid URL")
+		return refuseCalendarFeedURL(calendarFeedInvalidURLMessage)
 	}
 
 	host := stripHostBrackets(parsed.Hostname())
 	if host == "" {
-		return refuseCalendarFeedURL("Calendar feed URL is not a valid URL")
+		return refuseCalendarFeedURL(calendarFeedInvalidURLMessage)
 	}
 
 	if isPrivateOrLocalhost(host) {

@@ -106,7 +106,9 @@ type MainWindowHooks struct {
 // AttachMainWindowEvents subscribes the main window's focus and closing events.
 func AttachMainWindowEvents(window RuntimeWindow, hooks MainWindowHooks) func() {
 	if window == nil {
-		return func() {}
+		return func() {
+			// A nil window has nothing to unsubscribe.
+		}
 	}
 	stopFocus := window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
 		if hooks.OnFocus != nil {

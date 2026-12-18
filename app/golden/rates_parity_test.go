@@ -1,13 +1,10 @@
 package golden
 
 import (
-	"encoding/json"
-	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/marcelorodrigo/duty-tracker/app/internal/contract"
-	"github.com/marcelorodrigo/duty-tracker/app/internal/domain"
 )
 
 type ratesCase struct {
@@ -53,69 +50,20 @@ func TestRatesGoldenFixturesReplay(t *testing.T) {
 
 	for _, tc := range ratesCases {
 		t.Run("reproduces "+tc.fixture, func(t *testing.T) {
-			fixture := readFixture(t, tc.fixture)
-			data, err := replayFixture(t, fixture)
-
-			if fixture.Expected.Status < 400 {
-				if err != nil {
-					t.Fatalf("replay failed: %v", err)
-				}
-				if string(fixture.Expected.Body) == "null" {
-					if data != nil {
-						t.Fatalf("data = %v, want nil for a no-content response", data)
-					}
-					return
-				}
-
-				switch actual := data.(type) {
-				case contract.CompensationRateList:
-					expected := expectedRateList(t, fixture.Expected.Body)
-					if !reflect.DeepEqual(actual, expected) {
-						t.Fatalf("actual = %+v\nexpected = %+v", actual, expected)
-					}
-				case contract.CompensationRateResponse:
-					expected := expectedRateResponse(t, fixture.Expected.Body)
-					if !reflect.DeepEqual(actual, expected) {
-						t.Fatalf("actual = %+v\nexpected = %+v", actual, expected)
-					}
-				default:
-					t.Fatalf("data = %T, want a rate response or page", data)
-				}
-
-				return
-			}
-
-			if err == nil {
-				t.Fatalf("%s recorded a refusal, but the operation answered %+v", tc.fixture, data)
-			}
-
-			var body struct {
-				Detail string `json:"detail"`
-			}
-			if err := json.Unmarshal(fixture.Expected.Body, &body); err != nil {
-				t.Fatalf("decode expected refusal: %v", err)
-			}
-
-			var appErr *domain.AppError
-			if !errors.As(err, &appErr) {
-				t.Fatalf("err = %T (%v), want *domain.AppError", err, err)
-			}
-			if string(appErr.Code) != string(tc.code) {
-				t.Errorf("code = %q, want %q", appErr.Code, tc.code)
-			}
-			if appErr.Message != body.Detail {
-				t.Errorf("message = %q, want %q", appErr.Message, body.Detail)
-			}
-			if tc.field == "" {
-				if len(appErr.Details) != 0 {
-					t.Errorf("details = %+v, want none", appErr.Details)
-				}
-			} else if len(appErr.Details) != 1 ||
-				appErr.Details[0].Field != tc.field ||
-				appErr.Details[0].Message != body.Detail {
-				t.Errorf("details = %+v, want field %q with message %q",
-					appErr.Details, tc.field, body.Detail)
-			}
+			replayGoldenFixture(t, tc.fixture, tc.code, tc.field, assertRateResponse)
 		})
+	}
+}
+
+func assertRateResponse(t *testing.T, fixture goldenFixture, data any) {
+	t.Helper()
+
+	switch actual := data.(type) {
+	case contract.CompensationRateList:
+		assertGoldenEqual(t, actual, expectedRateList(t, fixture.Expected.Body))
+	case contract.CompensationRateResponse:
+		assertGoldenEqual(t, actual, expectedRateResponse(t, fixture.Expected.Body))
+	default:
+		t.Fatalf("data = %T, want a rate response or page", data)
 	}
 }

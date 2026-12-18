@@ -15,6 +15,8 @@ type CalendarFeedEvent struct {
 // MaxParsedEvents is the maximum number of occurrences returned for one feed.
 const MaxParsedEvents = 1000
 
+const recurrenceIDProperty = "recurrence-id"
+
 // RecurrenceYearsBack and RecurrenceYearsForward bound the recurrence window around the clock.
 const (
 	RecurrenceYearsBack    = 1
@@ -121,7 +123,7 @@ func occurrencesOf(
 
 	// A standalone RECURRENCE-ID component is an exception, not a series; ICAL.Event never expands
 	// it because it has no recurrence rule or dates of its own.
-	if component.hasProperty("recurrence-id") &&
+	if component.hasProperty(recurrenceIDProperty) &&
 		!component.hasProperty("rrule") &&
 		!component.hasProperty("rdate") {
 		return nil, nil
@@ -179,7 +181,7 @@ func hasHighFrequencyRule(component *icalComponent) (bool, error) {
 }
 
 func sameSeriesOverrides(component *icalComponent, vevents []*icalComponent) []*icalComponent {
-	if component.parent == nil || component.hasProperty("recurrence-id") {
+	if component.parent == nil || component.hasProperty(recurrenceIDProperty) {
 		return nil
 	}
 	uidProperty := component.firstProperty("uid")
@@ -193,7 +195,7 @@ func sameSeriesOverrides(component *icalComponent, vevents []*icalComponent) []*
 
 	overrides := make([]*icalComponent, 0)
 	for _, candidate := range vevents {
-		if candidate == component || !candidate.hasProperty("recurrence-id") {
+		if candidate == component || !candidate.hasProperty(recurrenceIDProperty) {
 			continue
 		}
 		candidateUID := candidate.firstProperty("uid")
@@ -254,7 +256,7 @@ func matchingOverride(recurrenceStart icalTime, overrides []*icalComponent) *ica
 	// ical.js stores exceptions by recurrence id, so a later exception with the same id wins.
 	for i := len(overrides) - 1; i >= 0; i-- {
 		override := overrides[i]
-		property := override.firstProperty("recurrence-id")
+		property := override.firstProperty(recurrenceIDProperty)
 		if property == nil {
 			continue
 		}

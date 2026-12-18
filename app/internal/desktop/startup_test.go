@@ -207,3 +207,14 @@ func TestMainWindowHooksRefreshOnFocusAndQuitOnlyWithoutATray(t *testing.T) {
 		t.Fatalf("no-tray closing quit %d times, want 1", quits)
 	}
 }
+
+func TestAttachMainWindowEventsWithNilWindowReturnsNoop(t *testing.T) {
+	stop := AttachMainWindowEvents(nil, MainWindowHooks{
+		OnFocus:   func() { t.Error("focus ran without a window") },
+		OnClosing: func() { t.Error("closing ran without a window") },
+	})
+	if stop == nil {
+		t.Fatal("AttachMainWindowEvents(nil) returned a nil stop function")
+	}
+	stop()
+}

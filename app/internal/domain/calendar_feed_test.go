@@ -109,58 +109,67 @@ func assertFeedParseRefused(t *testing.T, name string) {
 	}
 }
 
+func assertFeedFixtureEvents(t *testing.T, name string, want ...CalendarFeedEvent) {
+	t.Helper()
+
+	assertFeedEvents(t, parseFeedFixture(t, name, calendarFeedClock), want)
+}
+
+func assertFeedFixtureEmpty(t *testing.T, name string) {
+	t.Helper()
+
+	if got := parseFeedFixture(t, name, calendarFeedClock); len(got) != 0 {
+		t.Errorf("events = %v, want none", got)
+	}
+}
+
+func assertFeedStarts(t *testing.T, name string, want ...string) {
+	t.Helper()
+
+	got := feedStarts(parseFeedFixture(t, name, calendarFeedClock))
+	if len(got) != len(want) {
+		t.Fatalf("starts = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("starts[%d] = %s, want %s", i, got[i], want[i])
+		}
+	}
+}
+
 func TestParseCalendarFeed(t *testing.T) {
 	t.Run("reads a UTC event into the business wall clock", func(t *testing.T) {
-		got := parseFeedFixture(t, "utc-event", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
-			feedOccurrence(t, "On-call", "2026-01-10T09:00:00", "2026-01-17T09:00:00"),
-		})
+		assertFeedFixtureEvents(t, "utc-event",
+			feedOccurrence(t, "On-call", "2026-01-10T09:00:00", "2026-01-17T09:00:00"))
 	})
 
 	t.Run("reads a floating event as the wall clock it names", func(t *testing.T) {
-		got := parseFeedFixture(t, "floating-event", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
-			feedOccurrence(t, "Floating", "2026-01-10T09:00:00", "2026-01-10T17:00:00"),
-		})
+		assertFeedFixtureEvents(t, "floating-event",
+			feedOccurrence(t, "Floating", "2026-01-10T09:00:00", "2026-01-10T17:00:00"))
 	})
 
 	t.Run("keeps the seconds an occurrence carries for a floating event", func(t *testing.T) {
-		got := parseFeedFixture(t, "floating-with-seconds", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
-			feedOccurrence(t, "Floating with seconds", "2026-01-10T09:00:45", "2026-01-10T17:00:45"),
-		})
+		assertFeedFixtureEvents(t, "floating-with-seconds",
+			feedOccurrence(t, "Floating with seconds", "2026-01-10T09:00:45", "2026-01-10T17:00:45"))
 	})
 
 	t.Run("converts a TZID event through its own zone and daylight saving", func(t *testing.T) {
-		got := parseFeedFixture(t, "zoned-event-with-tzid", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
-			feedOccurrence(t, "NY On-call", "2026-07-01T15:00:00", "2026-07-01T23:00:00"),
-		})
+		assertFeedFixtureEvents(t, "zoned-event-with-tzid",
+			feedOccurrence(t, "NY On-call", "2026-07-01T15:00:00", "2026-07-01T23:00:00"))
 	})
 
 	t.Run("expands a daily recurrence, keeping the duration of each occurrence", func(t *testing.T) {
-		got := parseFeedFixture(t, "daily-recurrence", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
+		assertFeedFixtureEvents(t, "daily-recurrence",
 			feedOccurrence(t, "Recurring", "2026-01-10T09:00:00", "2026-01-11T09:00:00"),
 			feedOccurrence(t, "Recurring", "2026-01-11T09:00:00", "2026-01-12T09:00:00"),
-			feedOccurrence(t, "Recurring", "2026-01-12T09:00:00", "2026-01-13T09:00:00"),
-		})
+			feedOccurrence(t, "Recurring", "2026-01-12T09:00:00", "2026-01-13T09:00:00"))
 	})
 
 	t.Run("expands a floating recurrence on the wall clock, not through daylight saving", func(t *testing.T) {
-		got := parseFeedFixture(t, "floating-daily-recurrence", calendarFeedClock)
-
-		if starts := feedStarts(got); len(starts) != 3 ||
-			starts[0] != "2026-01-10T08:00:00" ||
-			starts[1] != "2026-01-11T08:00:00" ||
-			starts[2] != "2026-01-12T08:00:00" {
-			t.Errorf("starts = %v", starts)
-		}
+		assertFeedStarts(t, "floating-daily-recurrence",
+			"2026-01-10T08:00:00",
+			"2026-01-11T08:00:00",
+			"2026-01-12T08:00:00")
 	})
 
 	t.Run("refuses a body that is not a calendar", func(t *testing.T) {
@@ -168,69 +177,35 @@ func TestParseCalendarFeed(t *testing.T) {
 	})
 
 	t.Run("answers an empty list for a calendar with no VEVENT", func(t *testing.T) {
-		if got := parseFeedFixture(t, "empty-calendar", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "empty-calendar")
 	})
 
-	t.Run("caps the parsed occurrences at a thousand, keeping the first ones in order", func(t *testing.T) {
-		events := parseFeedFixture(t, "recurrence-cap", calendarFeedClock)
-
-		if len(events) != 1000 {
-			t.Fatalf("len(events) = %d, want 1000", len(events))
-		}
-		starts := feedStarts(events)
-		if starts[0] != "2026-01-01T09:00:00" {
-			t.Errorf("first start = %s, want 2026-01-01T09:00:00", starts[0])
-		}
-		if starts[len(starts)-1] != "2028-09-26T10:00:00" {
-			t.Errorf("last start = %s, want 2028-09-26T10:00:00", starts[len(starts)-1])
-		}
-		sorted := append([]string(nil), starts...)
-		sort.Strings(sorted)
-		for i := range starts {
-			if starts[i] != sorted[i] {
-				t.Fatalf("starts are not in ascending order at %d: %s vs %s", i, starts[i], sorted[i])
-			}
-		}
-	})
+	t.Run("caps the parsed occurrences at a thousand, keeping the first ones in order", assertRecurrenceCap)
 
 	for _, name := range []string{"minutely-recurrence", "secondly-recurrence", "hourly-recurrence"} {
 		t.Run("drops the "+name+" event before expanding it", func(t *testing.T) {
-			if got := parseFeedFixture(t, name, calendarFeedClock); len(got) != 0 {
-				t.Errorf("events = %v, want none", got)
-			}
+			assertFeedFixtureEmpty(t, name)
 		})
 	}
 
 	t.Run("drops an all-day event", func(t *testing.T) {
-		if got := parseFeedFixture(t, "all-day-event", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "all-day-event")
 	})
 
 	t.Run("keeps an event whose DTSTART names VALUE=DATE-TIME", func(t *testing.T) {
-		got := parseFeedFixture(t, "value-date-time", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
-			feedOccurrence(t, "Value date-time", "2026-01-10T08:00:00", "2026-01-10T16:00:00"),
-		})
+		assertFeedFixtureEvents(t, "value-date-time",
+			feedOccurrence(t, "Value date-time", "2026-01-10T08:00:00", "2026-01-10T16:00:00"))
 	})
 
 	t.Run("drops a VEVENT with no DTSTART", func(t *testing.T) {
-		if got := parseFeedFixture(t, "no-dtstart", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "no-dtstart")
 	})
 
 	t.Run("applies a same-series override and ignores an unrelated series", func(t *testing.T) {
-		got := parseFeedFixture(t, "recurrence-override", calendarFeedClock)
-
-		assertFeedEvents(t, got, []CalendarFeedEvent{
+		assertFeedFixtureEvents(t, "recurrence-override",
 			feedOccurrence(t, "Master", "2026-01-01T09:00:00", "2026-01-01T17:00:00"),
 			feedOccurrence(t, "Moved", "2026-01-02T14:00:00", "2026-01-02T18:00:00"),
-			feedOccurrence(t, "Master", "2026-01-03T09:00:00", "2026-01-03T17:00:00"),
-		})
+			feedOccurrence(t, "Master", "2026-01-03T09:00:00", "2026-01-03T17:00:00"))
 	})
 
 	t.Run("refuses a calendar whose recurrence rule is malformed", func(t *testing.T) {
@@ -238,35 +213,56 @@ func TestParseCalendarFeed(t *testing.T) {
 	})
 
 	t.Run("answers nothing for an event before the window", func(t *testing.T) {
-		if got := parseFeedFixture(t, "event-before-window", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "event-before-window")
 	})
 
 	t.Run("answers nothing for an event after the window", func(t *testing.T) {
-		if got := parseFeedFixture(t, "event-after-window", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "event-after-window")
 	})
 
-	t.Run("bounds the window on the seconds the clock carries", func(t *testing.T) {
-		events, err := ParseCalendarFeed(
-			readFeedFixture(t, "window-boundary"),
-			mustFixedClock("2026-01-15T10:00:30Z"),
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(events) != 1 || events[0].Summary != "One year ago, fifteen seconds after" {
-			t.Errorf("events = %+v", events)
-		}
-	})
+	t.Run("bounds the window on the seconds the clock carries", assertWindowBoundary)
 
 	t.Run("skips a whole series that ends before the window", func(t *testing.T) {
-		if got := parseFeedFixture(t, "recurrence-before-window", calendarFeedClock); len(got) != 0 {
-			t.Errorf("events = %v, want none", got)
-		}
+		assertFeedFixtureEmpty(t, "recurrence-before-window")
 	})
+}
+
+func assertRecurrenceCap(t *testing.T) {
+	t.Helper()
+
+	events := parseFeedFixture(t, "recurrence-cap", calendarFeedClock)
+	if len(events) != 1000 {
+		t.Fatalf("len(events) = %d, want 1000", len(events))
+	}
+	starts := feedStarts(events)
+	if starts[0] != "2026-01-01T09:00:00" {
+		t.Errorf("first start = %s, want 2026-01-01T09:00:00", starts[0])
+	}
+	if starts[len(starts)-1] != "2028-09-26T10:00:00" {
+		t.Errorf("last start = %s, want 2028-09-26T10:00:00", starts[len(starts)-1])
+	}
+	sorted := append([]string(nil), starts...)
+	sort.Strings(sorted)
+	for i := range starts {
+		if starts[i] != sorted[i] {
+			t.Fatalf("starts are not in ascending order at %d: %s vs %s", i, starts[i], sorted[i])
+		}
+	}
+}
+
+func assertWindowBoundary(t *testing.T) {
+	t.Helper()
+
+	events, err := ParseCalendarFeed(
+		readFeedFixture(t, "window-boundary"),
+		mustFixedClock("2026-01-15T10:00:30Z"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Summary != "One year ago, fifteen seconds after" {
+		t.Errorf("events = %+v", events)
+	}
 }
 
 func TestAddWallClockYears(t *testing.T) {

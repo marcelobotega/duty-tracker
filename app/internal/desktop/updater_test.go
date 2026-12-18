@@ -177,13 +177,8 @@ func TestEndpointProviderSendsPlatformArchVersionAndRefusesNonNewer(t *testing.T
 		t.Fatal(err)
 	}
 	_ = serverPublic
-	var lastQuery url.Values
 
-	cases := []struct {
-		name        string
-		manifestVer string
-		wantNewer   bool
-	}{
+	cases := []endpointProviderCase{
 		{name: "newer", manifestVer: "1.1.0", wantNewer: true},
 		{name: "same", manifestVer: "1.0.0", wantNewer: false},
 		{name: "older", manifestVer: "0.9.0", wantNewer: false},
@@ -191,49 +186,77 @@ func TestEndpointProviderSendsPlatformArchVersionAndRefusesNonNewer(t *testing.T
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := signedTestManifest(t, tc.manifestVer, "", artifactData, serverPublic, serverPrivate, true, nil, "app.bin")
-			manifest.Artifacts[0].Platform = "darwin"
-			manifest.Artifacts[0].Arch = "arm64"
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				lastQuery = r.URL.Query()
-				_ = json.NewEncoder(w).Encode(manifest)
-			}))
-			defer server.Close()
-			manifest.Artifacts[0].URL = server.URL + "/app.bin"
-			config, err := NewUpdaterConfig(UpdaterOptions{
-				CurrentVersion: "1.0.0",
-				ManifestURL:    server.URL + "/latest.json",
-				PublicKey:      publicKeyPEM(t, serverPublic),
-			})
-			if err != nil {
-				t.Fatalf("NewUpdaterConfig: %v", err)
-			}
-			release, err := config.Providers[0].Check(context.Background(), updater.CheckRequest{
-				CurrentVersion: "1.0.0",
-				Platform:       "darwin",
-				Arch:           "arm64",
-			})
-			if err != nil {
-				t.Fatalf("Check: %v", err)
-			}
-			if tc.wantNewer {
-				if release == nil || release.Version != "1.1.0" {
-					t.Fatalf("release = %+v, want 1.1.0", release)
-				}
-			} else if release != nil {
-				t.Fatalf("release = %+v, want nil for a non-newer version", release)
-			}
-
-			if got := lastQuery.Get("platform"); got != "darwin" {
-				t.Errorf("platform query = %q, want darwin", got)
-			}
-			if got := lastQuery.Get("arch"); got != "arm64" {
-				t.Errorf("arch query = %q, want arm64", got)
-			}
-			if got := lastQuery.Get("version"); got != "1.0.0" {
-				t.Errorf("version query = %q, want 1.0.0", got)
-			}
+			runEndpointProviderCase(t, tc, artifactData, serverPublic, serverPrivate)
 		})
+	}
+}
+
+type endpointProviderCase struct {
+	name        string
+	manifestVer string
+	wantNewer   bool
+}
+
+func runEndpointProviderCase(
+	t *testing.T,
+	tc endpointProviderCase,
+	artifactData []byte,
+	serverPublic ed25519.PublicKey,
+	serverPrivate ed25519.PrivateKey,
+) {
+	t.Helper()
+
+	var lastQuery url.Values
+	manifest := signedTestManifest(t, tc.manifestVer, "", artifactData, serverPublic, serverPrivate, true, nil, "app.bin")
+	manifest.Artifacts[0].Platform = "darwin"
+	manifest.Artifacts[0].Arch = "arm64"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastQuery = r.URL.Query()
+		_ = json.NewEncoder(w).Encode(manifest)
+	}))
+	defer server.Close()
+	manifest.Artifacts[0].URL = server.URL + "/app.bin"
+	config, err := NewUpdaterConfig(UpdaterOptions{
+		CurrentVersion: "1.0.0",
+		ManifestURL:    server.URL + "/latest.json",
+		PublicKey:      publicKeyPEM(t, serverPublic),
+	})
+	if err != nil {
+		t.Fatalf("NewUpdaterConfig: %v", err)
+	}
+	release, err := config.Providers[0].Check(context.Background(), updater.CheckRequest{
+		CurrentVersion: "1.0.0",
+		Platform:       "darwin",
+		Arch:           "arm64",
+	})
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	assertEndpointRelease(t, release, tc)
+	assertEndpointQuery(t, lastQuery)
+}
+
+func assertEndpointRelease(t *testing.T, release *updater.Release, tc endpointProviderCase) {
+	t.Helper()
+
+	if tc.wantNewer {
+		if release == nil || release.Version != "1.1.0" {
+			t.Fatalf("release = %+v, want 1.1.0", release)
+		}
+		return
+	}
+	if release != nil {
+		t.Fatalf("release = %+v, want nil for a non-newer version", release)
+	}
+}
+
+func assertEndpointQuery(t *testing.T, query url.Values) {
+	t.Helper()
+
+	for key, want := range map[string]string{"platform": "darwin", "arch": "arm64", "version": "1.0.0"} {
+		if got := query.Get(key); got != want {
+			t.Errorf("%s query = %q, want %s", key, got, want)
+		}
 	}
 }
 
@@ -249,12 +272,7 @@ func TestUpdaterVerificationIsFailClosed(t *testing.T) {
 	}
 	_ = wrongPublic
 
-	cases := []struct {
-		name       string
-		manifest   func(t *testing.T, serverURL string) testManifest
-		wantErr    string
-		wantStaged bool
-	}{
+	cases := []updaterVerificationCase{
 		{
 			name: "valid signature is accepted",
 			manifest: func(t *testing.T, serverURL string) testManifest {
@@ -288,55 +306,86 @@ func TestUpdaterVerificationIsFailClosed(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var manifest testManifest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/latest.json":
-					_ = json.NewEncoder(w).Encode(manifest)
-				case "/app.bin":
-					_, _ = w.Write(artifactData)
-				default:
-					http.NotFound(w, r)
-				}
-			}))
-			defer server.Close()
-			manifest = tc.manifest(t, server.URL)
-
-			host := &fakeUpdaterHost{}
-			u := updater.New(host)
-			config, err := NewUpdaterConfig(UpdaterOptions{
-				CurrentVersion: "1.0.0",
-				ManifestURL:    server.URL + "/latest.json",
-				PublicKey:      publicKeyPEM(t, trustedPublic),
-			})
-			if err != nil {
-				t.Fatalf("NewUpdaterConfig: %v", err)
-			}
-			if err := u.Init(config); err != nil {
-				t.Fatalf("Init: %v", err)
-			}
-			release, err := u.Check(context.Background())
-			if err != nil || release == nil {
-				t.Fatalf("Check = (%+v, %v), want a release", release, err)
-			}
-			err = u.DownloadAndInstall(context.Background())
-			if tc.wantStaged {
-				if err != nil {
-					t.Fatalf("DownloadAndInstall: %v", err)
-				}
-				staged := u.DownloadedPath()
-				if staged == "" {
-					t.Fatal("valid update did not stage a path")
-				}
-				_ = os.RemoveAll(filepath.Dir(staged))
-			} else {
-				if err == nil {
-					t.Fatal("DownloadAndInstall accepted an untrusted update")
-				}
-				if !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("DownloadAndInstall error = %q, want substring %q", err, tc.wantErr)
-				}
-			}
+			runUpdaterVerificationCase(t, tc, artifactData, trustedPublic, trustedPrivate)
 		})
+	}
+}
+
+type updaterVerificationCase struct {
+	name       string
+	manifest   func(t *testing.T, serverURL string) testManifest
+	wantErr    string
+	wantStaged bool
+}
+
+func runUpdaterVerificationCase(
+	t *testing.T,
+	tc updaterVerificationCase,
+	artifactData []byte,
+	trustedPublic ed25519.PublicKey,
+	trustedPrivate ed25519.PrivateKey,
+) {
+	t.Helper()
+
+	var manifest testManifest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest.json":
+			_ = json.NewEncoder(w).Encode(manifest)
+		case "/app.bin":
+			_, _ = w.Write(artifactData)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	manifest = tc.manifest(t, server.URL)
+
+	host := &fakeUpdaterHost{}
+	u := updater.New(host)
+	config, err := NewUpdaterConfig(UpdaterOptions{
+		CurrentVersion: "1.0.0",
+		ManifestURL:    server.URL + "/latest.json",
+		PublicKey:      publicKeyPEM(t, trustedPublic),
+	})
+	if err != nil {
+		t.Fatalf("NewUpdaterConfig: %v", err)
+	}
+	if err := u.Init(config); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	release, err := u.Check(context.Background())
+	if err != nil || release == nil {
+		t.Fatalf("Check = (%+v, %v), want a release", release, err)
+	}
+	err = u.DownloadAndInstall(context.Background())
+	if tc.wantStaged {
+		assertStagedUpdate(t, u, err)
+		return
+	}
+	assertRefusedUpdate(t, err, tc.wantErr)
+}
+
+func assertStagedUpdate(t *testing.T, u *updater.Updater, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatalf("DownloadAndInstall: %v", err)
+	}
+	staged := u.DownloadedPath()
+	if staged == "" {
+		t.Fatal("valid update did not stage a path")
+	}
+	_ = os.RemoveAll(filepath.Dir(staged))
+}
+
+func assertRefusedUpdate(t *testing.T, err error, wantErr string) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("DownloadAndInstall accepted an untrusted update")
+	}
+	if !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("DownloadAndInstall error = %q, want substring %q", err, wantErr)
 	}
 }

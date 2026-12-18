@@ -256,100 +256,71 @@ func (it *recurrenceIterator) next() (icalTime, bool, error) {
 			candidate := it.pending[0]
 			it.pending = it.pending[1:]
 
-			if compareICalTimes(candidate, it.dtstart) < 0 {
+			if !it.acceptPending(candidate) {
 				continue
 			}
-			if it.rule.until != nil && compareICalTimes(candidate, *it.rule.until) > 0 {
-				it.done = true
-				return icalTime{}, false, nil
-			}
-			it.emitted++
 
 			return candidate, true, nil
 		}
 
-		candidates, err := it.periodCandidates(it.periodIndex)
-		if err != nil {
+		if err := it.loadNextPeriod(); err != nil {
 			return icalTime{}, false, err
 		}
-		it.periodIndex++
-
-		filtered := make([]icalTime, 0, len(candidates))
-		for _, candidate := range candidates {
-			if compareICalTimes(candidate, it.dtstart) >= 0 {
-				filtered = append(filtered, candidate)
-			}
-		}
-		if len(filtered) == 0 {
-			it.emptyPeriods++
-			if it.emptyPeriods > 500 {
-				return icalTime{}, false, newICSparseError(
-					"max tries have occurred, rule may be impossible to fulfill.",
-				)
-			}
-			continue
-		}
-		it.emptyPeriods = 0
-		it.pending = filtered
 	}
 }
 
-func (it *recurrenceIterator) periodCandidates(periodIndex int) ([]icalTime, error) {
-	rule := it.rule
+func (it *recurrenceIterator) acceptPending(candidate icalTime) bool {
+	if compareICalTimes(candidate, it.dtstart) < 0 {
+		return false
+	}
+	if it.rule.until != nil && compareICalTimes(candidate, *it.rule.until) > 0 {
+		it.done = true
+		return false
+	}
+	it.emitted++
 
-	var dates []LocalDate
-	switch rule.freq {
-	case "DAILY":
-		date, err := AddDays(it.dtstart.date, periodIndex*rule.interval)
-		if err != nil {
-			return nil, nil
+	return true
+}
+
+func (it *recurrenceIterator) loadNextPeriod() error {
+	candidates, err := it.periodCandidates(it.periodIndex)
+	if err != nil {
+		return err
+	}
+	it.periodIndex++
+
+	filtered := filterAfterStart(candidates, it.dtstart)
+	if len(filtered) == 0 {
+		it.emptyPeriods++
+		if it.emptyPeriods > 500 {
+			return newICSparseError(
+				"max tries have occurred, rule may be impossible to fulfill.",
+			)
 		}
-		if it.matchesDateFilters(date) {
-			dates = []LocalDate{date}
+		return nil
+	}
+	it.emptyPeriods = 0
+	it.pending = filtered
+
+	return nil
+}
+
+func filterAfterStart(candidates []icalTime, start icalTime) []icalTime {
+	filtered := make([]icalTime, 0, len(candidates))
+	for _, candidate := range candidates {
+		if compareICalTimes(candidate, start) >= 0 {
+			filtered = append(filtered, candidate)
 		}
-	case "WEEKLY":
-		weekStartIndex := icalWeekdayIndex(it.dtstart.date)
-		weekStartOffset := (weekStartIndex - icalWeekdayIndexOf(rule.weekStart) + 7) % 7
-		start, err := AddDays(it.dtstart.date, -weekStartOffset+periodIndex*rule.interval*7)
-		if err != nil {
-			return nil, nil
-		}
-		allowed := map[time.Weekday]bool{}
-		if len(rule.byDay) == 0 {
-			allowed[icalWeekdayOf(it.dtstart.date)] = true
-		} else {
-			for _, byDay := range rule.byDay {
-				allowed[byDay.weekday] = true
-			}
-		}
-		for offset := 0; offset < 7; offset++ {
-			date, err := AddDays(start, offset)
-			if err != nil {
-				continue
-			}
-			if !allowed[icalWeekdayOf(date)] {
-				continue
-			}
-			if it.matchesDateFilters(date) {
-				dates = append(dates, date)
-			}
-		}
-	case "MONTHLY":
-		monthIndex := it.dtstart.date.Year*12 + (it.dtstart.date.Month - 1) +
-			periodIndex*rule.interval
-		year := monthIndex / 12
-		month := monthIndex%12 + 1
-		if len(rule.byMonth) > 0 && !containsInt(rule.byMonth, month) {
-			return nil, nil
-		}
-		dates = expandMonthlyDates(year, month, it.dtstart.date.Day, rule)
-	case "YEARLY":
-		year := it.dtstart.date.Year + periodIndex*rule.interval
-		dates = expandYearlyDates(year, it.dtstart.date, rule)
-	default:
-		return nil, newICSparseError("unsupported recurrence frequency " + rule.freq)
 	}
 
+	return filtered
+}
+
+func (it *recurrenceIterator) periodCandidates(periodIndex int) ([]icalTime, error) {
+	dates, err := it.periodDates(periodIndex)
+	if err != nil {
+		return nil, err
+	}
 	if len(dates) == 0 {
 		return nil, nil
 	}
@@ -376,53 +347,144 @@ func (it *recurrenceIterator) periodCandidates(periodIndex int) ([]icalTime, err
 		return CompareLocalDateTimes(candidates[i].localDateTime(), candidates[j].localDateTime()) < 0
 	})
 
-	if len(rule.bySetPos) > 0 {
-		candidates = applyBySetPos(candidates, rule.bySetPos)
+	if len(it.rule.bySetPos) > 0 {
+		candidates = applyBySetPos(candidates, it.rule.bySetPos)
 	}
 
 	return candidates, nil
 }
 
-func (it *recurrenceIterator) matchesDateFilters(date LocalDate) bool {
+func (it *recurrenceIterator) periodDates(periodIndex int) ([]LocalDate, error) {
+	switch it.rule.freq {
+	case "DAILY":
+		return it.dailyDates(periodIndex), nil
+	case "WEEKLY":
+		return it.weeklyDates(periodIndex), nil
+	case "MONTHLY":
+		return it.monthlyDates(periodIndex), nil
+	case "YEARLY":
+		return it.yearlyDates(periodIndex), nil
+	default:
+		return nil, newICSparseError("unsupported recurrence frequency " + it.rule.freq)
+	}
+}
+
+func (it *recurrenceIterator) dailyDates(periodIndex int) []LocalDate {
+	date, err := AddDays(it.dtstart.date, periodIndex*it.rule.interval)
+	if err != nil || !it.matchesDateFilters(date) {
+		return nil
+	}
+
+	return []LocalDate{date}
+}
+
+func (it *recurrenceIterator) weeklyDates(periodIndex int) []LocalDate {
 	rule := it.rule
-	if len(rule.byMonth) > 0 && !containsInt(rule.byMonth, date.Month) {
-		return false
+	weekStartIndex := icalWeekdayIndex(it.dtstart.date)
+	weekStartOffset := (weekStartIndex - icalWeekdayIndexOf(rule.weekStart) + 7) % 7
+	start, err := AddDays(it.dtstart.date, -weekStartOffset+periodIndex*rule.interval*7)
+	if err != nil {
+		return nil
 	}
-	if len(rule.byMonthDay) > 0 && !matchesMonthDay(date, rule.byMonthDay) {
-		return false
-	}
-	if len(rule.byDay) > 0 {
-		weekday := icalWeekdayOf(date)
-		matched := false
-		for _, byDay := range rule.byDay {
-			if byDay.weekday == weekday {
-				matched = true
-				break
-			}
+	allowed := weeklyAllowedWeekdays(it.dtstart.date, rule.byDay)
+	var dates []LocalDate
+	for offset := 0; offset < 7; offset++ {
+		date, err := AddDays(start, offset)
+		if err != nil || !allowed[icalWeekdayOf(date)] {
+			continue
 		}
-		if !matched {
-			return false
-		}
-	}
-	if len(rule.byYearDay) > 0 {
-		dayOfYear := DaysBetween(LocalDate{Year: date.Year, Month: 1, Day: 1}, date) + 1
-		matches := false
-		for _, byYearDay := range rule.byYearDay {
-			target := byYearDay
-			if byYearDay < 0 {
-				target = daysInYear(date.Year) + byYearDay + 1
-			}
-			if dayOfYear == target {
-				matches = true
-				break
-			}
-		}
-		if !matches {
-			return false
+		if it.matchesDateFilters(date) {
+			dates = append(dates, date)
 		}
 	}
 
-	return true
+	return dates
+}
+
+func weeklyAllowedWeekdays(dtstart LocalDate, byDay []icalByDay) map[time.Weekday]bool {
+	allowed := map[time.Weekday]bool{}
+	if len(byDay) == 0 {
+		allowed[icalWeekdayOf(dtstart)] = true
+		return allowed
+	}
+	for _, day := range byDay {
+		allowed[day.weekday] = true
+	}
+
+	return allowed
+}
+
+func (it *recurrenceIterator) monthlyDates(periodIndex int) []LocalDate {
+	rule := it.rule
+	monthIndex := it.dtstart.date.Year*12 + (it.dtstart.date.Month - 1) +
+		periodIndex*rule.interval
+	year := monthIndex / 12
+	month := monthIndex%12 + 1
+	if len(rule.byMonth) > 0 && !containsInt(rule.byMonth, month) {
+		return nil
+	}
+
+	return expandMonthlyDates(year, month, it.dtstart.date.Day, rule)
+}
+
+func (it *recurrenceIterator) yearlyDates(periodIndex int) []LocalDate {
+	year := it.dtstart.date.Year + periodIndex*it.rule.interval
+	return expandYearlyDates(year, it.dtstart.date, it.rule)
+}
+
+func (it *recurrenceIterator) matchesDateFilters(date LocalDate) bool {
+	rule := it.rule
+	if !matchesByMonthFilter(rule.byMonth, date) {
+		return false
+	}
+	if !matchesByMonthDayFilter(rule.byMonthDay, date) {
+		return false
+	}
+	if !matchesByDayFilter(rule.byDay, date) {
+		return false
+	}
+
+	return matchesByYearDayFilter(rule.byYearDay, date)
+}
+
+func matchesByMonthFilter(byMonth []int, date LocalDate) bool {
+	return len(byMonth) == 0 || containsInt(byMonth, date.Month)
+}
+
+func matchesByMonthDayFilter(byMonthDay []int, date LocalDate) bool {
+	return len(byMonthDay) == 0 || matchesMonthDay(date, byMonthDay)
+}
+
+func matchesByDayFilter(byDay []icalByDay, date LocalDate) bool {
+	if len(byDay) == 0 {
+		return true
+	}
+	weekday := icalWeekdayOf(date)
+	for _, day := range byDay {
+		if day.weekday == weekday {
+			return true
+		}
+	}
+
+	return false
+}
+
+func matchesByYearDayFilter(byYearDay []int, date LocalDate) bool {
+	if len(byYearDay) == 0 {
+		return true
+	}
+	dayOfYear := DaysBetween(LocalDate{Year: date.Year, Month: 1, Day: 1}, date) + 1
+	for _, yearDay := range byYearDay {
+		target := yearDay
+		if yearDay < 0 {
+			target = daysInYear(date.Year) + yearDay + 1
+		}
+		if dayOfYear == target {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (it *recurrenceIterator) timesForPeriod() []LocalTime {
@@ -457,39 +519,46 @@ func expandMonthlyDates(year, month, defaultDay int, rule *icalRecur) []LocalDat
 		return nil
 	}
 
-	var dates []LocalDate
 	if len(rule.byMonthDay) > 0 {
-		for _, monthDay := range rule.byMonthDay {
-			day := monthDay
-			if monthDay < 0 {
-				day = DaysInMonth(year, month) + monthDay + 1
-			}
-			date, ok := newDateIfValid(year, month, day)
-			if !ok {
-				continue
-			}
-			if len(rule.byDay) > 0 && !matchesByDayInMonth(date, rule.byDay) {
-				continue
-			}
-			dates = append(dates, date)
-		}
-
-		return uniqueDates(dates)
+		return monthlyDatesByMonthDay(year, month, rule)
 	}
-
 	if len(rule.byDay) > 0 {
-		for _, byDay := range rule.byDay {
-			dates = append(dates, expandByDayInMonth(year, month, byDay)...)
-		}
-
-		return uniqueDates(dates)
+		return monthlyDatesByDay(year, month, rule.byDay)
+	}
+	if date, ok := newDateIfValid(year, month, defaultDay); ok {
+		return []LocalDate{date}
 	}
 
-	if date, ok := newDateIfValid(year, month, defaultDay); ok {
+	return nil
+}
+
+func monthlyDatesByMonthDay(year, month int, rule *icalRecur) []LocalDate {
+	var dates []LocalDate
+	for _, monthDay := range rule.byMonthDay {
+		day := monthDay
+		if monthDay < 0 {
+			day = DaysInMonth(year, month) + monthDay + 1
+		}
+		date, ok := newDateIfValid(year, month, day)
+		if !ok {
+			continue
+		}
+		if len(rule.byDay) > 0 && !matchesByDayInMonth(date, rule.byDay) {
+			continue
+		}
 		dates = append(dates, date)
 	}
 
-	return dates
+	return uniqueDates(dates)
+}
+
+func monthlyDatesByDay(year, month int, byDay []icalByDay) []LocalDate {
+	var dates []LocalDate
+	for _, day := range byDay {
+		dates = append(dates, expandByDayInMonth(year, month, day)...)
+	}
+
+	return uniqueDates(dates)
 }
 
 func expandYearlyDates(year int, defaultDate LocalDate, rule *icalRecur) []LocalDate {

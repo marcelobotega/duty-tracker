@@ -17,7 +17,7 @@ Run from `app/`.
 pnpm install     # also fetches the Electron binary; needed before typecheck
 pnpm dev         # window over app:// with HMR, dev server pinned to :5173
 pnpm verify      # the gate: lint → typecheck → arch → test:coverage → sonar:report → build
-pnpm test        # both Vitest projects, watch; `--run` for one pass
+pnpm test        # all Vitest projects, watch; `--run` for one pass
 pnpm package     # dist/DutyTracker-<version>-arm64.zip; macOS host only
 pnpm test:e2e    # Playwright against the packaged bundle; needs `pnpm package` and macOS
 ```
@@ -114,6 +114,7 @@ packaged, ad-hoc-signed bundle on a macOS host.
 |---|---|---|
 | `main` | `test/main/**/*.{test,spec}.ts` | node |
 | `renderer` | `test/renderer/**/*.{test,spec}.ts` | happy-dom |
+| `browser` | `test/browser/**/*.{test,spec}.ts` | real Chromium (Playwright) |
 
 - Renderer suites mount with `test/renderer/support/app.ts` (Pinia + Pinia Colada) and answer the
   bridge through `support/mock-bridge.ts`. A suite that mounts `App` must answer `setup:status`; use
@@ -125,4 +126,7 @@ packaged, ad-hoc-signed bundle on a macOS host.
   `../fixtures/golden/` at the repo root through the real store, use cases and operations. The
   fixtures outlive this build, which is why they sit at the root and why CI is path-filtered on
   `fixtures/**`. Every golden file must appear in its case table.
+- Browser suites mount the real renderer in Chromium with `test/browser/support/renderer.ts` and
+  stub `window.api` through `support/mock-bridge.ts`; install Chromium once with
+  `pnpm exec playwright install chromium`. `pnpm test:browser` runs only that project.
 - `e2e/` is Playwright (not Vitest) and drives the packaged bundle; it is outside `pnpm verify`.

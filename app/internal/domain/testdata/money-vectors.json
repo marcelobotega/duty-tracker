@@ -1,0 +1,620 @@
+{
+  "generatedBy": "node scripts/generate-money-vectors.mjs",
+  "decimalVersion": "10.6.0",
+  "rounding": [
+    {
+      "operation": "roundMoney",
+      "input": "2.345",
+      "expected": "2.35"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "2.344",
+      "expected": "2.34"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "2.335",
+      "expected": "2.34"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-2.345",
+      "expected": "-2.35"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-2.335",
+      "expected": "-2.34"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-0.004",
+      "expected": "0.00"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-0.006",
+      "expected": "-0.01"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "0.005",
+      "expected": "0.01"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-0.005",
+      "expected": "-0.01"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "15",
+      "expected": "15.00"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "1.005",
+      "expected": "1.01"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "123456789.995",
+      "expected": "123456790.00"
+    },
+    {
+      "operation": "roundMoney",
+      "input": "-999.995",
+      "expected": "-1000.00"
+    },
+    {
+      "operation": "roundHours",
+      "input": "1.23445",
+      "expected": "1.2345"
+    },
+    {
+      "operation": "roundHours",
+      "input": "1.23444",
+      "expected": "1.2344"
+    },
+    {
+      "operation": "roundHours",
+      "input": "-1.23445",
+      "expected": "-1.2345"
+    },
+    {
+      "operation": "roundHours",
+      "input": "14.833333333333334",
+      "expected": "14.8333"
+    },
+    {
+      "operation": "roundHours",
+      "input": "0.30000000000000004",
+      "expected": "0.3000"
+    },
+    {
+      "operation": "roundHours",
+      "input": "2.00005",
+      "expected": "2.0001"
+    },
+    {
+      "operation": "roundHours",
+      "input": "2.00015",
+      "expected": "2.0002"
+    },
+    {
+      "operation": "roundHours",
+      "input": "0",
+      "expected": "0.0000"
+    },
+    {
+      "operation": "roundHours",
+      "input": "15",
+      "expected": "15.0000"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "0.067005",
+      "expected": "0.06701"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "0.067004",
+      "expected": "0.06700"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "0.067",
+      "expected": "0.06700"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "100",
+      "expected": "100.00000"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "62.123455",
+      "expected": "62.12346"
+    },
+    {
+      "operation": "roundPercentage",
+      "input": "-0.000005",
+      "expected": "-0.00001"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "62.5",
+      "expected": "62.5000"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "62.12345",
+      "expected": "62.1235"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "62.12344",
+      "expected": "62.1234"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "100",
+      "expected": "100.0000"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "999999.99995",
+      "expected": "1000000.0000"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "0.00005",
+      "expected": "0.0001"
+    },
+    {
+      "operation": "roundRatePercentage",
+      "input": "-0.00005",
+      "expected": "-0.0001"
+    }
+  ],
+  "exactness": [
+    {
+      "input": "2",
+      "scale": 4,
+      "ok": true,
+      "expected": "2.0000"
+    },
+    {
+      "input": "1.5",
+      "scale": 4,
+      "ok": true,
+      "expected": "1.5000"
+    },
+    {
+      "input": "1.5000",
+      "scale": 4,
+      "ok": true,
+      "expected": "1.5000"
+    },
+    {
+      "input": "1.5",
+      "scale": 0,
+      "ok": false,
+      "value": "1.5",
+      "message": "rounding necessary: 1.5 does not fit 0 decimal places"
+    },
+    {
+      "input": "0.30000000000000004",
+      "scale": 4,
+      "ok": false,
+      "value": "0.30000000000000004",
+      "message": "rounding necessary: 0.30000000000000004 does not fit 4 decimal places"
+    },
+    {
+      "input": "-1.2345",
+      "scale": 3,
+      "ok": false,
+      "value": "-1.2345",
+      "message": "rounding necessary: -1.2345 does not fit 3 decimal places"
+    },
+    {
+      "input": "-1.234",
+      "scale": 3,
+      "ok": true,
+      "expected": "-1.234"
+    },
+    {
+      "input": "1.00000",
+      "scale": 2,
+      "ok": true,
+      "expected": "1.00"
+    }
+  ],
+  "division": [
+    {
+      "dividend": "2",
+      "divisor": "3",
+      "expected": "0.66666666666666666667"
+    },
+    {
+      "dividend": "1",
+      "divisor": "3",
+      "expected": "0.33333333333333333333"
+    },
+    {
+      "dividend": "100",
+      "divisor": "3",
+      "expected": "33.333333333333333333"
+    },
+    {
+      "dividend": "1",
+      "divisor": "7",
+      "expected": "0.14285714285714285714"
+    },
+    {
+      "dividend": "2.5",
+      "divisor": "0.25",
+      "expected": "10"
+    },
+    {
+      "dividend": "0.0001",
+      "divisor": "3",
+      "expected": "0.000033333333333333333333"
+    },
+    {
+      "dividend": "1e25",
+      "divisor": "3",
+      "expected": "3.3333333333333333333e+24"
+    },
+    {
+      "dividend": "1e-25",
+      "divisor": "3",
+      "expected": "3.3333333333333333333e-26"
+    },
+    {
+      "dividend": "-2",
+      "divisor": "3",
+      "expected": "-0.66666666666666666667"
+    },
+    {
+      "dividend": "123456789012345678901",
+      "divisor": "7",
+      "expected": "17636684144620811272"
+    },
+    {
+      "dividend": "1",
+      "divisor": "999999999999999999999",
+      "expected": "1e-21"
+    },
+    {
+      "dividend": "0",
+      "divisor": "3",
+      "expected": "0"
+    },
+    {
+      "dividend": "-0",
+      "divisor": "3",
+      "expected": "0"
+    },
+    {
+      "dividend": "1.2345",
+      "divisor": "100",
+      "expected": "0.012345"
+    },
+    {
+      "dividend": "14.8333",
+      "divisor": "100",
+      "expected": "0.148333"
+    },
+    {
+      "dividend": "0.000000000000000000001",
+      "divisor": "3",
+      "expected": "3.3333333333333333333e-22"
+    },
+    {
+      "dividend": "1.2345",
+      "divisor": "0.000000000000000000001",
+      "expected": "1.2345e+21"
+    },
+    {
+      "dividend": "999999.9999",
+      "divisor": "100",
+      "expected": "9999.999999"
+    },
+    {
+      "dividend": "-0.0001",
+      "divisor": "100",
+      "expected": "-0.000001"
+    }
+  ],
+  "fromDouble": [
+    {
+      "raw": "7",
+      "expected": "7",
+      "roundHours": "7.0000"
+    },
+    {
+      "raw": "9.5",
+      "expected": "9.5",
+      "roundHours": "9.5000"
+    },
+    {
+      "raw": "14.833333333333334",
+      "expected": "14.833333333333334",
+      "roundHours": "14.8333"
+    },
+    {
+      "raw": "14.833333333333334",
+      "expected": "14.833333333333334",
+      "roundHours": "14.8333"
+    },
+    {
+      "raw": "0.30000000000000004",
+      "expected": "0.30000000000000004",
+      "roundHours": "0.3000"
+    },
+    {
+      "raw": "1e+21",
+      "expected": "1e+21",
+      "roundHours": "1000000000000000000000.0000"
+    },
+    {
+      "raw": "1e-7",
+      "expected": "1e-7",
+      "roundHours": "0.0000"
+    },
+    {
+      "raw": "0.000001",
+      "expected": "0.000001",
+      "roundHours": "0.0000"
+    },
+    {
+      "raw": "1e-21",
+      "expected": "1e-21",
+      "roundHours": "0.0000"
+    },
+    {
+      "raw": "0",
+      "expected": "0",
+      "roundHours": "0.0000"
+    },
+    {
+      "raw": "12345678901234568",
+      "expected": "12345678901234568",
+      "roundHours": "12345678901234568.0000"
+    },
+    {
+      "raw": "5e-324",
+      "expected": "5e-324",
+      "roundHours": "0.0000"
+    },
+    {
+      "raw": "1.7976931348623157e+308",
+      "expected": "1.7976931348623157e+308",
+      "roundHours": "179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0000"
+    }
+  ],
+  "formatting": [
+    {
+      "input": "2",
+      "scale": 0,
+      "expected": "2"
+    },
+    {
+      "input": "2",
+      "scale": 2,
+      "expected": "2.00"
+    },
+    {
+      "input": "2",
+      "scale": 4,
+      "expected": "2.0000"
+    },
+    {
+      "input": "2",
+      "scale": 5,
+      "expected": "2.00000"
+    },
+    {
+      "input": "15",
+      "scale": 0,
+      "expected": "15"
+    },
+    {
+      "input": "15",
+      "scale": 2,
+      "expected": "15.00"
+    },
+    {
+      "input": "15",
+      "scale": 4,
+      "expected": "15.0000"
+    },
+    {
+      "input": "15",
+      "scale": 5,
+      "expected": "15.00000"
+    },
+    {
+      "input": "1.5",
+      "scale": 0,
+      "expected": "2"
+    },
+    {
+      "input": "1.5",
+      "scale": 2,
+      "expected": "1.50"
+    },
+    {
+      "input": "1.5",
+      "scale": 4,
+      "expected": "1.5000"
+    },
+    {
+      "input": "1.5",
+      "scale": 5,
+      "expected": "1.50000"
+    },
+    {
+      "input": "1.5",
+      "scale": 0,
+      "expected": "2"
+    },
+    {
+      "input": "1.5",
+      "scale": 2,
+      "expected": "1.50"
+    },
+    {
+      "input": "1.5",
+      "scale": 4,
+      "expected": "1.5000"
+    },
+    {
+      "input": "1.5",
+      "scale": 5,
+      "expected": "1.50000"
+    },
+    {
+      "input": "0.067",
+      "scale": 0,
+      "expected": "0"
+    },
+    {
+      "input": "0.067",
+      "scale": 2,
+      "expected": "0.07"
+    },
+    {
+      "input": "0.067",
+      "scale": 4,
+      "expected": "0.0670"
+    },
+    {
+      "input": "0.067",
+      "scale": 5,
+      "expected": "0.06700"
+    },
+    {
+      "input": "0.067",
+      "scale": 0,
+      "expected": "0"
+    },
+    {
+      "input": "0.067",
+      "scale": 2,
+      "expected": "0.07"
+    },
+    {
+      "input": "0.067",
+      "scale": 4,
+      "expected": "0.0670"
+    },
+    {
+      "input": "0.067",
+      "scale": 5,
+      "expected": "0.06700"
+    },
+    {
+      "input": "2.345",
+      "scale": 0,
+      "expected": "2"
+    },
+    {
+      "input": "2.345",
+      "scale": 2,
+      "expected": "2.35"
+    },
+    {
+      "input": "2.345",
+      "scale": 4,
+      "expected": "2.3450"
+    },
+    {
+      "input": "2.345",
+      "scale": 5,
+      "expected": "2.34500"
+    },
+    {
+      "input": "2.335",
+      "scale": 0,
+      "expected": "2"
+    },
+    {
+      "input": "2.335",
+      "scale": 2,
+      "expected": "2.34"
+    },
+    {
+      "input": "2.335",
+      "scale": 4,
+      "expected": "2.3350"
+    },
+    {
+      "input": "2.335",
+      "scale": 5,
+      "expected": "2.33500"
+    },
+    {
+      "input": "-2.345",
+      "scale": 0,
+      "expected": "-2"
+    },
+    {
+      "input": "-2.345",
+      "scale": 2,
+      "expected": "-2.35"
+    },
+    {
+      "input": "-2.345",
+      "scale": 4,
+      "expected": "-2.3450"
+    },
+    {
+      "input": "-2.345",
+      "scale": 5,
+      "expected": "-2.34500"
+    },
+    {
+      "input": "0.0001",
+      "scale": 0,
+      "expected": "0"
+    },
+    {
+      "input": "0.0001",
+      "scale": 2,
+      "expected": "0.00"
+    },
+    {
+      "input": "0.0001",
+      "scale": 4,
+      "expected": "0.0001"
+    },
+    {
+      "input": "0.0001",
+      "scale": 5,
+      "expected": "0.00010"
+    },
+    {
+      "input": "999.995",
+      "scale": 0,
+      "expected": "1000"
+    },
+    {
+      "input": "999.995",
+      "scale": 2,
+      "expected": "1000.00"
+    },
+    {
+      "input": "999.995",
+      "scale": 4,
+      "expected": "999.9950"
+    },
+    {
+      "input": "999.995",
+      "scale": 5,
+      "expected": "999.99500"
+    }
+  ]
+}

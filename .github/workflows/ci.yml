@@ -18,7 +18,7 @@ jobs:
   check:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       SONAR_TOKEN_APP: ${{ secrets.SONAR_TOKEN_APP }}
     steps:
@@ -30,16 +30,37 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
-      - name: Verify (lint, typecheck, arch, tests, build)
+      - name: Install Playwright Chromium
+        working-directory: app/frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Install Wails Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev libwayland-dev
+      - name: Install the pinned Wails CLI and golangci-lint
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Verify (full Wails gate)
+        working-directory: app/frontend
         run: pnpm verify
       - name: SonarQube Scan
         if: env.SONAR_TOKEN_APP != ''
@@ -49,7 +70,7 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_APP }}
 
-  # `pnpm package` + the smoke test need `codesign`, so they run on macOS.
+  # `wails3 package` needs `codesign` and a real Wails window, so packaging and the smoke run on macOS.
   e2e:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
     runs-on: macos-latest
@@ -62,16 +83,39 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Install the pinned Wails CLI
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Package the app
-        run: pnpm package
+        run: wails3 package GOOS=darwin GOARCH=arm64
+      - name: Verify the ad-hoc signature and absence of hardened runtime
+        run: |
+          app="bin/Duty Tracker.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          echo "$signature"
+          echo "$signature" | grep -q 'Identifier=com.marcelorodrigo.dutytracker'
+          echo "$signature" | grep -q 'flags=.*adhoc'
+          if echo "$signature" | grep -q 'flags=.*runtime'; then
+            echo "::error::the ad-hoc bundle must not enable the hardened runtime"
+            exit 1
+          fi
       - name: Smoke test the packaged app
-        run: pnpm test:e2e
+        run: node scripts/smoke-packaged.mjs --no-package

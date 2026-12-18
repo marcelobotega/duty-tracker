@@ -16,7 +16,7 @@
 # first install, where there is no trusted bundle to do it.
 #
 # It is safe to re-run: an existing install is replaced, not duplicated. The four fields it reads are
-# also defined by `src/main/updater/manifest.ts` and written by `scripts/sign-manifest.mjs` — the
+# also defined by `frontend/src/main/updater/manifest.ts` and written by `scripts/sign-manifest.mjs` — the
 # installer reads only `version`, `url`, `size` and `sha256`.
 #
 # The environment is read so the script can be rehearsed without touching the network or ~/Applications:

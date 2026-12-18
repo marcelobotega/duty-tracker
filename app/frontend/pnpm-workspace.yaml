@@ -1,0 +1,10 @@
+allowBuilds:
+  vue-demi: false
+minimumReleaseAgeExclude:
+  - '@pinia/colada@2.0.1'
+permissions:
+  '@ui-sdk/core':
+    skills: true
+skills:
+  dirs:
+    - .agents/skills

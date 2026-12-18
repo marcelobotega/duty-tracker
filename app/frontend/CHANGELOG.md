@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.6.0...v0.6.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** remove report summary and time-for-time note ([#824](https://github.com/marcelorodrigo/duty-tracker/issues/824)) ([53a44b2](https://github.com/marcelorodrigo/duty-tracker/commit/53a44b25dd60b22673299857d65e6d20e87f90fa))
+
 ## [0.6.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 

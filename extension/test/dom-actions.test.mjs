@@ -162,10 +162,10 @@ function createContext(options = {}) {
     postMessage(message) {
       const reply =
         message && message.source === 'duty-tracker-ext' && message.type === 'CHECK_ADF_SYNC'
-          ? { source: 'duty-tracker-adf', id: message.id, synced: true }
+          ? { source: 'duty-tracker-adf', type: 'ADF_SYNC_REPLY', id: message.id, synced: true }
           : message;
       for (const handler of listeners) {
-        handler({ source: ctx.window, data: reply });
+        handler({ source: ctx.window, origin: ctx.window.location.origin, data: reply });
       }
     },
   };

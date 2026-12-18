@@ -22,13 +22,18 @@
   function installBridgeListener() {
     if (typeof window === 'undefined') return;
     window.addEventListener('message', (event) => {
+      // Fail closed: only this window, this origin, and a real boolean verdict count.
       if (event.source !== window) return;
+      if (event.origin !== window.location.origin) return;
       const data = event.data;
       if (!data || data.source !== 'duty-tracker-adf') return;
+      if (data.type !== 'ADF_SYNC_REPLY') return;
+      if (typeof data.synced !== 'boolean') return;
+      if (data.id === undefined || data.id === null) return;
       const resolver = bridgePending.get(data.id);
       if (resolver) {
         bridgePending.delete(data.id);
-        resolver(Boolean(data.synced));
+        resolver({ synced: data.synced, unavailable: data.unavailable === true });
       }
     });
   }
@@ -42,11 +47,12 @@
       const id = ++bridgeSeq;
       const timer = setTimeout(() => {
         bridgePending.delete(id);
-        resolve(true);
+        // A timeout is never "synced". Answering true there is what let a broken bridge look healthy.
+        resolve({ synced: false, unavailable: true });
       }, 1500);
-      bridgePending.set(id, (synced) => {
+      bridgePending.set(id, (reply) => {
         clearTimeout(timer);
-        resolve(synced);
+        resolve(reply);
       });
       window.postMessage(
         { source: 'duty-tracker-ext', type: 'CHECK_ADF_SYNC', id },
@@ -95,7 +101,46 @@
     return rect.width > 0 && rect.height > 0;
   }
 
+  // Every dynamic value that reaches innerHTML goes through here first.
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // MyHR's Save, Continue and Submit are the user's decisions, never ours.
+  const UNSAFE_NATIVE_TARGET = /(^|\s)(save|continue|submit)(\s|$)/i;
+
+  function nativeLabelText(el) {
+    if (!el) return '';
+    const attr = (name) =>
+      typeof el.getAttribute === 'function' ? el.getAttribute(name) : null;
+    return [el.textContent, el.value, attr('title'), attr('aria-label')]
+      .filter((value) => typeof value === 'string' && value !== '')
+      .join(' ');
+  }
+
+  function assertSafeNativeTarget(el) {
+    if (!el) throw new Error('Refusing to click: the native target is missing');
+    const match = UNSAFE_NATIVE_TARGET.exec(nativeLabelText(el));
+    if (match) {
+      throw new Error(
+        `Refusing to click "${match[2]}": MyHR Save, Continue and Submit are never clicked automatically`
+      );
+    }
+    return el;
+  }
+
+  function clickNative(el) {
+    assertSafeNativeTarget(el);
+    el.click();
+  }
+
   function clickElement(el) {
+    assertSafeNativeTarget(el);
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
     el.click();
@@ -105,14 +150,27 @@
     const start = Date.now();
     await sleep(120);
     let consecutiveSynced = 0;
+    let consecutiveUnavailable = 0;
     while (Date.now() - start < timeoutMs) {
       throwIfAborted();
-      const synced = await checkAdfSynced();
-      if (synced) {
-        consecutiveSynced += 1;
-        if (consecutiveSynced >= 2) return true;
-      } else {
+      const reply = await checkAdfSynced();
+      if (reply.unavailable) {
+        // A missing or mute bridge is not a green light: count it and stop after a short streak.
         consecutiveSynced = 0;
+        consecutiveUnavailable += 1;
+        if (consecutiveUnavailable >= 3) {
+          throw new Error(
+            'Oracle ADF sync bridge is unavailable, so MyHR state is unverified. Check MyHR before retrying.'
+          );
+        }
+      } else {
+        consecutiveUnavailable = 0;
+        if (reply.synced) {
+          consecutiveSynced += 1;
+          if (consecutiveSynced >= 2) return true;
+        } else {
+          consecutiveSynced = 0;
+        }
       }
       await sleep(150);
     }
@@ -364,6 +422,154 @@
     return true;
   }
 
+  /**
+   * The one answer both the buttons and the Fill run use: rows the user can currently see,
+   * has selected, and that still need filling. Filtering to Overtime therefore never fills a
+   * hidden, still-checked Standby row.
+   */
+  function getFillableRows(rows, { filter = 'all', statusFilter = null } = {}) {
+    return (rows || []).filter(
+      (row) =>
+        row.selected === true &&
+        matchesImportFiltersFor(row, filter, statusFilter) &&
+        row.status !== 'added' &&
+        row.status !== 'filling'
+    );
+  }
+
+  const STANDBY_RATE_TYPES = new Set(['WEEKDAY_SATURDAY', 'SUNDAY_HOLIDAY']);
+  const SUPPORTED_PLANS = new Set([PLAN_STANDBY, PLAN_OVERTIME]);
+
+  function isPlainObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function validCalendarDate(year, month, day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    return (
+      probe.getUTCFullYear() === year &&
+      probe.getUTCMonth() === month - 1 &&
+      probe.getUTCDate() === day
+    );
+  }
+
+  /** The canonical ISO date, or '' when the value is not a real `YYYY-MM-DD` / `DD-MM-YYYY` date. */
+  function parseImportDate(value) {
+    const text = String(value ?? '').trim();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (iso && validCalendarDate(Number(iso[1]), Number(iso[2]), Number(iso[3]))) return text;
+    const dmy = /^(\d{2})-(\d{2})-(\d{4})$/.exec(text);
+    if (dmy && validCalendarDate(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]))) {
+      return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    }
+    return '';
+  }
+
+  function invalidPayload(message) {
+    return new Error(`Invalid import payload: ${message}`);
+  }
+
+  function requireRowObject(item, where) {
+    if (!isPlainObject(item)) {
+      const found = item === null ? 'null' : Array.isArray(item) ? 'an array' : typeof item;
+      throw invalidPayload(`${where} must be an object, got ${found}`);
+    }
+    return item;
+  }
+
+  function requireRowDate(item, where) {
+    const raw = item.date ?? item.myhrDate;
+    if (!parseImportDate(raw)) {
+      throw invalidPayload(
+        `${where} has an invalid date "${String(raw ?? '')}" (expected YYYY-MM-DD or DD-MM-YYYY)`
+      );
+    }
+  }
+
+  function requireRowHours(item, where) {
+    const hours = Number(item.hours);
+    if (!Number.isFinite(hours) || hours <= 0) {
+      throw invalidPayload(
+        `${where} has invalid hours "${String(item.hours ?? '')}" (expected a number greater than 0)`
+      );
+    }
+  }
+
+  /**
+   * Validates a pasted payload completely before anything replaces the queue, then returns the rows
+   * `reportToRows` builds. It throws naming the first bad row and field, and the caller leaves the
+   * previous queue untouched because nothing is assigned until this returns.
+   */
+  function validateImportPayload(data) {
+    if (Array.isArray(data)) {
+      if (data.length === 0) throw invalidPayload('the array contains no rows');
+
+      data.forEach((item, idx) => {
+        const where = `row ${idx + 1}`;
+        requireRowObject(item, where);
+        if (item.plan !== undefined && item.plan !== null && !SUPPORTED_PLANS.has(item.plan)) {
+          throw invalidPayload(
+            `${where} has unsupported plan "${String(item.plan)}" (expected "${PLAN_STANDBY}" or "${PLAN_OVERTIME}")`
+          );
+        }
+        requireRowDate(item, where);
+        requireRowHours(item, where);
+      });
+
+      return reportToRows(data);
+    }
+
+    if (!isPlainObject(data)) {
+      const found = data === null ? 'null' : typeof data;
+      throw invalidPayload(
+        `expected an object with standbyLines/overtimeLines arrays or an array of rows, got ${found}`
+      );
+    }
+
+    const hasStandby = Array.isArray(data.standbyLines);
+    const hasOvertime = Array.isArray(data.overtimeLines);
+    if (!hasStandby && !hasOvertime) {
+      throw invalidPayload('the object has no standbyLines or overtimeLines array');
+    }
+
+    if (hasStandby) {
+      data.standbyLines.forEach((line, idx) => {
+        const where = `standbyLines[${idx}]`;
+        requireRowObject(line, where);
+        requireRowDate(line, where);
+        requireRowHours(line, where);
+        if (!STANDBY_RATE_TYPES.has(line.rateType)) {
+          throw invalidPayload(
+            `${where} has unknown rateType "${String(line.rateType ?? '')}" (expected WEEKDAY_SATURDAY or SUNDAY_HOLIDAY)`
+          );
+        }
+      });
+    }
+
+    if (hasOvertime) {
+      data.overtimeLines.forEach((line, idx) => {
+        const where = `overtimeLines[${idx}]`;
+        requireRowObject(line, where);
+        requireRowDate(line, where);
+        requireRowHours(line, where);
+        if (line.isAllowanceEntry === true) {
+          const pct = Number(line.allowancePercentage);
+          if (
+            line.allowancePercentage === null ||
+            line.allowancePercentage === undefined ||
+            !Number.isFinite(pct) ||
+            pct <= 0
+          ) {
+            throw invalidPayload(`${where} is an allowance entry without a valid allowancePercentage`);
+          }
+        }
+      });
+    }
+
+    return reportToRows(data);
+  }
+
   function countImportStatuses(rows) {
     const counts = { pending: 0, done: 0, error: 0 };
     (rows || []).forEach((r) => {
@@ -464,6 +670,33 @@
     if (!dialog) return null;
     return Array.from(dialog.querySelectorAll('button')).find(
       (b) => isVisible(b) && normalizeText(b.textContent) === 'ok'
+    );
+  }
+
+  /**
+   * The Cancel/Close control of the contribution dialog. Scoped to the dialog ids ADF renders
+   * (`d2`, `dialog1`) and to the popup that owns the entry fields, so a page-level `::cancel`
+   * match somewhere else can never dismiss the wrong thing.
+   */
+  function findDialogCancelButton(dateInput = null) {
+    for (const suffix of [':AT3:_ATp:d2::cancel', ':dialog1::cancel', ':dialog1::close']) {
+      const btn = document.querySelector(`[id$="${suffix}"]`);
+      if (btn && isVisible(btn)) return btn;
+    }
+
+    const anchor = dateInput || document.querySelector('[id$=":screenEntryValueDate::content"]');
+    const popup =
+      (anchor && typeof anchor.closest === 'function'
+        ? anchor.closest('[id*="dialog"], [role="dialog"], [id$="::pop"]')
+        : null) ||
+      document.querySelector('[id$=":dialog1"]') ||
+      document.querySelector('[id$=":AT3:_ATp:d2"]');
+    if (!popup) return null;
+
+    return (
+      Array.from(popup.querySelectorAll('button, a')).find(
+        (el) => isVisible(el) && /^(cancel|close)$/i.test(normalizeText(el.textContent))
+      ) || null
     );
   }
 
@@ -608,7 +841,17 @@
     }
 
     stopChecksEnabled = true;
-    log(`Added ${row.myhrDate} | ${row.optionLabel} | ${row.hours}h${addedKey ? ` (row #${addedKey})` : ''}`);
+
+    // Closing the dialog is not proof of a new row. Without a new _afrrk and a higher row count the
+    // row is not marked added, and the batch stops so the user can look at MyHR themselves.
+    if (!addedKey || getNativeRowKeys().size <= keysBefore.size) {
+      throw new Error(
+        `MyHR did not confirm a new row for ${row.myhrDate} (${row.optionLabel}, ${row.hours}h). ` +
+          'Verify MyHR before retrying.'
+      );
+    }
+
+    log(`Added ${row.myhrDate} | ${row.optionLabel} | ${row.hours}h (row #${addedKey})`);
     return addedKey;
   }
 
@@ -616,9 +859,7 @@
     const wasEnabled = stopChecksEnabled;
     stopChecksEnabled = false;
     try {
-      const cancelBtn =
-        document.querySelector('[id$=":AT3:_ATp:d2::cancel"]') ||
-        document.querySelector('[id$=":dialog1::cancel"]');
+      const cancelBtn = findDialogCancelButton();
       if (cancelBtn && isVisible(cancelBtn)) {
         clickElement(cancelBtn);
         await sleep(400);
@@ -657,7 +898,7 @@
 
     // Plain .click() only: clickElement's synthetic mousedown/mouseup pair can
     // double-activate ADF's client behavior and open/close the popup immediately.
-    updLink.click();
+    clickNative(updLink);
     const dateEl = await waitForElement(
       () => document.querySelector('[id$=":screenEntryValueDate::content"]'),
       { label: `Date input for row #${afrrk}` }
@@ -671,10 +912,7 @@
     // Closing the popup is cleanup, so never let Stop abort it halfway.
     stopChecksEnabled = false;
 
-    const cancelBtn =
-      document.querySelector('[id$=":AT3:_ATp:d2::cancel"]') ||
-      document.querySelector('[id$=":dialog1::close"]') ||
-      document.querySelector('[id$="::cancel"]');
+    const cancelBtn = findDialogCancelButton(dateEl);
     const dateInputFinder = () => document.querySelector('[id$=":screenEntryValueDate::content"]');
 
     if (cancelBtn) {
@@ -728,7 +966,7 @@
     log(`Deleting MyHR row #${afrrk}...`);
     // Plain .click() only: clickElement's synthetic mousedown/mouseup pair can
     // double-activate ADF's client behavior on cil4 and leave a ghost row behind.
-    delLink.click();
+    clickNative(delLink);
     await waitForElement(
       () => document.querySelector('[id$=":AT3:d3::ok"]'),
       { label: 'Delete Compensation OK button' }
@@ -739,14 +977,14 @@
     // must be selected before OK actually submits the row for deletion.
     const delRb = document.querySelector('[id$=":AT3:deleteRB::content"]');
     if (delRb && !delRb.disabled && !delRb.checked) {
-      delRb.click();
+      clickNative(delRb);
       await waitForAdfSync();
     }
 
     // ADF can re-render the dialog during sync, so re-query the button right before clicking it.
     const okBtn = document.querySelector('[id$=":AT3:d3::ok"]');
     if (!okBtn) throw new Error('Delete Compensation OK button disappeared after sync');
-    okBtn.click();
+    clickNative(okBtn);
     await waitForElementGone(
       () => document.querySelector('[id$=":AT3:d3::ok"]'),
       { label: 'Delete Compensation dialog' }
@@ -1506,11 +1744,11 @@
       } = sumHoursByKind(newRows);
 
       els.myhrSummary.innerHTML = `
-        <span class="chip">New rows: <strong>${newRows.length}</strong></span>
-        <span class="chip">Standby: <strong>${standbyHours.toFixed(2)}h</strong></span>
-        <span class="chip">Overtime: <strong>${overtimeHours.toFixed(2)}h</strong></span>
-        <span class="chip">Allowance: <strong>${allowanceHours.toFixed(2)}h</strong></span>
-        ${missingCount > 0 ? `<span class="chip warn">${missingCount} row(s) missing hidden date/hours</span>` : ''}
+        <span class="chip">New rows: <strong>${escHtml(newRows.length)}</strong></span>
+        <span class="chip">Standby: <strong>${escHtml(standbyHours.toFixed(2))}h</strong></span>
+        <span class="chip">Overtime: <strong>${escHtml(overtimeHours.toFixed(2))}h</strong></span>
+        <span class="chip">Allowance: <strong>${escHtml(allowanceHours.toFixed(2))}h</strong></span>
+        ${missingCount > 0 ? `<span class="chip warn">${escHtml(missingCount)} row(s) missing hidden date/hours</span>` : ''}
       `;
 
       const displayRows = state.showProcessed ? [...newRows, ...processedRows] : newRows;
@@ -1534,20 +1772,21 @@
                 : 'pill-other';
 
         const dateHtml = row.dutyDate
-          ? `<strong>${row.dutyDate}</strong>`
-          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates & hours">Hidden</span>`;
+          ? `<strong>${escHtml(row.dutyDate)}</strong>`
+          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates &amp; hours">Hidden</span>`;
 
         const hoursHtml = row.hours
-          ? row.hours
-          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates & hours">?</span>`;
+          ? escHtml(row.hours)
+          : `<span class="muted" title="Hidden by MyHR; click Read hidden dates &amp; hours">?</span>`;
 
+        tr.dataset.afrrk = String(row.afrrk);
         tr.innerHTML = `
           <td>${dateHtml}</td>
-          <td>${row.dayLabel || '<span class="muted">-</span>'}</td>
-          <td><span class="pill ${pillClass}">${row.plan}</span></td>
-          <td>${row.option}</td>
+          <td>${row.dayLabel ? escHtml(row.dayLabel) : '<span class="muted">-</span>'}</td>
+          <td><span class="pill ${pillClass}">${escHtml(row.plan)}</span></td>
+          <td>${escHtml(row.option)}</td>
           <td class="num">${hoursHtml}</td>
-          <td><span class="${row.status === 'New' ? 'status-added' : 'status-pending'}">${row.status}</span></td>
+          <td><span class="${row.status === 'New' ? 'status-added' : 'status-pending'}">${escHtml(row.status)}</span></td>
           <td>
             <div class="actions-cell">
               ${row.hasEdit ? `<button class="sm" data-act="edit" ${state.running ? 'disabled' : ''}>Edit</button>` : ''}
@@ -1561,7 +1800,7 @@
           editBtn.addEventListener('click', () => {
             const link = document.querySelector(`[id$=":AT3:_ATp:table3:${row.afrrk}:cil1"]`);
             // Plain .click() avoids ADF double-activation on the cil1 anchor.
-            if (link) link.click();
+            if (link) clickNative(link);
           });
         }
 
@@ -1610,9 +1849,12 @@
         btn.classList.toggle('active', btn.dataset.filter === state.filter);
       });
 
-      const selectedPending = visibleRows.filter((r) => r.selected && r.status !== 'added');
-      els.btnTestOne.disabled = state.running || selectedPending.length === 0;
-      els.btnFillAll.disabled = state.running || selectedPending.length === 0;
+      const fillable = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
+      els.btnTestOne.disabled = state.running || fillable.length === 0;
+      els.btnFillAll.disabled = state.running || fillable.length === 0;
       els.btnReset.disabled = state.running || state.rows.length === 0;
 
       if (state.rows.length === 0) {
@@ -1631,11 +1873,11 @@
       const addedCount = state.rows.filter((r) => r.status === 'added').length;
 
       els.importSummary.innerHTML = `
-        <span class="chip">Selected: <strong>${state.rows.filter((r) => r.selected).length}/${state.rows.length}</strong></span>
-        <span class="chip">Standby: <strong>${standbyHours.toFixed(2)}h</strong></span>
-        <span class="chip">Overtime: <strong>${overtimeHours.toFixed(2)}h</strong></span>
-        <span class="chip">Allowance: <strong>${allowanceHours.toFixed(2)}h</strong></span>
-        <span class="chip">Added: <strong>${addedCount}</strong></span>
+        <span class="chip">Selected: <strong>${escHtml(state.rows.filter((r) => r.selected).length)}/${escHtml(state.rows.length)}</strong></span>
+        <span class="chip">Standby: <strong>${escHtml(standbyHours.toFixed(2))}h</strong></span>
+        <span class="chip">Overtime: <strong>${escHtml(overtimeHours.toFixed(2))}h</strong></span>
+        <span class="chip">Allowance: <strong>${escHtml(allowanceHours.toFixed(2))}h</strong></span>
+        <span class="chip">Added: <strong>${escHtml(addedCount)}</strong></span>
       `;
 
       els.checkAll.checked = visibleRows.length > 0 && visibleRows.every((r) => r.selected);
@@ -1671,12 +1913,12 @@
 
         tr.innerHTML = `
           <td><input type="checkbox" ${row.selected ? 'checked' : ''} ${state.running ? 'disabled' : ''} /></td>
-          <td><strong>${row.myhrDate}</strong></td>
-          <td>${row.dayLabel}</td>
-          <td><span class="pill ${pillClass}">${row.plan}</span></td>
-          <td>${row.optionLabel}${row.capped ? ' <small style="color:#64748b;">(capped)</small>' : ''}</td>
-          <td class="num">${row.hours}</td>
-          <td class="status-${row.status}" title="${row.error ? row.error.replace(/"/g, '&quot;') : ''}">${statusLabel}</td>
+          <td><strong>${escHtml(row.myhrDate)}</strong></td>
+          <td>${escHtml(row.dayLabel)}</td>
+          <td><span class="pill ${pillClass}">${escHtml(row.plan)}</span></td>
+          <td>${escHtml(row.optionLabel)}${row.capped ? ' <small style="color:#64748b;">(capped)</small>' : ''}</td>
+          <td class="num">${escHtml(row.hours)}</td>
+          <td class="status-${row.status}" title="${row.error ? escHtml(row.error) : ''}">${escHtml(statusLabel)}</td>
           <td>
             <div class="actions-cell">
               <button class="sm" data-act="add-one" ${state.running ? 'disabled' : ''}>${row.status === 'added' ? 'Re-add' : 'Add'}</button>
@@ -1840,11 +2082,22 @@
     });
 
     els.btnPasteClipboard.addEventListener('click', async () => {
+      if (state.running) {
+        setError('A fill is running. Stop it or wait for it to finish before loading a new import.');
+        return;
+      }
       setError(null);
       try {
         const text = await navigator.clipboard.readText();
-        const parsed = JSON.parse(text);
-        state.rows = reportToRows(parsed);
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (err) {
+          throw new Error(`Invalid JSON: ${err.message}`);
+        }
+        // Validate first: a bad payload leaves the current queue exactly as it was.
+        const rows = validateImportPayload(parsed);
+        state.rows = rows;
         state.showPaste = false;
         addLog(`Loaded ${state.rows.length} row(s) from clipboard JSON.`);
         render();
@@ -1881,15 +2134,27 @@
     });
 
     els.btnParseJson.addEventListener('click', () => {
+      if (state.running) {
+        setError('A fill is running. Stop it or wait for it to finish before loading a new import.');
+        return;
+      }
       setError(null);
+      let parsed;
       try {
-        const parsed = JSON.parse(els.pasteInput.value);
-        state.rows = reportToRows(parsed);
+        parsed = JSON.parse(els.pasteInput.value);
+      } catch (err) {
+        setError(`Invalid JSON: ${err.message}`);
+        return;
+      }
+      try {
+        // Validate first: a bad payload leaves the current queue exactly as it was.
+        const rows = validateImportPayload(parsed);
+        state.rows = rows;
         state.showPaste = false;
         addLog(`Loaded ${state.rows.length} row(s) from pasted JSON.`);
         render();
       } catch (err) {
-        setError(`Invalid JSON: ${err.message}`);
+        setError(err.message);
       }
     });
 
@@ -1903,11 +2168,17 @@
     });
 
     els.btnTestOne.addEventListener('click', () => {
-      const queue = state.rows.filter((r) => r.selected && r.status !== 'added');
+      const queue = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
       runFillRows(queue.slice(0, 1));
     });
     els.btnFillAll.addEventListener('click', () => {
-      const queue = state.rows.filter((r) => r.selected && r.status !== 'added');
+      const queue = getFillableRows(state.rows, {
+        filter: state.filter,
+        statusFilter: state.statusFilter,
+      });
       runFillRows(queue);
     });
 
@@ -1991,6 +2262,7 @@
       PLAN_OVERTIME,
       // pure mappers and formatters
       normalizeText,
+      escHtml,
       isoToMyhrDate,
       myhrDateToIso,
       weekdayFromDate,
@@ -2003,11 +2275,18 @@
       // row filtering and counting
       importRowStatusBucket,
       matchesImportFiltersFor,
+      getFillableRows,
       countImportStatuses,
       sumHoursByKind,
+      // import payload validation
+      parseImportDate,
+      validateImportPayload,
+      // native click safety
+      assertSafeNativeTarget,
       // DOM readers and actions
       readNativeMyhrRows,
       getNativeRowKeys,
+      findDialogCancelButton,
       deleteNativeRow,
       inspectNativeRowDetails,
       fillSingleRowInMyHr,

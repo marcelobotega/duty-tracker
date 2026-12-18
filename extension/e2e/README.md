@@ -18,14 +18,6 @@ From OpenCode's Code Mode `execute` tool, run the file contents:
 // simplest: paste the whole of e2e/myhr-e2e.js into execute
 ```
 
-Or, from a session where you can read the file, wrap it:
-
-```js
-const fs = require('node:fs');
-const src = fs.readFileSync('/Users/marcelo/github/duty-tracker/extension/e2e/myhr-e2e.js', 'utf8');
-return await eval(src); // the IIFE's resolved object becomes the result
-```
-
 The resolved value is `{ tab, version, passed, failed, total, results }`, where each `results` entry is `{ name, pass, detail }`. Failures never throw out of the suite: they are collected per step so one broken selector does not hide the rest.
 
 ## Safety

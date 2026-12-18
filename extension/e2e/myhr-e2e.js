@@ -749,16 +749,29 @@
     must(run.addedKeys.size > 0, 'no row was added during this run to delete');
     const keysBefore = await oracleKeys();
 
+    // Strict: delete a row this run actually created, matched by its recorded _afrrk, never by
+    // the date of whatever row happens to be last in Pane 2.
+    const runCreated = keysBefore.filter((key) => run.addedKeys.has(key));
+    must(
+      runCreated.length > 0,
+      'none of the _afrrk added during this run is still in table3::db: ' +
+        Array.from(run.addedKeys).join(',')
+    );
+    const targetKey = String(runCreated[0]);
+
     const targetIndex = await inPage((args) => {
       const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
       const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
         tr.querySelector('[data-act="delete"]')
       );
-      const idx = args.date ? rows.findIndex((tr) => (tr.children[0].textContent || '').includes(args.date)) : -1;
-      return idx >= 0 ? idx : rows.length - 1;
-    }, { date: run.lastAddedDate || '' });
+      const wanted = rows.findIndex((tr) => tr.getAttribute('data-afrrk') === String(args.afrrk));
+      return wanted;
+    }, { afrrk: targetKey });
 
-    must(targetIndex >= 0, 'could not locate a Pane 2 row to delete');
+    must(
+      targetIndex >= 0,
+      'Pane 2 has no row for run-created _afrrk #' + targetKey + ' (delete not attempted)'
+    );
 
     const clicked = await inPage(FX.clickRowAction, {
       tbody: '#myhr-tbody',
@@ -786,10 +799,10 @@
     must(keysAfter.length === keysBefore.length - 1, 'table3::db key count ' + keysBefore.length + '->' + keysAfter.length);
     must(removed.length === 1, 'expected exactly 1 removed _afrrk, got ' + removed.length);
     must(
-      run.addedKeys.has(removed[0]),
-      'deleted _afrrk #' + removed[0] + ' was not added during this run'
+      removed[0] === targetKey,
+      'deleted _afrrk #' + removed[0] + ' is not the run-created row #' + targetKey
     );
-    run.addedKeys.delete(removed[0]);
+    run.addedKeys.delete(targetKey);
 
     const after = await snap();
     must(after.myhrNewCount === before.myhrNewCount - 1, 'Pane 2 New count mismatch after delete');
@@ -980,15 +993,16 @@
         const before = await snap();
         if (before.myhrNewCount === 0) break;
 
+        // Strict: only a row this run created, matched by its recorded _afrrk.
+        const targetKey = String(extras[0]);
         const targetIndex = await inPage((args) => {
           const sr = document.getElementById('duty-tracker-myhr-host').shadowRoot;
           const rows = Array.from(sr.querySelectorAll('#myhr-tbody tr')).filter((tr) =>
             tr.querySelector('[data-act="delete"]')
           );
-          const idx = args.date ? rows.findIndex((tr) => (tr.children[0].textContent || '').includes(args.date)) : -1;
-          return idx >= 0 ? idx : rows.length - 1;
-        }, { date: run.lastAddedDate || '' });
-        if (targetIndex < 0) break;
+          return rows.findIndex((tr) => tr.getAttribute('data-afrrk') === String(args.afrrk));
+        }, { afrrk: targetKey });
+        must(targetIndex >= 0, 'cleanup has no Pane 2 row for _afrrk #' + targetKey);
 
         const clicked = await inPage(FX.clickRowAction, {
           tbody: '#myhr-tbody',
@@ -1008,7 +1022,7 @@
           break;
         }
         deleted += 1;
-        run.addedKeys.clear();
+        run.addedKeys.delete(targetKey);
         const after = await oracleKeys();
         after.forEach((key) => {
           if (run.baselineKeys.indexOf(key) < 0) run.addedKeys.add(key);

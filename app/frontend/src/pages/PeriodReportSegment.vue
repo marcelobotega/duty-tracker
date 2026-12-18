@@ -3,35 +3,32 @@ import { computed, watch } from 'vue'
 import AppAlert from '~/components/AppAlert.vue'
 import AppBadge from '~/components/AppBadge.vue'
 import AppButton from '~/components/AppButton.vue'
-import AppDataDisplay from '~/components/AppDataDisplay.vue'
 import ReportWalkSheet from '~/components/ReportWalkSheet.vue'
 import { useMyhrCopy } from '~/composables/useMyhrCopy'
 import { useOnCallPeriodReport } from '~/composables/useOnCallPeriodReport'
 import { useReportWalk } from '~/composables/useReportWalk'
-import type { DataDisplayColumn } from '~/types/data-display'
 import { formatDate, formatDateShort, formatDateTime } from '~/utils/dates'
 import { plainDecimalText } from '~/utils/decimal'
 import {
   OVERTIME_PLAN,
   STANDBY_PLAN,
-  STANDBY_RATE_TYPES,
   overtimeOptionLabel,
   standbyOptionLabel
 } from '~/utils/myhr'
 
 /**
- * The `Report` segment (#610, #613): the minimal summary, the one fixed time-for-time note, the
- * standby and overtime displays, and the walk the header's `Enter in MyHR` opens. The same answer
- * arms the header's `Copy for MyHR`. No total.
+ * The `Report` segment (#610, #613): the compact period facts, the one fixed time-for-time note,
+ * the day timeline with standby and overtime attached to their date, and the walk the header's
+ * `Enter in MyHR` opens. The same answer arms the header's `Copy for MyHR`. No total.
  *
  * The report is one answer from `onCallPeriods:getReport` — the day entries, the holidays the
  * calculation priced and the overtime lines already grouped by date, option and allowance
- * percentage — so the screen groups nothing itself. The one grouping it does is presentation: the
- * day entries arrive in date order for the whole period, and MyHR prices a day by its rate type, so
- * they are shown under one heading per rate type, in the order the two options appear on the form.
+ * percentage — so the screen groups nothing itself. A day entry names its MyHR standby option from
+ * its rate type, and the overtime lines land on their date: the reader walks the period day by day
+ * instead of matching rows across three tables.
  *
  * The earnings figure belongs to the `Earnings` segment, so this one prints none: a total under a
- * report table would read as that table's (`docs/design/report.md`).
+ * report would read as its lines' (`docs/design/report.md`).
  */
 const props = defineProps<{ periodId: number }>()
 
@@ -52,52 +49,90 @@ watch(
   { immediate: true }
 )
 
-// The Earnings segment's standby widths: the longest date, `Wednesday`, and the hours figure
-// with its `Capped at 15h` badge before it, each plus the cell padding (see that segment's
-// arithmetic). The badge precedes the figure so the figure keeps the column's right edge and
-// capped rows align with the uncapped ones.
-const STANDBY_COLUMNS: DataDisplayColumn[] = [
-  { key: 'date', label: 'Date', width: 112, align: 'start', figure: true },
-  { key: 'dayLabel', label: 'Day', width: 104, align: 'start' },
-  { key: 'hours', label: 'Hours', width: 144, align: 'end', figure: true }
-]
+type OvertimeRow = {
+  date: string
+  key: string
+  option: string
+  hours: string
+}
 
-const OVERTIME_COLUMNS: DataDisplayColumn[] = [
-  { key: 'date', label: 'Date', width: 96, align: 'start', figure: true },
-  { key: 'option', label: 'Option', align: 'start' },
-  { key: 'hours', label: 'Hours', width: 132, align: 'end', figure: true }
-]
+/** The wire carries the rate type as a string; the domain promises these two. */
+function standbyOptionOf(rateType: string): string {
+  return standbyOptionLabel(
+    rateType === 'SUNDAY_HOLIDAY' ? 'SUNDAY_HOLIDAY' : 'WEEKDAY_SATURDAY'
+  )
+}
 
-/**
- * The day entries per rate type. A group with no day is left out rather than shown empty: a short
- * period can price every day at the same rate, and an empty table would read as a calculation that
- * forgot the others.
- */
-const standbyGroups = computed(() =>
-  STANDBY_RATE_TYPES.map((rateType) => ({
-    rateType,
-    option: standbyOptionLabel(rateType),
-    rows: (report.value?.standbyLines ?? [])
-      .filter((line) => line.rateType === rateType)
-      .map((line) => ({ ...line, date: formatDate(line.date), hours: plainDecimalText(line.hours) }))
-  })).filter((group) => group.rows.length > 0)
-)
-
-const overtimeRows = computed(() =>
+const overtimeRows = computed<OvertimeRow[]>(() =>
   (report.value?.overtimeLines ?? []).map((line) => ({
-    ...line,
+    date: line.date,
     key: `${line.date}-${line.isAllowanceEntry ? line.allowancePercentage ?? 'allowance' : 'base'}`,
-    date: formatDate(line.date),
     option: overtimeOptionLabel(line),
     hours: plainDecimalText(line.hours)
   }))
 )
 
-const handover = computed(() =>
-  report.value === undefined
-    ? ''
-    : `${formatDateTime(report.value.periodStart)} → ${formatDateTime(report.value.periodEnd)}`
+/**
+ * The period day by day: every standby entry and every overtime line merged under its date, in date
+ * order. A date with overtime but no standby entry (a defensive case the calculation does not
+ * produce) still gets a day rather than a lost line.
+ */
+const days = computed(() => {
+  const standbyByDate = new Map(
+    (report.value?.standbyLines ?? []).map((line) => [line.date, line] as const)
+  )
+  const overtimeByDate = new Map<string, OvertimeRow[]>()
+
+  for (const line of overtimeRows.value) {
+    const bucket = overtimeByDate.get(line.date)
+    if (bucket === undefined) {
+      overtimeByDate.set(line.date, [line])
+    } else {
+      bucket.push(line)
+    }
+  }
+
+  const dates = [...new Set([...standbyByDate.keys(), ...overtimeByDate.keys()])].sort((a, b) =>
+    a.localeCompare(b)
+  )
+
+  return dates.map((date) => {
+    const standby = standbyByDate.get(date)
+    const [dayNumber, month, year] = formatDate(date).split(' ')
+    const option = standby === undefined ? '' : standbyOptionOf(standby.rateType)
+
+    return {
+      date,
+      dayNumber,
+      monthYear: `${month} ${year}`,
+      weekday: standby?.dayLabel ?? '',
+      standby:
+        standby === undefined
+          ? undefined
+          : {
+              rateType: standby.rateType,
+              option,
+              capped: standby.capped,
+              hours: plainDecimalText(standby.hours)
+            },
+      overtime: overtimeByDate.get(date) ?? []
+    }
+  })
+})
+
+const overtimeCount = computed(() => overtimeRows.value.length)
+
+const handoverStart = computed(() =>
+  report.value === undefined ? '' : formatDateTime(report.value.periodStart)
 )
+const handoverEnd = computed(() =>
+  report.value === undefined ? '' : formatDateTime(report.value.periodEnd)
+)
+const handover = computed(() =>
+  report.value === undefined ? '' : `${handoverStart.value} → ${handoverEnd.value}`
+)
+const handoverStartTime = computed(() => report.value?.periodStart.slice(11, 16) ?? '')
+const handoverEndTime = computed(() => report.value?.periodEnd.slice(11, 16) ?? '')
 
 const NOTE =
   'A day off, or a part-time day, is time-for-time, not overtime. Discuss it with your manager.'
@@ -172,52 +207,111 @@ const NOTE =
           </p>
         </section>
 
-        <section
-          v-for="group in standbyGroups"
-          :key="group.rateType"
-          class="app-group"
-          :data-test="`standby-${group.rateType}`"
+        <div
+          class="app-timeline"
+          data-test="report-timeline"
         >
-          <h2 class="app-group__heading">
-            Standby: {{ group.option }}
-          </h2>
-          <p class="app-group__hint">
-            {{ group.rows.length }} standby {{ group.rows.length === 1 ? 'day' : 'days' }} ·
-            {{ STANDBY_PLAN }} · {{ group.option }}
-          </p>
+          <div class="app-timeline__handover app-timeline__handover--start">
+            <span class="app-timeline__handover-time">{{ handoverStartTime }}</span>
+            <span
+              class="app-timeline__rail"
+              aria-hidden="true"
+            ><span class="app-timeline__cap" /></span>
+            <span class="app-timeline__handover-text">
+              <b>Handover</b> · {{ handoverStart }}
+            </span>
+          </div>
 
-          <AppDataDisplay
-            :columns="STANDBY_COLUMNS"
-            :rows="group.rows"
-            row-key="date"
+          <ol
+            class="app-timeline__days"
+            aria-label="Days of this period"
           >
-            <template #cell-hours="{ row }">
-              <AppBadge
-                v-if="row.capped"
-                tone="attention"
-                label="Capped at 15h"
-              />
-              {{ row.hours }}
-            </template>
-          </AppDataDisplay>
-        </section>
+            <li
+              v-for="day in days"
+              :key="day.date"
+              class="app-timeline__day"
+              data-test="report-day"
+              :data-date="day.date"
+            >
+              <h2 class="app-timeline__date">
+                <span class="app-timeline__daynum">{{ day.dayNumber }}</span>{{ ' ' }}<span class="app-timeline__month">{{ day.monthYear }}</span>{{ ' ' }}<span class="app-timeline__weekday">{{ day.weekday }}</span>
+              </h2>
 
-        <section class="app-group">
-          <h2 class="app-group__heading">
-            Overtime
-          </h2>
-          <p class="app-group__hint">
-            One line per date, option and allowance percentage · {{ OVERTIME_PLAN }}
-          </p>
+              <span
+                class="app-timeline__rail"
+                aria-hidden="true"
+              ><span class="app-timeline__dot" /></span>
 
-          <AppDataDisplay
-            data-test="overtime-lines"
-            :columns="OVERTIME_COLUMNS"
-            :rows="overtimeRows"
-            row-key="key"
-            :empty="overtimeRows.length === 0 ? 'No overtime in this period.' : undefined"
-          />
-        </section>
+              <div class="app-timeline__entries">
+                <article
+                  v-if="day.standby"
+                  class="app-timeline-card"
+                  data-test="standby-card"
+                >
+                  <div class="app-timeline-card__main">
+                    <div class="app-timeline-card__title">
+                      <AppBadge
+                        :tone="day.standby.rateType === 'SUNDAY_HOLIDAY' ? 'ok' : 'neutral'"
+                        :label="`Standby · ${day.standby.option}`"
+                      />
+                    </div>
+                    <p class="app-timeline-card__plan">
+                      {{ STANDBY_PLAN }} · {{ day.standby.option }}
+                    </p>
+                  </div>
+                  <span class="app-timeline-card__hours">
+                    <AppBadge
+                      v-if="day.standby.capped"
+                      tone="attention"
+                      label="Capped at 15h"
+                    />
+                    {{ day.standby.hours }} h
+                  </span>
+                </article>
+
+                <article
+                  v-for="line in day.overtime"
+                  :key="line.key"
+                  class="app-timeline-card app-timeline-card--overtime"
+                  data-test="overtime-line"
+                >
+                  <div class="app-timeline-card__main">
+                    <div class="app-timeline-card__title">
+                      <AppBadge
+                        tone="attention"
+                        label="Overtime"
+                      />
+                      <span>{{ line.option }}</span>
+                    </div>
+                    <p class="app-timeline-card__plan">
+                      {{ OVERTIME_PLAN }}
+                    </p>
+                  </div>
+                  <span class="app-timeline-card__hours">{{ line.hours }} h</span>
+                </article>
+              </div>
+            </li>
+          </ol>
+
+          <div class="app-timeline__handover app-timeline__handover--end">
+            <span class="app-timeline__handover-time">{{ handoverEndTime }}</span>
+            <span
+              class="app-timeline__rail"
+              aria-hidden="true"
+            ><span class="app-timeline__cap" /></span>
+            <span class="app-timeline__handover-text">
+              <b>Handover</b> · {{ handoverEnd }}
+            </span>
+          </div>
+        </div>
+
+        <p
+          v-if="overtimeCount === 0"
+          class="app-timeline__empty"
+          data-test="overtime-empty"
+        >
+          No overtime in this period.
+        </p>
       </template>
     </div>
 

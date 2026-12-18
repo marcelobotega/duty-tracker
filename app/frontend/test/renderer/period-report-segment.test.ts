@@ -74,51 +74,59 @@ describe('the Report segment', () => {
     )
   })
 
-  it('groups the day entries by rate type, at the dropped scale and with the capped mark', async () => {
+  it('walks the period day by day, with each day priced by its rate type', async () => {
     installMockBridge({ 'onCallPeriods:getReport': () => success(REPORT) })
 
     const wrapper = await mountReport()
-    const mondayToSaturday = wrapper.get('[data-test="standby-WEEKDAY_SATURDAY"]')
-    const sundayHoliday = wrapper.get('[data-test="standby-SUNDAY_HOLIDAY"]')
+    const days = wrapper.findAll('[data-test="report-day"]')
 
-    // A day's rate type decides which MyHR option prices it, so the two groups split on it.
+    expect(days).toHaveLength(3)
+    expect(days.map((day) => day.attributes('data-date'))).toEqual([
+      '2026-01-05',
+      '2026-01-06',
+      '2026-01-07'
+    ])
+
+    // A day's rate type decides which MyHR option prices it, so the day names its option itself.
+    const mondayToSaturday = days[0]!
+    const sundayHoliday = days[1]!
+    const cappedDay = days[2]!
+
     expect(mondayToSaturday.text()).toContain('5 Jan 2026')
-    expect(mondayToSaturday.text()).toContain('7 Jan 2026')
-    expect(mondayToSaturday.text()).not.toContain('6 Jan 2026')
+    expect(mondayToSaturday.text()).toContain('Monday')
+    expect(mondayToSaturday.text()).toContain('Standby · Monday-Saturday')
+    expect(mondayToSaturday.text()).toContain('7 h')
     expect(sundayHoliday.text()).toContain('6 Jan 2026')
     expect(sundayHoliday.text()).toContain('Holiday')
-    expect(sundayHoliday.text()).not.toContain('5 Jan 2026')
-
-    expect(mondayToSaturday.get('h2').text()).toBe('Standby: Monday-Saturday')
-    expect(sundayHoliday.get('h2').text()).toBe('Standby: Sunday/Holiday')
-    expect(mondayToSaturday.text()).toContain('7')
-    expect(mondayToSaturday.text()).toContain('15')
-    expect(mondayToSaturday.text()).toContain('Capped at 15h')
-    // The badge precedes the figure, so capped hours keep the column's right edge.
-    const cappedRow = mondayToSaturday
-      .findAll('tbody tr')
-      .find((row) => row.text().includes('Capped at 15h'))
-
-    expect(cappedRow?.text().indexOf('Capped at 15h')).toBeLessThan(
-      cappedRow?.text().lastIndexOf('15') ?? -1
+    expect(sundayHoliday.text()).toContain('Standby · Sunday/Holiday')
+    expect(sundayHoliday.text()).toContain('24 h')
+    expect(cappedDay.text()).toContain('7 Jan 2026')
+    expect(cappedDay.text()).toContain('Wednesday')
+    expect(cappedDay.text()).toContain('Standby · Monday-Saturday')
+    expect(cappedDay.text()).toContain('Capped at 15h')
+    // The badge precedes the figure, so capped hours keep the row's right edge.
+    expect(cappedDay.text().indexOf('Capped at 15h')).toBeLessThan(
+      cappedDay.text().indexOf('15 h')
     )
-    expect(sundayHoliday.text()).toContain('24')
     // `7.0000` is the stored scale, not a figure a reader types.
     expect(wrapper.text()).not.toContain('7.0000')
   })
 
-  it('shows the overtime lines as the MyHR entries they are', async () => {
+  it('shows the overtime lines on their date as the MyHR entries they are', async () => {
     installMockBridge({ 'onCallPeriods:getReport': () => success(REPORT) })
 
     const wrapper = await mountReport()
-    const overtime = wrapper.get('[data-test="overtime-lines"]')
+    const day = wrapper
+      .findAll('[data-test="report-day"]')
+      .find((candidate) => candidate.text().includes('7 Jan 2026'))
+    const overtime = day?.findAll('[data-test="overtime-line"]') ?? []
 
-    expect(overtime.text()).toContain('7 Jan 2026')
-    expect(overtime.text()).toContain('Overtime hours')
-    expect(overtime.text()).toContain('Extra Hours 50% · Hours overtime all 50%')
-    expect(overtime.text()).toContain('2')
-    // The plan is the section's, not a column's: every line under it registers under the same one.
-    expect(wrapper.text()).toContain('NL Overtime Hours')
+    expect(overtime).toHaveLength(2)
+    expect(day?.text()).toContain('Overtime hours')
+    expect(day?.text()).toContain('Extra Hours 50% · Hours overtime all 50%')
+    expect(day?.text()).toContain('2 h')
+    // The plan is the card's, not a column's: every line under it registers under the same one.
+    expect(day?.text()).toContain('NL Overtime Hours')
   })
 
   it('prints no total anywhere', async () => {
@@ -130,16 +138,17 @@ describe('the Report segment', () => {
     expect(wrapper.find('.app-pinned-total').exists()).toBe(false)
   })
 
-  it('says a period has no overtime rather than showing an empty table', async () => {
+  it('says a period has no overtime rather than showing an empty timeline entry', async () => {
     installMockBridge({
       'onCallPeriods:getReport': () => success({ ...REPORT, overtimeLines: [] })
     })
 
     const wrapper = await mountReport()
 
-    expect(wrapper.get('[data-test="overtime-lines"]').text()).toContain(
+    expect(wrapper.get('[data-test="overtime-empty"]').text()).toBe(
       'No overtime in this period.'
     )
+    expect(wrapper.find('[data-test="overtime-line"]').exists()).toBe(false)
   })
 
   it('has no header, back button or action of its own', async () => {
@@ -160,7 +169,7 @@ describe('the Report segment', () => {
     const wrapper = await mountReport()
 
     expect(wrapper.text()).toContain('EngineerProfile not found')
-    expect(wrapper.find('[data-test="standby-WEEKDAY_SATURDAY"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="report-timeline"]').exists()).toBe(false)
   })
 
   it('asks for the report of the period in the route', async () => {

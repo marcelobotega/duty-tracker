@@ -1905,27 +1905,25 @@ a.app-button {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- The report's summary and its one note ------------------------------------------------ */
+/* ---- The report's facts, note and day timeline -------------------------------------------- */
 
 .app-report-summary {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-width: 1100px;
 }
 
 .app-report-summary__list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 6px 28px;
   margin: 0;
 }
 
 .app-report-summary__row {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  min-height: 32px;
-  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: baseline;
   gap: 8px;
 }
 
@@ -1944,8 +1942,8 @@ a.app-button {
 
 .app-report-summary__holidays {
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  flex-wrap: wrap;
+  gap: 0 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1960,6 +1958,196 @@ a.app-button {
 .app-report-note {
   margin: 0;
   max-width: 80ch;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-timeline {
+  display: flex;
+  flex-direction: column;
+  max-width: 860px;
+}
+
+.app-timeline__handover {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-timeline__handover-time {
+  flex: none;
+  inline-size: 52px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+  text-align: end;
+}
+
+.app-timeline__handover-text b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.app-timeline__days {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-timeline__day {
+  display: grid;
+  grid-template-columns: 52px 24px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.app-timeline__date {
+  margin: 0;
+  padding: 14px 10px 14px 0;
+  text-align: end;
+}
+
+.app-timeline__daynum {
+  display: block;
+  color: var(--ink);
+  font-size: var(--text-20);
+  font-weight: 600;
+  line-height: var(--text-20--line-height);
+  letter-spacing: -0.2px;
+}
+
+.app-timeline__month {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+  letter-spacing: var(--tracking-label);
+}
+
+.app-timeline__weekday {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: var(--text-11);
+  line-height: var(--text-11--line-height);
+}
+
+/* The rail runs through every day and caps at the two handovers, drawn by the grid cell rather
+   than a pseudo element so both the day row and the cap row share it. */
+.app-timeline__rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.app-timeline__rail::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 1px;
+  background: var(--rule);
+}
+
+.app-timeline__handover--start .app-timeline__rail::before {
+  inset-block-start: 50%;
+}
+
+.app-timeline__handover--end .app-timeline__rail::before {
+  inset-block-end: 50%;
+}
+
+.app-timeline__dot,
+.app-timeline__cap {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  border: 2px solid var(--rule-strong);
+  border-radius: var(--radius-full);
+  background: var(--canvas);
+}
+
+.app-timeline__dot {
+  inline-size: 9px;
+  block-size: 9px;
+  margin-top: 18px;
+}
+
+.app-timeline__cap {
+  inline-size: 12px;
+  block-size: 12px;
+  margin-block: 4px;
+}
+
+.app-timeline__entries {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 16px 14px;
+}
+
+.app-timeline-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.app-timeline-card--overtime {
+  border: 1px dashed var(--rule-strong);
+  border-inline-start: 3px solid var(--attention);
+  background: transparent;
+}
+
+.app-timeline-card__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-timeline-card__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ink);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: var(--text-13--line-height);
+}
+
+.app-timeline-card__plan {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-timeline-card__hours {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-14);
+  font-weight: 500;
+  line-height: var(--text-14--line-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-timeline__empty {
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-12);
   line-height: var(--text-12--line-height);

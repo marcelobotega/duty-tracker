@@ -2,7 +2,7 @@
 
 A lightweight, zero-build Manifest V3 Chrome extension for Oracle Fusion Cloud MyHR (`Manage Personal Contributions`).
 
-## What it does (v0.4.0)
+## What it does (v1.0.0)
 
 The panel mounts above MyHR's native `My Contributions` table and shows both sides of the job side by side (no tabs):
 
@@ -45,7 +45,7 @@ Zero-dependency unit suite plus an OpenCode `browse` E2E suite. No `npm install`
 
 The script resolves its own directory, so it runs from anywhere. It syntax-checks `content.js`, `adf-bridge.js` and `e2e/myhr-e2e.js`, then runs:
 
-- `test/manifest.test.mjs` - MV3 manifest shape, version `0.4.0`, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
+- `test/manifest.test.mjs` - MV3 manifest shape, a semver version, no background worker and no localhost host permissions, and every declared content script js/css file exists, with `node --check` over all `.js` files.
 - `test/mapper.test.mjs` - `reportToRows` (full `OnCallPeriodReportResponse`, bare array, `SUNDAY_HOLIDAY` vs `WEEKDAY_SATURDAY`, allowances), plus `isoToMyhrDate`, `formatHours`, `allowanceOptionLabel` and the row filter/status-count helpers.
 - `test/dom-actions.test.mjs` - mocked-DOM tests for `deleteNativeRow` (plain `.click()`, no synthetic mouse events, delete radio handling, success only once the row leaves `table3::db`, throws instead of logging a ghost row) and `inspectNativeRowDetails`, plus abort-aware `Stop` behaviour.
 

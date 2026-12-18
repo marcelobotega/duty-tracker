@@ -462,7 +462,7 @@
 
     if (!s.pasteVisible) await clickPanel('#btn-toggle-paste');
 
-    // v0.4.0 has no local backend: the report JSON travels from Duty Tracker's
+    // The extension has no local backend: the report JSON travels from Duty Tracker's
     // "Copy for MyHR" (clipboard) into Paste Clipboard / Paste JSON.
     const written = await inPage(FX.setPasteValue, JSON.stringify(FIXTURE));
     must(written, 'could not write the paste fixture');

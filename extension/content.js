@@ -993,16 +993,15 @@
           grid-template-columns: 1fr;
           gap: 10px;
           align-items: stretch;
-          grid-auto-rows: auto;
           flex: 1 1 0;
-          height: 100%;
           min-height: 0;
           overflow-y: auto;
         }
         @media (min-width: 1200px) {
           .split-grid {
             grid-template-columns: 1fr 1fr;
-            grid-auto-rows: minmax(0, 1fr);
+            grid-template-rows: auto auto minmax(0, 1fr);
+            align-items: stretch;
             overflow: hidden;
           }
         }
@@ -1017,7 +1016,15 @@
           display: flex;
           flex-direction: column;
           height: 100%;
+          min-width: 0;
           min-height: 0;
+        }
+        @media (min-width: 1200px) {
+          .pane {
+            display: grid;
+            grid-template-rows: subgrid;
+            grid-row: 1 / -1;
+          }
         }
         .pane-header {
           display: flex;
@@ -1041,22 +1048,31 @@
           color: #065f46;
           border-top: 3px solid #059669;
         }
-        .pane-body {
-          padding: 8px 12px;
+        .pane-summary {
+          padding: 8px 12px 0;
+          min-height: 30px;
+          min-width: 0;
+        }
+        .pane-table {
+          padding: 8px 12px 10px;
+          min-height: 0;
+          min-width: 0;
           display: flex;
           flex-direction: column;
-          gap: 8px;
-          flex: 1 1 0;
-          min-height: 0;
-          overflow: hidden;
         }
-        .toolbar {
+        .action-bar {
           display: flex;
           flex-wrap: wrap;
+          gap: 6px;
           align-items: center;
-          justify-content: space-between;
-          gap: 8px;
           flex: 0 0 auto;
+        }
+        .action-divider {
+          width: 1px;
+          min-height: 16px;
+          align-self: stretch;
+          background: #cbd5e1;
+          margin: 0 2px;
         }
         .toolbar-group {
           display: flex;
@@ -1185,6 +1201,7 @@
           border: 1px solid #e2e8f0;
           border-radius: 6px;
           overflow: auto;
+          scrollbar-gutter: stable;
           flex: 1 1 0;
           min-height: 60px;
           max-height: none;
@@ -1207,11 +1224,27 @@
           z-index: 1;
           white-space: nowrap;
         }
+        thead th {
+          height: 32px;
+          box-sizing: border-box;
+        }
         td {
           padding: 4px 8px;
           font-size: 12px;
           border-bottom: 1px solid #f1f5f9;
           vertical-align: middle;
+        }
+        tbody td {
+          height: 34px;
+          padding: 0 8px;
+          white-space: nowrap;
+          box-sizing: border-box;
+          vertical-align: middle;
+        }
+        tbody td.empty {
+          height: auto;
+          padding: 12px;
+          white-space: normal;
         }
         tr:last-child td { border-bottom: none; }
         tr.row-added { background: #f0fdf4; }
@@ -1269,6 +1302,27 @@
         </div>
 
         <div class="body" id="panel-body">
+          <div class="action-bar">
+            <div class="toolbar-group">
+              <button class="primary" id="btn-paste-clipboard" title="Paste the report JSON copied by Duty Tracker's Copy for MyHR">Paste Clipboard</button>
+              <button id="btn-toggle-paste">Paste JSON</button>
+            </div>
+            <span class="action-divider" aria-hidden="true"></span>
+            <div class="toolbar-group">
+              <button id="btn-test-one" disabled>Test 1 row</button>
+              <button class="primary" id="btn-fill-all" disabled>Fill selected &rarr; MyHR</button>
+              <button class="danger" id="btn-stop-import" style="display:none;">Stop</button>
+              <button id="btn-reset" disabled>Reset</button>
+            </div>
+          </div>
+
+          <div id="paste-box" style="display:none; flex-direction:column; gap:6px; flex:0 0 auto;">
+            <textarea id="paste-input" placeholder='Paste the JSON copied by Duty Tracker&apos;s &quot;Copy for MyHR&quot; (or an array of rows)'></textarea>
+            <div class="toolbar-group">
+              <button class="primary" id="btn-parse-json">Load Pasted JSON</button>
+            </div>
+          </div>
+
           <div id="error-banner" class="error-banner" style="display:none;"></div>
 
           <div class="split-grid">
@@ -1286,33 +1340,11 @@
                   <button class="filter-pill" data-status="error">Error</button>
                 </div>
               </div>
-              <div class="pane-body">
-                <div class="toolbar">
-                  <div class="toolbar-group">
-                    <button class="primary" id="btn-paste-clipboard" title="Paste the report JSON copied by Duty Tracker's Copy for MyHR">Paste Clipboard</button>
-                    <button id="btn-toggle-paste">Paste JSON</button>
-                  </div>
-                </div>
-
-                <div class="toolbar">
-                  <div class="toolbar-group">
-                    <button id="btn-test-one" disabled>Test 1 row</button>
-                    <button class="primary" id="btn-fill-all" disabled>Fill selected &rarr; MyHR</button>
-                    <button class="danger" id="btn-stop-import" style="display:none;">Stop</button>
-                    <button id="btn-reset" disabled>Reset</button>
-                  </div>
-                </div>
-
-                <div id="paste-box" style="display:none; flex-direction:column; gap:6px; flex:0 0 auto;">
-                  <textarea id="paste-input" placeholder='Paste the JSON copied by Duty Tracker&apos;s &quot;Copy for MyHR&quot; (or an array of rows)'></textarea>
-                  <div class="toolbar-group">
-                    <button class="primary" id="btn-parse-json">Load Pasted JSON</button>
-                  </div>
-                </div>
-
-                <div id="import-summary" class="summary" style="display:none;"></div>
-
-                <div class="table-wrap">
+              <div class="pane-summary">
+                <div id="import-summary" class="summary"></div>
+              </div>
+              <div class="pane-table">
+                <div class="table-wrap" id="import-table-wrap">
                   <table>
                     <thead>
                       <tr>
@@ -1342,10 +1374,11 @@
                   <button class="danger" id="btn-stop-myhr" style="display:none;">Stop</button>
                 </div>
               </div>
-              <div class="pane-body">
+              <div class="pane-summary">
                 <div id="myhr-summary" class="summary"></div>
-
-                <div class="table-wrap">
+              </div>
+              <div class="pane-table">
+                <div class="table-wrap" id="myhr-table-wrap">
                   <table>
                     <thead>
                       <tr>
@@ -1379,6 +1412,7 @@
       errorBanner: shadow.getElementById('error-banner'),
       myhrSummary: shadow.getElementById('myhr-summary'),
       myhrTbody: shadow.getElementById('myhr-tbody'),
+      myhrTableWrap: shadow.getElementById('myhr-table-wrap'),
       btnSyncDetails: shadow.getElementById('btn-sync-details'),
       btnToggleProcessed: shadow.getElementById('btn-toggle-processed'),
       btnStopMyhr: shadow.getElementById('btn-stop-myhr'),
@@ -1388,6 +1422,7 @@
       pasteInput: shadow.getElementById('paste-input'),
       btnParseJson: shadow.getElementById('btn-parse-json'),
       importSummary: shadow.getElementById('import-summary'),
+      importTableWrap: shadow.getElementById('import-table-wrap'),
       checkAll: shadow.getElementById('check-all'),
       importTbody: shadow.getElementById('import-tbody'),
       btnTestOne: shadow.getElementById('btn-test-one'),
@@ -1399,6 +1434,27 @@
       filterPills: Array.from(shadow.querySelectorAll('.filter-pill[data-filter]')),
       statusPills: Array.from(shadow.querySelectorAll('.filter-pill[data-status]')),
     };
+
+    // Both tables share one Y grid, so they share one scroll offset: moving either pane mirrors
+    // scrollTop to the other. The guard lives until the next frame, so the mirrored event that
+    // follows the write cannot bounce back.
+    let syncingScroll = false;
+
+    function mirrorScroll(source, target) {
+      if (syncingScroll || target.scrollTop === source.scrollTop) return;
+      syncingScroll = true;
+      target.scrollTop = source.scrollTop;
+      requestAnimationFrame(() => {
+        syncingScroll = false;
+      });
+    }
+
+    els.importTableWrap.addEventListener('scroll', () =>
+      mirrorScroll(els.importTableWrap, els.myhrTableWrap)
+    );
+    els.myhrTableWrap.addEventListener('scroll', () =>
+      mirrorScroll(els.myhrTableWrap, els.importTableWrap)
+    );
 
     function renderLogs() {
       els.logs.textContent = state.logs.join('\n');
@@ -1560,7 +1616,8 @@
       els.btnReset.disabled = state.running || state.rows.length === 0;
 
       if (state.rows.length === 0) {
-        els.importSummary.style.display = 'none';
+        // Row 2 keeps its height even with no rows, so both tables start on the same Y pixel.
+        els.importSummary.innerHTML = '';
         els.importTbody.innerHTML =
           '<tr><td colspan="8" class="empty">Click "Copy for MyHR" in Duty Tracker, then click Paste Clipboard (or Paste JSON) to load your hours.</td></tr>';
         return;
@@ -1573,7 +1630,6 @@
       } = sumHoursByKind(state.rows.filter((r) => r.selected));
       const addedCount = state.rows.filter((r) => r.status === 'added').length;
 
-      els.importSummary.style.display = 'flex';
       els.importSummary.innerHTML = `
         <span class="chip">Selected: <strong>${state.rows.filter((r) => r.selected).length}/${state.rows.length}</strong></span>
         <span class="chip">Standby: <strong>${standbyHours.toFixed(2)}h</strong></span>

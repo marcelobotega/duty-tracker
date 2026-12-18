@@ -39,43 +39,6 @@ data is kept. The `.zip` on the [latest
 release](https://github.com/marcelorodrigo/duty-tracker/releases/latest) is the manual path. A
 browser download carries the quarantine flag, so its first launch goes through *Open Anyway*.
 
-## Migrating from Electron 0.1.11
-
-Electron 0.1.11 was the last release before the Wails port. Installed Electron clients keep running
-unchanged: they fetch `releases/latest/download/latest.json`, do not recognise the pure Wails Update
-Manifest, and stay on their current build. Updating them is a **one-time manual step**:
-
-1. Quit Duty Tracker.
-2. Re-run the install command above (or the versioned install command if you prefer).
-
-The installer replaces `~/Applications/Duty Tracker.app` in place under the same bundle identifier
-`com.marcelorodrigo.dutytracker` and product/bundle name `Duty Tracker`. The database at
-`~/Library/Application Support/Duty Tracker/duty-tracker.db` is preserved and opened by the Wails
-build, including its existing migrations, WAL mode, foreign keys, periods, incidents, holidays,
-rates, profile and settings. The install needs no Gatekeeper prompt. On first Wails launch the app
-removes only the obsolete legacy updater cache subtree
-(`~/Library/Caches/com.marcelorodrigo.dutytracker/updater/`); WebKit caches are untouched. There is
-no `docs/migration/` directory: the migration is this one documented step.
-
-## Updates and rollback
-
-The App menu has **Check for Updates…**, which runs Wails' updater and opens the framework's
-built-in update window (release notes, progress, Install / Skip / Remind / Cancel). The updater
-checks `https://github.com/marcelorodrigo/duty-tracker/releases/latest/download/latest.json` with
-the endpoint provider, verifies the manifest and artifact fail-closed (SHA-512 digest plus an
-Ed25519ph signature over the digest using the public key compiled into the app), refuses anything
-that is not newer, and stages the update beside the app. There is no periodic check, no install on
-quit, no persisted skip and no automatic-updates switch; Skip and Remind have the framework's
-in-memory behaviour for the session. The update window does not change the database.
-
-The framework updater backs up the installed bundle to a sibling `.bak` and restores it if the
-swap or post-swap validation fails. There is no in-app downgrade or previous-version UI: fix a bad
-release forward, or manually reinstall a prior release from its published assets (the last legacy
-release, 0.1.11, remains published as a zip if a manual return to that build is ever needed). For a manual rollback of a Wails release, reinstall that release's zip (or use
-`install.sh --version <x.y.z>` while that release's Wails manifest is published). Quitting the app
-and copying `~/Library/Application Support/Duty Tracker/` is the manual backup; in WAL mode, quit
-first so the `.db-wal` writes are flushed.
-
 ## Uninstall
 
 Quit the app and remove the bundle. Remove the data directory only when the data should go too:
@@ -181,26 +144,6 @@ the submission takes minutes instead of reconstructing a week of on-call from me
 Everything is local: one SQLite file at `~/Library/Application Support/Duty Tracker/`, no server,
 no account, no telemetry. The only network requests are the calendar-feed preview you ask for and
 the signed update check when you choose **Check for Updates…**.
-
-## Security and accepted deviations
-
-- The renderer runs in WKWebView over `wails://` (production `wails://localhost`; development
-  `wails://localhost:5173`) and reaches Go only through named operations exposed by generated Wails
-  bindings; there is no Node access, no generic invoke and no remote content. CSP is delivered on
-  every asset response; all five permission types are denied; external links open only through an
-  `https`/`http`/`mailto` allowlist.
-- **Threat-model note:** on Wails v3.1.x, same-frame navigation away from the `wails://` origin is
-  not prevented or observed by the app. Containment relies on the CSP, on rendering only app-owned
-  templates with no untrusted or remote content, and on routing every external open through
-  `external:open` with its `https`/`http`/`mailto` allowlist.
-- **Recorded deviations:** the traffic lights sit 1 pt right and 4 pt lower than the old window's
-  position; there is no tray tooltip and the menu-bar icon starts at macOS's default position each
-  launch; About is macOS's native standard panel fed from `Info.plist`; dialogs are capped at four
-  buttons; the sidebar toggle sits below the 44 px title-bar drag band; WebKit denies geolocation,
-  notifications and clipboard by default while `permissions.query` reports `prompt` and
-  `Notification.permission` stays `default`.
-
-`app/README.md` details the shell, hardening, updater and installer.
 
 ## Develop
 

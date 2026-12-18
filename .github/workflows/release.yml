@@ -119,7 +119,7 @@ jobs:
         run: |
           set -eu
           app="bin/Duty Tracker.app"
-          archive="dist/DutyTracker-$VERSION-arm64.zip"
+          archive="dist/DutyTracker-$VERSION-darwin-arm64.zip"
           mkdir -p dist
           codesign --verify --deep --strict "$app"
           signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
@@ -171,9 +171,7 @@ jobs:
             -key "$key" \
             -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
             -output dist/latest.json \
-            "dist/DutyTracker-$VERSION-arm64.zip"
-          # The artifact name omits `darwin`, so the CLI leaves platform unset; add it explicitly.
-          node scripts/wails-manifest-platform.mjs dist/latest.json darwin arm64
+            "dist/DutyTracker-$VERSION-darwin-arm64.zip"
           wails3 updater verify \
             -manifest dist/latest.json \
             -publickey internal/updater/updater.pub.pem \
@@ -246,7 +244,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
-          assets=("dist/DutyTracker-$VERSION-arm64.zip" dist/latest.json scripts/install.sh)
+          assets=("dist/DutyTracker-$VERSION-darwin-arm64.zip" dist/latest.json scripts/install.sh)
           is_draft="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
           if [ "$is_draft" = true ]; then
             # release-please's draft: fill it, verify it carries exactly these assets, publish last.

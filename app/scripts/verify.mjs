@@ -126,7 +126,7 @@ try {
   run('Cruise TypeScript layers', 'pnpm', ['arch'], { cwd: frontendRoot })
   run('Check Go architecture', 'go', ['test', './internal/arch'])
 
-  run('Test release scripts', 'node', ['--test', 'scripts/install-sh.test.mjs', 'scripts/wails-manifest-platform.test.mjs'])
+  run('Test release scripts', 'node', ['--test', 'scripts/install-sh.test.mjs'])
   runGoTest()
   run('Run Vitest suites', 'pnpm', ['exec', 'vitest', 'run', '--coverage'], { cwd: frontendRoot })
   run('Write Sonar reports', 'node', ['scripts/sonar-test-execution.mjs'])

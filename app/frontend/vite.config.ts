@@ -28,6 +28,9 @@ export default defineConfig({
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),
     emptyOutDir: true,
+    // The renderer is embedded in the app binary and loaded over wails:// from disk, so the
+    // 500 kB network-oriented advisory is raised instead of code-splitting the single bundle.
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       input: resolve(import.meta.dirname, 'index.html')
     }

@@ -225,7 +225,7 @@ mirror and no renderer preflight validation.
   caches and the database are untouched. `AppVersion` is injected from `frontend/package.json` at
   package time (fallback `0.0.0-dev` in direct builds). The release job generates the manifest
   with the tag's release body as `notes` (GitHub-generated notes fallback for a hand-cut tag),
-  patches explicit `platform`/`arch` fields with `node scripts/wails-manifest-platform.mjs`, signs
+  the archive name's `darwin`/`arm64` tokens let the CLI infer `platform`/`arch`, it signs
   with `WAILS_UPDATER_PRIVATE_KEY` (private half of a keypair made once with
   `wails3 updater genkey`), verifies with `wails3 updater verify`, and checks that the static
   manifest endpoint preserves `?platform=darwin&arch=arm64&version=…` (the `updates` branch

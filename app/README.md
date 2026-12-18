@@ -23,7 +23,6 @@ node scripts/smoke-packaged.mjs --no-package      # verify + smoke on the existi
 node scripts/wails-bindings.mjs                   # regenerate frontend/bindings
 node scripts/wails-bindings.mjs --check           # fail when frontend/bindings is stale/missing
 node scripts/wails-sync-version.mjs               # sync package.json version to build assets
-node scripts/wails-manifest-platform.mjs <manifest> [darwin] [arm64]  # set manifest platform/arch
 node --test scripts/install-sh.test.mjs           # installer tests against a Wails manifest
 node scripts/generate-money-vectors.mjs           # regenerate Go money vectors from decimal.js
 sh scripts/install.sh --help                      # installer usage and options
@@ -759,16 +758,16 @@ custom manifest signer or swap script in the repository.
   `go.mod`, packages with `wails3 package GOOS=darwin GOARCH=arm64` (which syncs the version assets
   and stamps `AppVersion`), and verifies the ad-hoc signature/no hardened runtime. It zips the single
   `.app` with `ditto -c -k --keepParent --norsrc --noextattr` into
-  `DutyTracker-<version>-arm64.zip`, runs `node scripts/smoke-packaged.mjs --no-package` (which also
+  `DutyTracker-<version>-darwin-arm64.zip` (the `darwin`/`arm64` tokens let
+  `wails3 updater manifest` infer the artifact's `platform` and `arch`), runs
+  `node scripts/smoke-packaged.mjs --no-package` (which also
   asserts the binary reports the package version), generates and signs `dist/latest.json` with
-  `WAILS_UPDATER_PRIVATE_KEY`, then runs
-  `node scripts/wails-manifest-platform.mjs dist/latest.json darwin arm64` to add the explicit
-  platform/arch fields the CLI leaves unset for this artifact name. It verifies the manifest with
+  `WAILS_UPDATER_PRIVATE_KEY`, and verifies the manifest with
   `wails3 updater verify -manifest dist/latest.json -publickey internal/updater/updater.pub.pem -dir dist`,
   and before publishing checks that the static manifest endpoint preserves the endpoint provider's
   appended `?platform=darwin&arch=arm64&version=…` query parameters (the `updates` branch manifest,
   overridable with the `WAILS_STATIC_MANIFEST_URL` repository variable). It publishes
-  `DutyTracker-<version>-arm64.zip`, `latest.json` and `scripts/install.sh` through the existing
+  `DutyTracker-<version>-darwin-arm64.zip`, `latest.json` and `scripts/install.sh` through the existing
   draft/published/rerun asset logic, publishes the draft as `latest`, and writes the signed manifest
   to the `updates` branch; no DMG is produced. A published tag is immutable.
 - **CI packaging.** `.github/workflows/ci.yml`'s macOS `e2e` job runs the same package, codesign

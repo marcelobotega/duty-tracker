@@ -80,8 +80,7 @@ dev, typecheck, build, verify and CI.
   app with the version synced into `Info.plist` and stamped into the Go binary (`AppVersion`),
   verifies ad-hoc signing/no hardened runtime, zips the single `.app` with
   `ditto -c -k --keepParent --norsrc --noextattr`, smoke-tests, generates/signs the pure Wails
-  Update Manifest (`latest.json`), patches explicit `platform`/`arch` fields with
-  `scripts/wails-manifest-platform.mjs` and verifies it with `wails3 updater verify`, checks the
+  Update Manifest (`latest.json`), verifies it with `wails3 updater verify`, checks the
   manifest endpoint's `?platform=darwin&arch=arm64&version=…` query parameters before publishing
   (falling back to the static `updates` branch manifest, overridable with repository variable
   `WAILS_STATIC_MANIFEST_URL`), uploads the zip, manifest and `scripts/install.sh`, then publishes

@@ -145,14 +145,29 @@ jobs:
       - name: Generate, sign and verify the Wails Update Manifest
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           key="$RUNNER_TEMP/updater.key"
           trap 'rm -f "$key"' EXIT
           (umask 077 && printf '%s' "$WAILS_UPDATER_PRIVATE_KEY" > "$key")
+          # Release notes come from the release-please draft body. A hand-cut tag has no draft
+          # yet, so only for "release not found" ask GitHub for the generated notes that
+          # `gh release create --generate-notes` will attach; other errors fail the step.
+          notes_error="$RUNNER_TEMP/release-view.err"
+          if gh release view "$TAG" --json body -q .body > dist/release-notes.md 2> "$notes_error"; then
+            :
+          elif grep -qi 'release not found' "$notes_error"; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" --jq .body > dist/release-notes.md
+          else
+            cat "$notes_error" >&2
+            exit 1
+          fi
           wails3 updater manifest \
             -version "$VERSION" \
             -channel stable \
+            -notes-file dist/release-notes.md \
             -key "$key" \
             -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
             -output dist/latest.json \

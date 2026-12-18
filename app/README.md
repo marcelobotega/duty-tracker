@@ -205,9 +205,9 @@ automatic-updates switch (`app_setting.automatic_updates`, default on) and the s
 pushed to the renderer as the typed `app:update` event (`contract.UpdateStatus`). When a newer
 version is found the same flow downloads, verifies and stages it. The renderer surfaces that state
 in Settings → Updates (current version, switch, **Check now**, progress/status, the manifest's
-release notes and **Restart & Apply**), one persistent **Update ready** toast (Restart & Apply /
-Dismiss, once per session), and a yellow attention dot on the Settings gear trigger, the Updates
-menu row and the Settings nav row while the update is ready. The App menu and tray row read
+release notes and **Restart & Apply**), one persistent **Update ready** banner above the routed
+screen (Restart & Apply / Later, once per session), and a yellow attention dot on the Settings
+gear trigger, the Updates menu row and the Settings nav row while the update is ready. The App menu and tray row read
 "Check for Updates…" normally and "Restart & Apply Update…" while an update is ready; the tray
 template icon swaps to its badge variant in the same state. Manual checks share the flow: up to
 date shows a transient success toast, a failure a persistent failure toast, and background
@@ -802,8 +802,8 @@ Colada caching, and the `App*` wrapper layer over ui-sdk components.
   pane is open, `SettingsSourceList` replaces the lockup and source list with `Back to app` and the
   five pane rows; Back returns to the previous non-Settings destination (default `Current`). The
   sidebar has a 64 px rail below 1080 px and remembers its preferred width in local storage. The
-  update UI is the persistent **Update ready** toast, the yellow dot on the gear trigger and Updates
-  rows, and the Updates pane; there is no separate sidebar banner.
+  update UI is the persistent **Update ready** banner above the routed screen, the yellow dot on
+  the gear trigger and Updates rows, and the Updates pane.
 - **Typed client.** `main.ts` imports CSS and `installBridge()` before creating the app with
   Pinia, Pinia Colada and the router; after mount it reads `theme:get` to write
   `<html data-color-scheme>` via `color-scheme.ts`. `api()` returns `window.api`; `call()` in

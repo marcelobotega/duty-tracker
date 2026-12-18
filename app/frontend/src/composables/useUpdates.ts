@@ -23,10 +23,13 @@ async function applyUpdate(): Promise<void> {
 export const useUpdatesStore = defineStore('updates', () => {
   const status = ref<UpdateStatus | undefined>()
   const savingAutomatic = ref(false)
-  // One update toast per renderer session; dismissing it leaves the dot lit.
-  const updateToastShown = ref(false)
+  const applying = ref(false)
+  // One update banner per renderer session; Later hides it and leaves the dot lit.
+  const bannerOffered = ref(false)
+  const bannerDismissed = ref(false)
 
   const ready = computed(() => status.value?.state === 'ready')
+  const bannerVisible = computed(() => bannerOffered.value && !bannerDismissed.value)
   const state = computed(() => status.value?.state ?? 'idle')
   const currentVersion = computed(() => status.value?.currentVersion ?? '')
   const updateVersion = computed(() => status.value?.version ?? '')
@@ -72,10 +75,33 @@ export const useUpdatesStore = defineStore('updates', () => {
     }
   }
 
+  function offerBanner(): void {
+    if (status.value?.state === 'ready') {
+      bannerOffered.value = true
+    }
+  }
+
+  function dismissBanner(): void {
+    bannerDismissed.value = true
+  }
+
+  async function apply(): Promise<void> {
+    if (applying.value) {
+      return
+    }
+    applying.value = true
+    try {
+      await applyUpdate()
+    } finally {
+      applying.value = false
+    }
+  }
+
   return {
     status,
     savingAutomatic,
-    updateToastShown,
+    applying,
+    bannerVisible,
     ready,
     state,
     currentVersion,
@@ -87,8 +113,10 @@ export const useUpdatesStore = defineStore('updates', () => {
     total,
     setStatus,
     refresh,
+    offerBanner,
+    dismissBanner,
     check: checkForUpdates,
-    apply: applyUpdate,
+    apply,
     setAutomatic
   }
 })
@@ -99,18 +127,7 @@ export function useUpdateFeed(shellReady: Ref<boolean> | ComputedRef<boolean>): 
   let started = false
 
   function announceReady(): void {
-    const status = store.status
-    if (status?.state !== 'ready' || store.updateToastShown) {
-      return
-    }
-    store.updateToastShown = true
-    toast('Update ready', {
-      variant: 'update',
-      description: `Version ${status.version} is ready to install`,
-      apply: () => {
-        void store.apply()
-      }
-    })
+    store.offerBanner()
   }
 
   function handle(status: UpdateStatus): void {

@@ -1,0 +1,12 @@
+{
+  "name": "duty-tracker-myhr-extension",
+  "private": true,
+  "description": "Dev-only tooling for testing the Duty Tracker MyHR browser extension. The shipped extension has no build step and no runtime dependencies.",
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "playwright": "1.66.0"
+  }
+}

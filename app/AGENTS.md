@@ -219,8 +219,8 @@ mirror and no renderer preflight validation.
   the persisted `automatic_updates` switch (default on, `app_setting`) and the typed `app:update`
   status event (`contract.UpdateStatus`); `updates:status`, `updates:check`, `updates:apply` and
   `updates:setAutomatic` are the IPC operations. The tray/menu row and template icon follow the
-  ready state; the renderer shows the Updates pane, one persistent update toast and the yellow
-  attention dots. No install on quit and no persisted skip. First Wails launch removes only the
+  ready state; the renderer shows the Updates pane, one persistent update-ready banner above the
+  routed screen and the yellow attention dots. No install on quit and no persisted skip. First Wails launch removes only the
   obsolete cache subtree `~/Library/Caches/com.marcelorodrigo.dutytracker/updater/`; WKWebView
   caches and the database are untouched. `AppVersion` is injected from `frontend/package.json` at
   package time (fallback `0.0.0-dev` in direct builds). The release job generates the manifest

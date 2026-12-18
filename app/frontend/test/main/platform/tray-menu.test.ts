@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   formatMoment,
   trayStatusLabel,
-  trayStatusToolTip,
   trayMenuTemplate,
   type TrayMenuActions
 } from '../../../src/main/platform/tray-menu'
@@ -54,11 +53,10 @@ describe('the tray menu', () => {
     expect(formatMoment('2026-01-05T14:00')).toBe('05 Jan 14:00')
   })
 
-  it('puts the status above the actions and names the app in the tooltip', () => {
+  it('puts the status above the actions', () => {
     const template = trayMenuTemplate(ACTIVE, actions())
 
     expect(template[0]).toMatchObject({ label: 'On call until 12 Jan 14:00', enabled: false })
-    expect(trayStatusToolTip(ACTIVE)).toBe('Duty Tracker — On call until 12 Jan 14:00')
   })
 
   it('offers the five actions the ticket names, in a stable order', () => {

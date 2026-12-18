@@ -2,6 +2,7 @@ import { app, Menu, shell } from 'electron'
 import type { AppCommand } from '~/contract/commands'
 import { REPOSITORY_URL } from '~/contract/links'
 import { applicationMenuTemplate } from './application-menu-template'
+import { externalUrlFor } from './navigation-policy'
 
 export interface ApplicationMenuOptions {
   isPackaged: boolean
@@ -48,7 +49,11 @@ export function installApplicationMenu(options: ApplicationMenuOptions): Applica
           show: options.show,
           checkForUpdates: options.checkForUpdates,
           openHelp: () => {
-            void shell.openExternal(REPOSITORY_URL)
+            const external = externalUrlFor(REPOSITORY_URL)
+
+            if (external !== null) {
+              void shell.openExternal(external)
+            }
           }
         })
       )

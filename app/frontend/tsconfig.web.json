@@ -26,6 +26,8 @@
   "include": [
     "src/**/*.ts",
     "src/contract/**/*.ts",
+    "bindings/**/*.ts",
+    "bindings/**/*.d.ts",
     "src/**/*.vue",
     "src/env.d.ts"
   ],

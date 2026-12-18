@@ -47,6 +47,7 @@ export const operationNames = [
   'update:restart',
   'update:dismiss',
   'update:setEnabled',
+  'external:open',
   'sidebar:set'
 ] as const
 

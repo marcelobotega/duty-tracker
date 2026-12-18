@@ -5,12 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 /**
  * Keeps the Wails build assets in step with app/frontend/package.json, the single version source
- * (#739).
- *
- *   node scripts/wails-sync-version.mjs  # rewrite config.yml and both Info.plist files
- *
- * Run by the `sync:version` task before every build; `wails3 package` copies the
- * Info.plist files after syncing, so no drift check is needed in CI.
+ * (#739). Runs before every build; `wails3 package` copies Info.plist after syncing.
  */
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const version = JSON.parse(readFileSync(join(appRoot, 'frontend', 'package.json'), 'utf8')).version

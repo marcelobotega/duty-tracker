@@ -62,12 +62,12 @@ const RESTRICTED_MODULE_PATTERN = `^(node:|electron($|\\/)|(${[...NODE_BUILTINS]
 // block on both sides.
 const RENDERER_IMPORT_RULES = [
   {
-    group: ['node:*', ...NODE_BUILTINS, ...NODE_BUILTINS.map((name) => `${name}/*`)],
+    regex: `^(node:|(${[...NODE_BUILTINS].join('|')})($|/))`,
     message:
       'The renderer has no Node.js: filesystem, process and network work belongs to the main process behind an IPC operation (#487).'
   },
   {
-    group: ['electron', 'electron/*'],
+    regex: '^electron($|/)',
     message:
       'The sandboxed renderer reaches the main process through a named IPC operation (#487), never Electron directly.'
   }
@@ -91,7 +91,7 @@ const CLOCK_SYNTAX = [
 
 export default defineConfig([
   // `test/fixtures` is deliberately wrong code: dependency-cruiser is what judges it.
-  globalIgnores(['out/**', 'dist/**', 'coverage/**', 'test/fixtures/**', 'playwright-report/**', 'test-results/**']),
+  globalIgnores(['out/**', 'dist/**', 'bindings/**', 'coverage/**', 'test/fixtures/**', 'playwright-report/**', 'test-results/**']),
   js.configs.recommended,
   tseslint.configs.recommended,
   pluginVue.configs['flat/recommended'],

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isThemePreference, type ThemePreference } from '~/contract/theme'
+import type { ThemePreference } from '~/contract/theme'
 import AppAlert from '~/components/AppAlert.vue'
 import AppSegmentedControl from '~/components/AppSegmentedControl.vue'
 import ProfileForm from '~/components/ProfileForm.vue'
@@ -30,9 +30,10 @@ const THEMES: readonly { value: ThemePreference, label: string }[] = [
 ]
 
 function chooseTheme(value: string): void {
-  // The control names a string; the contract decides whether it is one of the three preferences.
-  if (isThemePreference(value)) {
-    void choose(value)
+  // The control names a string; only the three preference values reach the operation.
+  const match = THEMES.find((theme) => theme.value === value)
+  if (match !== undefined) {
+    void choose(match.value)
   }
 }
 </script>

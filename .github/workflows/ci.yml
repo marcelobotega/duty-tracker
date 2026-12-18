@@ -43,9 +43,6 @@ jobs:
       - name: Install Playwright Chromium
         working-directory: app/frontend
         run: pnpm exec playwright install --with-deps chromium
-      - name: Verify (lint, typecheck, arch, tests, build)
-        working-directory: app/frontend
-        run: pnpm verify
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -56,6 +53,18 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev libwayland-dev
+      - name: Install the pinned Wails CLI
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Generate Wails bindings
+        run: node scripts/wails-bindings.mjs
+      - name: Check Wails bindings freshness
+        run: node scripts/wails-bindings.mjs --check
+      - name: Verify (lint, typecheck, arch, tests, build)
+        working-directory: app/frontend
+        run: pnpm verify
       - name: Check Go formatting
         run: |
           files="$(gofmt -l .)"
@@ -108,6 +117,20 @@ jobs:
           cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Install the pinned Wails CLI
+        working-directory: app
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Generate Wails bindings
+        working-directory: app
+        run: node scripts/wails-bindings.mjs
       - name: Package the app
         run: pnpm package
       - name: Smoke test the packaged app
@@ -142,18 +165,6 @@ jobs:
           version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Package the Wails skeleton
-        run: wails3 package GOOS=darwin GOARCH=arm64
-      - name: Verify the Wails bundle signature and metadata
-        run: |
-          app="bin/Duty Tracker.app"
-          test -d "$app"
-          codesign --verify --deep --strict "$app"
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -F 'Identifier=com.marcelorodrigo.dutytracker'
-          version="$(node -p "require('./frontend/package.json').version")"
-          test "$(plutil -extract CFBundleName raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
-          test "$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
-          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = "com.marcelorodrigo.dutytracker"
-          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
-          test "$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")" = "$version"
-          test "$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist")" = "12.0"
+      - name: Package and smoke test the Wails app
+        working-directory: app
+        run: node scripts/smoke-packaged.mjs

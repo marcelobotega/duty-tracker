@@ -1,4 +1,4 @@
-import { app, dialog } from 'electron'
+import { app, dialog, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { systemClock } from '../domain/clock'
@@ -91,7 +91,10 @@ export function start(): void {
         createHttpCalendarFeedGateway(),
         applyThemePreference,
         updates,
-        (open) => reportSidebarState(open)
+        (open) => reportSidebarState(open),
+        (url) => {
+          void shell.openExternal(url)
+        }
       )
     )
 

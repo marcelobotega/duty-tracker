@@ -10,7 +10,11 @@
     "node": ">=26.0.0"
   },
   "scripts": {
+    "bindings:generate": "node ../scripts/wails-bindings.mjs",
+    "bindings:check": "node ../scripts/wails-bindings.mjs --check",
+    "predev": "node ../scripts/wails-bindings.mjs",
     "dev": "electron-vite dev",
+    "prebuild": "node ../scripts/wails-bindings.mjs",
     "build": "electron-vite build",
     "build:wails": "pnpm build && rm -rf dist && cp -R out/renderer dist",
     "build:dev:wails": "electron-vite build --mode development && rm -rf dist && cp -R out/renderer dist",
@@ -18,6 +22,7 @@
     "package": "electron-vite build && electron-builder --mac --arm64 --publish never",
     "package:dir": "electron-vite build && electron-builder --mac --arm64 --dir --publish never",
     "postinstall": "install-electron",
+    "pretypecheck": "node ../scripts/wails-bindings.mjs",
     "typecheck": "pnpm typecheck:node && pnpm typecheck:renderer",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:renderer": "vue-tsc --noEmit -p tsconfig.web.json && vue-tsc --noEmit -p tsconfig.test.json",
@@ -42,6 +47,7 @@
     "@pinia/colada": "^2.0.3",
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/vue": "^0.1.0-beta.25",
+    "@wailsio/runtime": "3.1.0",
     "decimal.js": "^10.6.0",
     "ical.js": "^2.2.1",
     "pinia": "^4.1.0",

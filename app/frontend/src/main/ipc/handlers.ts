@@ -16,6 +16,8 @@ import { createProfileHandlers } from '../usecase/profile'
 import { createSetupHandlers } from '../usecase/setup'
 import { noUpdateService, type UpdateService } from '../updater/service'
 import type { UpdateOutcome } from '../updater/check'
+import { externalUrlFor } from '../platform/navigation-policy'
+import { AppError } from '~/contract/result'
 import type { UpdateCheckResult } from '~/contract/update'
 import { createThemeHandlers, type ThemeApplier } from '../usecase/theme'
 import { createUpdateSettingsHandlers } from '../usecase/update-settings'
@@ -36,7 +38,8 @@ export function createHandlers(
   calendarFeed: CalendarFeedGateway,
   applyTheme: ThemeApplier,
   updates: UpdateService = noUpdateService(),
-  onSidebarState: (open: boolean | null) => void = () => {}
+  onSidebarState: (open: boolean | null) => void = () => {},
+  openExternalUrl: (url: string) => void = () => {}
 ): OperationHandlers {
   return {
     ...createProfileHandlers(store.profile, clock),
@@ -108,6 +111,19 @@ export function createHandlers(
     ...createUpdateSettingsHandlers(store.settings, updates),
     'sidebar:set': ({ open }) => {
       onSidebarState(open)
+    },
+    'external:open': ({ url }) => {
+      const external = externalUrlFor(url)
+
+      if (external === null) {
+        throw new AppError('VALIDATION_FAILED', 'The request did not pass validation.', {
+          details: [
+            { field: 'url', message: 'Only https, http and mailto URLs can be opened.' }
+          ]
+        })
+      }
+
+      openExternalUrl(external)
     }
   }
 }

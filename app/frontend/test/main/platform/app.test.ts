@@ -1,11 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { fakeApp, openStore, createAppTray, trayDestroy, showWindow, toggleWindow, installApplicationMenu, showErrorBox, updateChecker, applyThemePreference, readTheme } =
-  vi.hoisted(() => {
-    const listeners = new Map<string, ((...args: never[]) => void)[]>()
+const {
+  fakeApp,
+  openStore,
+  createAppTray,
+  trayDestroy,
+  showWindow,
+  toggleWindow,
+  installApplicationMenu,
+  showErrorBox,
+  updateChecker,
+  openExternal,
+  applyThemePreference,
+  readTheme
+} = vi.hoisted(() => {
+  const listeners = new Map<string, ((...args: never[]) => void)[]>()
 
-    const readTheme = vi.fn(() => 'system')
-    const readAutoUpdate = vi.fn(() => true)
+  const readTheme = vi.fn(() => 'system')
+  const readAutoUpdate = vi.fn(() => true)
+  const openExternal = vi.fn(async () => {})
 
     const app = {
       isPackaged: false,
@@ -59,15 +72,16 @@ const { fakeApp, openStore, createAppTray, trayDestroy, showWindow, toggleWindow
         start: vi.fn(),
         dispose: vi.fn()
       },
+      openExternal,
       applyThemePreference: vi.fn(),
       readTheme,
       readAutoUpdate
     }
   })
-
 vi.mock('electron', () => ({
   app: fakeApp,
-  dialog: { showErrorBox, showMessageBox: vi.fn(async () => ({ response: 0 })) }
+  dialog: { showErrorBox, showMessageBox: vi.fn(async () => ({ response: 0 })) },
+  shell: { openExternal }
 }))
 
 vi.mock('../../../src/main/store', () => ({ openStore }))
@@ -109,6 +123,7 @@ beforeEach(() => {
   readTheme.mockReturnValue('system')
   fakeApp.removeAllListeners()
   createAppTray.mockReturnValue({ refresh: vi.fn(), destroy: trayDestroy })
+  openExternal.mockResolvedValue(undefined)
 })
 
 describe('start()', () => {

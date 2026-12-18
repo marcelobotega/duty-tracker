@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { OVERTIME_DAY_TYPES } from '~/contract/compensation-rate'
+import { WCA_URL } from '~/contract/links'
 import AllowanceTable from '~/components/AllowanceTable.vue'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
@@ -9,6 +10,7 @@ import AppField from '~/components/AppField.vue'
 import AppTimeInput from '~/components/AppTimeInput.vue'
 import { useAllowanceSlotForm } from '~/composables/useAllowanceSlotForm'
 import { useCompensationRates } from '~/composables/useCompensationRates'
+import { useExternalLink } from '~/composables/useExternalLink'
 import { DAY_TYPE_LABELS, type SlotDraft } from '~/utils/compensation'
 
 /**
@@ -26,6 +28,7 @@ import { DAY_TYPE_LABELS, type SlotDraft } from '~/utils/compensation'
  * replaced the table would lose the cell that was being edited.
  */
 const { data, pivotRows, pending, error, updateRate, addRate } = useCompensationRates()
+const { opening, open: openExternal } = useExternalLink()
 
 const {
   overtimeDayType,
@@ -59,6 +62,10 @@ async function saveSlot(): Promise<void> {
     sheetOpen.value = false
   }
 }
+
+function openWca(): void {
+  void openExternal(WCA_URL)
+}
 </script>
 
 <template>
@@ -77,12 +84,15 @@ async function saveSlot(): Promise<void> {
 
       <p class="app-group__hint">
         Please refer to the
-        <a
+        <button
+          type="button"
           class="app-pane__link"
-          href="https://jumbosupermarkten.sharepoint.com/:b:/r/sites/HumanResources/Gedeelde%20documenten/HR%20-%20Medewerkersregelingen/Supply%20Chain/Supply%20Chain%20-%20Beloning%20en%20Sociaal%20Begeleidingsregeling/01.03%20UK%20-%20WCA%20Jumbo%20Logistics%202023-2028%20version%20P7-2025.pdf?csf=1&web=1&e=PPFMm6"
-          target="_blank"
-          rel="noreferrer"
-        >Jumbo Logistics Works Council Agreement (WCA)</a>
+          data-test="wca-link"
+          :disabled="opening"
+          @click="openWca"
+        >
+          Jumbo Logistics Works Council Agreement (WCA)
+        </button>
         for the latest and correct compensation overview.
       </p>
     </div>

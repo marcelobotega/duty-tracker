@@ -176,6 +176,7 @@ onBeforeUnmount(() => {
       class="app-shell"
       :class="{
         'app-shell--sidebar-hidden': !sidebar.visible.value,
+        'app-shell--fullscreen': sidebar.fullscreen.value,
         'app-shell--resizing': sidebar.resizing.value
       }"
       :data-sidebar-motion="sidebar.motion.value || undefined"
@@ -184,32 +185,36 @@ onBeforeUnmount(() => {
       @pointerleave="sidebar.leavePeek()"
     >
       <!-- One height, two places: this row is `--titlebar-height`, the same constant main passes to
-           `titleBarOverlay.height`, and the only drag region in the window. -->
+           `InvisibleTitleBarHeight`, and the only drag region in the window. The band is empty: a
+           drag region swallows clicks and WKWebView has no drag opt-out, so the sidebar toggle
+           sits below it (#766). -->
       <div
         class="app-shell__band"
         data-test="titlebar-band"
+        aria-hidden="true"
       >
         <div class="app-shell__band-drag" />
-        <AppTooltip
-          v-if="!sidebar.fullscreen.value"
-          id="sidebar-toggle-button"
-          class="app-button app-button--ghost app-button--icon app-sidebar-toggle"
-          :data-test="sidebar.dockedVisible.value ? 'sidebar-collapse' : 'sidebar-expand'"
-          :aria-expanded="sidebar.sidebarVisible.value"
-          aria-controls="app-sidebar"
-          :aria-label="toggleLabel"
-          aria-keyshortcuts="Control+Meta+S"
-          :label="`${toggleLabel} (⌃⌘S)`"
-          :delay="1000"
-          :disabled="sidebar.peekMode.value !== null"
-          @click="onToggleClick"
-          @pointerenter="sidebar.visible.value ? undefined : sidebar.schedulePeek(180, 'button')"
-          @pointerleave="sidebar.cancelPeekTimer()"
-          @keydown="onToggleKeyDown"
-        >
-          <AppIcon name="sidebarToggle" />
-        </AppTooltip>
       </div>
+
+      <AppTooltip
+        v-if="!sidebar.fullscreen.value"
+        id="sidebar-toggle-button"
+        class="app-button app-button--ghost app-button--icon app-sidebar-toggle"
+        :data-test="sidebar.dockedVisible.value ? 'sidebar-collapse' : 'sidebar-expand'"
+        :aria-expanded="sidebar.sidebarVisible.value"
+        aria-controls="app-sidebar"
+        :aria-label="toggleLabel"
+        aria-keyshortcuts="Control+Meta+S"
+        :label="`${toggleLabel} (⌃⌘S)`"
+        :delay="1000"
+        :disabled="sidebar.peekMode.value !== null"
+        @click="onToggleClick"
+        @pointerenter="sidebar.visible.value ? undefined : sidebar.schedulePeek(180, 'button')"
+        @pointerleave="sidebar.cancelPeekTimer()"
+        @keydown="onToggleKeyDown"
+      >
+        <AppIcon name="sidebarToggle" />
+      </AppTooltip>
 
       <aside
         id="app-sidebar"

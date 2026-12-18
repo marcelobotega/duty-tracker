@@ -31,3 +31,13 @@ tasks:
     summary: Runs the application in development mode
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  generate:bindings:
+    summary: Generates the Wails bindings into git-ignored frontend/bindings
+    cmds:
+      - node scripts/wails-bindings.mjs
+
+  generate:bindings:check:
+    summary: Fails when frontend/bindings is stale or missing compared with a fresh generation
+    cmds:
+      - node scripts/wails-bindings.mjs --check

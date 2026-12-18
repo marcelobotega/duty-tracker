@@ -197,6 +197,9 @@ importers:
       '@ui-sdk/vue':
         specifier: ^0.1.0-beta.25
         version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25)(vue@3.5.47(typescript@6.0.3))
+      '@wailsio/runtime':
+        specifier: 3.1.0
+        version: 3.1.0
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0
@@ -1240,6 +1243,9 @@ packages:
     peerDependenciesMeta:
       '@vue/server-renderer':
         optional: true
+
+  '@wailsio/runtime@3.1.0':
+    resolution: {integrity: sha512-noEAedvRyO8TLCrqhGwzrp+mbMxAIDa2rYmdJQOzvJV9MxgaZeXAJGNBiMiKMTSSy4ESOtQi4VH/5heSzi6ZmA==}
 
   '@xmldom/xmldom@0.8.15':
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
@@ -4128,6 +4134,8 @@ snapshots:
       vue-component-type-helpers: 3.4.1
     optionalDependencies:
       '@vue/server-renderer': 3.5.47
+
+  '@wailsio/runtime@3.1.0': {}
 
   '@xmldom/xmldom@0.8.15': {}
 

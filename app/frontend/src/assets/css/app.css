@@ -1105,11 +1105,6 @@ a.app-button {
   transition: none;
 }
 
-.app-shell--resizing .app-shell__band-drag {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
 .app-shell--resizing .app-shell__sidebar,
 .app-shell--resizing .app-shell__sidebar-inner {
   transition: none !important;
@@ -1130,14 +1125,15 @@ a.app-button {
   app-region: drag;
 }
 
+/* The sidebar toggle sits below the band (#766): WKWebView has no drag opt-out, so a control in
+   the band would move the window on a drag. It stays reachable at the leading edge when the
+   sidebar is hidden. Wails' MacTitleBarHiddenInset puts the traffic lights 1 pt right and 4 pt
+   lower than Electron did; that accepted deviation is recorded in internal/desktop. */
 .app-sidebar-toggle {
   position: absolute;
-  left: 82px;
-  top: 50%;
-  transform: translateY(-50%);
+  left: 8px;
+  top: calc(var(--titlebar-height) + 8px);
   z-index: 2;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 .app-shell__sidebar {
@@ -1156,8 +1152,13 @@ a.app-button {
   width: var(--sidebar-width, 220px);
   height: 100%;
   min-height: 0;
-  padding: 8px 8px 0;
+  /* The sidebar begins below the toggle (#766), which sits under the drag band. */
+  padding: 50px 8px 0;
   overflow-y: auto;
+}
+
+.app-shell--fullscreen .app-shell__sidebar-inner {
+  padding-top: 8px;
 }
 
 /* Settings (#676) is a nav and the footer, not a lockup and a list: one content row and the
@@ -1249,6 +1250,16 @@ a.app-button {
   min-height: 0;
   padding: 0 24px 24px;
   overflow-y: auto;
+}
+
+/* With the sidebar hidden the floating toggle is over the workspace's leading edge (#766), so the
+   content clears it. Full screen removes the toggle. */
+.app-shell--sidebar-hidden .app-shell__workspace {
+  padding-left: 50px;
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace {
+  padding-left: 24px;
 }
 
 /* The lockup (#579): the dial at 20 px and the wordmark at 15 px, below the band. */
@@ -1407,6 +1418,14 @@ a.app-button {
 .app-shell__workspace:has(> .app-workspace) {
   padding: 0;
   overflow: hidden;
+}
+
+.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+  padding-left: 50px;
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+  padding-left: 0;
 }
 
 .app-workspace {
@@ -2152,11 +2171,17 @@ a.app-button {
 }
 
 /* An external reference: the one link the app draws, in the body's own ink rather than a colour
-   of its own, because the contract has no accent that is not a state. */
+   of its own, because the contract has no accent that is not a state. It is a button so the URL
+   is opened by external:open rather than navigating the window. */
 .app-pane__link {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
+  font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .app-pane__section > p:not([class]) {

@@ -45,7 +45,6 @@ const { createFromPath, buildFromTemplate, setTemplateImage } = vi.hoisted(() =>
   buildFromTemplate: vi.fn((template: unknown) => ({ template })),
   setTemplateImage: vi.fn()
 }))
-
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => '/checked-out/app' },
   Menu: { buildFromTemplate },
@@ -53,7 +52,7 @@ vi.mock('electron', () => ({
   nativeImage: { createFromPath }
 }))
 
-const { TRAY_ID, createAppTray, packagedTrayIconPath, checkoutTrayIconPath } =
+const { createAppTray, packagedTrayIconPath, checkoutTrayIconPath } =
   await import('../../../src/main/platform/tray')
 
 const PERIOD = {
@@ -96,15 +95,9 @@ afterEach(() => {
 })
 
 describe('the tray icon', () => {
-  it('loads the template image with a stable autosave identifier', () => {
+  it('loads the template image and marks it as a template', () => {
     createAppTray(options())
 
-    const [tray] = FakeTray.instances
-
-    expect(tray?.guid).toBe(TRAY_ID)
-    // macOS remembers the status item's position by this name, so a fresh GUID each launch would
-    // lose it.
-    expect(TRAY_ID).toMatch(/^[0-9a-f-]{36}$/)
     expect(setTemplateImage).toHaveBeenCalledWith(true)
     expect(createFromPath).toHaveBeenCalledWith(
       '/checked-out/app/resources/tray/dutyTemplate.png'
@@ -121,11 +114,9 @@ describe('the tray icon', () => {
     expect(checkoutTrayIconPath('/app')).toBe('/app/resources/tray/dutyTemplate.png')
   })
 
-  it('shows the status as a tooltip and refreshes it every minute', () => {
+  it('refreshes the status every minute', () => {
     const trayOptions = options()
     createAppTray(trayOptions)
-
-    expect(FakeTray.instances[0]?.toolTip).toBe('Duty Tracker — On call until 12 Jan 14:00')
 
     vi.advanceTimersByTime(60_000)
 

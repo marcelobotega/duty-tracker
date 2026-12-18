@@ -7,6 +7,7 @@ import type {
   CompensationRateList,
   OvertimeDayType
 } from '../../src/contract/compensation-rate'
+import { WCA_URL } from '~/contract/links'
 import { appRoutes } from '~/router'
 import { rateLabel } from '~/utils/compensation'
 import { appPlugins } from './support/app'
@@ -363,6 +364,26 @@ describe('the allowance pane', () => {
 
     expect(update).not.toHaveBeenCalled()
     expect(wrapper.find(`[data-test="cell-error-${id}"]`).exists()).toBe(false)
+  })
+
+  it('opens the WCA document through external:open rather than an anchor', async () => {
+    const openExternal = vi.fn(() => success(undefined))
+    const windowOpen = vi.spyOn(window, 'open').mockImplementation(() => null)
+
+    const wrapper = await mountAllowanceScreen({
+      'compensationRates:list': () => success(page(rates)),
+      'external:open': openExternal
+    })
+
+    const link = wrapper.get('[data-test="wca-link"]')
+    expect(link.element.tagName).toBe('BUTTON')
+    expect(wrapper.find('a[target]').exists()).toBe(false)
+
+    await link.trigger('click')
+    await flushPromises()
+
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith({ url: WCA_URL })
+    expect(windowOpen).not.toHaveBeenCalled()
   })
 
   it('keeps a half-filled slot and opens the sheet on the cell it is missing', async () => {

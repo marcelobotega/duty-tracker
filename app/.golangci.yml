@@ -36,6 +36,15 @@ linters:
             - $gostd
             - github.com/marcelorodrigo/duty-tracker/app/internal/domain
             - github.com/marcelorodrigo/duty-tracker/app/internal/contract
+        ipc-layering:
+          list-mode: strict
+          files:
+            - "**/internal/ipc/{**/,}*.go"
+          allow:
+            - $gostd
+            - github.com/marcelorodrigo/duty-tracker/app/internal/domain
+            - github.com/marcelorodrigo/duty-tracker/app/internal/contract
+            - github.com/marcelorodrigo/duty-tracker/app/internal/usecase
         sqlite-store-only:
           list-mode: lax
           files:

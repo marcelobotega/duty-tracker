@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { OperationName } from './names'
 import { calendarFeedPreviewSchema } from './calendar-feed'
+import { externalOpenRequestSchema } from './external'
 import {
   compensationRateEditSchema,
   compensationRateInputSchema,
@@ -214,6 +215,10 @@ export const operations = {
   'update:setEnabled': {
     input: updateEnabledSchema,
     output: updateStatusSchema
+  },
+  'external:open': {
+    input: externalOpenRequestSchema,
+    output: z.void()
   },
   'sidebar:set': {
     input: z.object({ open: z.boolean().nullable() }),

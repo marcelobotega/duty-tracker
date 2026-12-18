@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 )
 
-// ManifestURL is the pure Wails Update Manifest published with every release.
-const ManifestURL = "https://github.com/marcelorodrigo/duty-tracker/releases/latest/download/latest.json"
+// ManifestURL is the pure Wails Update Manifest published with every release. The package task
+// replaces it with the repository variable WAILS_STATIC_MANIFEST_URL when that is set, as the
+// fallback for an endpoint that drops the updater's query parameters.
+var ManifestURL = "https://github.com/marcelorodrigo/duty-tracker/releases/latest/download/latest.json"
 
 // CacheBundleID is the bundle identifier shared with the installed app. macOS names the
 // per-bundle cache directory after it.

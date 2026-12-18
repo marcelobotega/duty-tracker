@@ -390,8 +390,8 @@ func runSmoke(
 	}
 
 	if outcome.OK {
-		fmt.Printf("[smoke] PASS stages=%s message=%s details=%v\n",
-			strings.Join(outcome.Stages, ","), outcome.Message, outcome.Details)
+		fmt.Printf("[smoke] PASS version=%s stages=%s message=%s details=%v\n",
+			desktop.AppVersion, strings.Join(outcome.Stages, ","), outcome.Message, outcome.Details)
 		setExitCode(0)
 		quit()
 

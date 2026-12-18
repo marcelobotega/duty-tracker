@@ -151,6 +151,12 @@ function runSmoke(label, smokeArgs) {
   if (!output.includes('[smoke] PASS')) {
     fail(`${label}: smoke exited 0 without reporting PASS`, output)
   }
+  if (!output.includes(`[smoke] PASS version=${packageJson.version} `)) {
+    fail(
+      `${label}: packaged binary does not report version ${packageJson.version} (want -ldflags injected AppVersion)`,
+      output
+    )
+  }
   console.log(`[smoke-packaged] ${label}: PASS`)
 }
 

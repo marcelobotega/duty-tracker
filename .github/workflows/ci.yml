@@ -41,6 +41,35 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Verify (lint, typecheck, arch, tests, build)
         run: pnpm verify
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Install Wails Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev libwayland-dev
+      - name: Check Go formatting
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "Unformatted Go files:"
+            echo "$files"
+            exit 1
+          fi
+      - name: Vet Go packages
+        run: go vet ./...
+      - name: Lint Go packages
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          working-directory: app
+      - name: Test Go packages
+        run: go test ./...
+      - name: Build Go packages
+        run: go build ./...
       - name: SonarQube Scan
         if: env.SONAR_TOKEN_APP != ''
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
@@ -75,3 +104,48 @@ jobs:
         run: pnpm package
       - name: Smoke test the packaged app
         run: pnpm test:e2e
+
+  wails:
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          show-progress: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: app/package.json
+      - name: Set up Node.js (with pnpm cache)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Install the pinned Wails CLI
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${version}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Package the Wails skeleton
+        run: wails3 package GOOS=darwin GOARCH=arm64
+      - name: Verify the Wails bundle signature and metadata
+        run: |
+          app="bin/Duty Tracker.app"
+          test -d "$app"
+          codesign --verify --deep --strict "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -F 'Identifier=com.marcelorodrigo.dutytracker'
+          version="$(node -p "require('./package.json').version")"
+          test "$(plutil -extract CFBundleName raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
+          test "$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = "com.marcelorodrigo.dutytracker"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
+          test "$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")" = "$version"
+          test "$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist")" = "12.0"

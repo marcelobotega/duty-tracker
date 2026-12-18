@@ -1,9 +1,18 @@
 node_modules/
 out/
 dist/
+!frontend/dist/
+!frontend/dist/**
 coverage/
 *.log
 .DS_Store
 .secrets/
 playwright-report/
 test-results/
+
+# Wails
+/app
+bin/
+.task/
+.wails/
+frontend/bindings/

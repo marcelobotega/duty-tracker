@@ -1,0 +1,55 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        contract-leaf:
+          list-mode: strict
+          files:
+            - "**/internal/contract/{**/,}*.go"
+          allow:
+            - $gostd
+        domain-leaf:
+          list-mode: strict
+          files:
+            - "**/internal/domain/{**/,}*.go"
+          allow:
+            - $gostd
+            - github.com/shopspring/decimal
+        usecase-layering:
+          list-mode: strict
+          files:
+            - "**/internal/usecase/{**/,}*.go"
+          allow:
+            - $gostd
+            - github.com/marcelorodrigo/duty-tracker/app/internal/domain
+            - github.com/marcelorodrigo/duty-tracker/app/internal/contract
+        gateway-layering:
+          list-mode: strict
+          files:
+            - "**/internal/gateway/{**/,}*.go"
+          allow:
+            - $gostd
+            - github.com/marcelorodrigo/duty-tracker/app/internal/domain
+            - github.com/marcelorodrigo/duty-tracker/app/internal/contract
+        sqlite-store-only:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/internal/store/{**/,}*.go"
+          deny:
+            - pkg: modernc.org/sqlite
+              desc: Only internal/store may import the SQLite driver (#736).
+        wails-shell-only:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/main.go"
+            - "!**/internal/desktop/{**/,}*.go"
+          deny:
+            - pkg: github.com/wailsapp/wails/v3/pkg/application
+              desc: Only the shell (main.go or internal/desktop) may import pkg/application (#736).

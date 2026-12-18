@@ -1,0 +1,34 @@
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+    <dict>
+        <key>CFBundlePackageType</key>
+            <string>APPL</string>
+        <key>CFBundleName</key>
+            <string>Duty Tracker</string>
+        <key>CFBundleExecutable</key>
+            <string>Duty Tracker</string>
+        <key>CFBundleIdentifier</key>
+            <string>com.marcelorodrigo.dutytracker</string>
+        <key>CFBundleVersion</key>
+            <string>0.1.12</string>
+        <key>CFBundleGetInfoString</key>
+            <string>Duty Tracker</string>
+        <key>CFBundleShortVersionString</key>
+            <string>0.1.12</string>
+        <key>CFBundleIconFile</key>
+            <string>icons</string>
+        <key>CFBundleIconName</key>
+            <string>appicon</string>
+        <key>LSMinimumSystemVersion</key>
+            <string>12.0</string>
+        <key>NSHighResolutionCapable</key>
+            <string>true</string>
+        <key>NSHumanReadableCopyright</key>
+            <string>Copyright © 2026 Marcelo Rodrigo</string>
+        <key>NSAppTransportSecurity</key>
+        <dict>
+            <key>NSAllowsLocalNetworking</key>
+            <true/>
+        </dict>
+    </dict>
+</plist>

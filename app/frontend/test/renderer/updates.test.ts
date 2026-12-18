@@ -3,7 +3,7 @@ import { defineComponent, h, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '~/App.vue'
-import ToastRegion from '~/components/ToastRegion.vue'
+import UpdateReadyBanner from '~/components/UpdateReadyBanner.vue'
 import { useSidebar } from '~/composables/useSidebar'
 import { useUpdateFeed } from '~/composables/useUpdates'
 import type { Result } from '~/contract/result'
@@ -137,8 +137,8 @@ describe('the update-ready attention dot', () => {
   )
 })
 
-describe('the update toast', () => {
-  it('shows once with Restart & Apply and Dismiss, and keeps the dot after Dismiss', async () => {
+describe('the update banner', () => {
+  it('shows once with Restart & Apply and Later, and keeps the dot after Later', async () => {
     const apply = recording(success(undefined))
     await mountApp('/', { 'updates:apply': apply })
     emitUpdate(READY)
@@ -147,14 +147,14 @@ describe('the update toast', () => {
     expect(document.body.textContent).toContain('Update ready')
     expect(document.body.textContent).toContain('Version 1.2.0 is ready to install')
     expect(button('Restart & Apply')).toBeDefined()
-    expect(button('Dismiss')).toBeDefined()
+    expect(button('Later')).toBeDefined()
 
-    button('Dismiss')?.click()
+    button('Later')?.click()
     await flushPromises()
     expect(document.body.textContent).not.toContain('Update ready')
     expect(dots()).toHaveLength(1)
 
-    // One ready toast per renderer session: another ready snapshot does not bring it back.
+    // One ready banner per renderer session: another ready snapshot does not bring it back.
     emitUpdate(READY)
     await flushPromises()
     expect(document.body.textContent).not.toContain('Update ready')
@@ -174,6 +174,40 @@ describe('the update toast', () => {
     await flushPromises()
 
     expect(apply).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables both actions and reads Restarting… while apply is in flight', async () => {
+    let resolveApply!: (result: Result<unknown>) => void
+    const pending = new Promise<Result<unknown>>((resolve) => {
+      resolveApply = resolve
+    })
+    const apply = vi.fn(() => pending)
+    await mountApp('/', { 'updates:status': () => success(READY), 'updates:apply': apply })
+
+    button('Restart & Apply')?.click()
+    await flushPromises()
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(button('Restarting…')?.hasAttribute('disabled')).toBe(true)
+    expect(button('Later')?.hasAttribute('disabled')).toBe(true)
+
+    resolveApply(success(undefined))
+    await flushPromises()
+    expect(button('Restart & Apply')?.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('stays above the routed screen across destinations', async () => {
+    const wrapper = await mountApp('/', { 'updates:status': () => success(READY) })
+    const router = wrapper.vm.$router as ReturnType<typeof createRouter>
+
+    expect(wrapper.find('[data-test="update-banner"]').exists()).toBe(true)
+
+    await router.push('/periods')
+    await flushPromises()
+    expect(wrapper.find('[data-test="update-banner"]').exists()).toBe(true)
+
+    await router.push('/settings/updates')
+    await flushPromises()
+    expect(wrapper.find('[data-test="update-banner"]').exists()).toBe(true)
   })
 
   it('appears from the status read on mount when already ready', async () => {
@@ -237,7 +271,7 @@ describe('the update toast', () => {
 })
 
 describe('the update feed subscription', () => {
-  it('shows the ready toast when the shell re-enters after a hidden status event even if the refresh fails', async () => {
+  it('shows the ready banner when the shell re-enters after a hidden status event even if the refresh fails', async () => {
     let current = IDLE
     let failRefresh = false
     installMockBridge({
@@ -247,7 +281,7 @@ describe('the update feed subscription', () => {
     const Host = defineComponent({
       setup() {
         useUpdateFeed(shellReady)
-        return () => h(ToastRegion)
+        return () => h(UpdateReadyBanner)
       }
     })
     const wrapper = mount(Host, {

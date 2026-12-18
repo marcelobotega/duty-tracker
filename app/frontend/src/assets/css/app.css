@@ -571,8 +571,8 @@ a.app-button {
 
 /* ---- ToastRegion / Toast ------------------------------------------------------------------ */
 
-/* The one loud surface: bottom end of the window, for a write or a ready update. The part owns where
-   the region sits; this file owns how wide it is and what a toast looks like. */
+/* The one loud surface: bottom end of the window, for a write. The part owns where the region
+   sits; this file owns how wide it is and what a toast looks like. */
 .app-toast-region {
   width: 320px;
   color: var(--ink);
@@ -623,13 +623,57 @@ a.app-button {
   content: none;
 }
 
-.app-toast__action {
+/* ---- UpdateReadyBanner ------------------------------------------------------------------- */
+
+/* The staged update's persistent strip above the routed screen: full-bleed and in flow, so it pushes
+   the screen down rather than covering it and survives a page scroll. */
+.app-update-banner {
   flex: none;
-  width: auto;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
 }
 
-.app-toast__action::before {
-  content: none;
+.app-update-banner__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1100px;
+  min-height: 44px;
+  margin: 0 32px;
+  padding: 6px 0;
+}
+
+.app-update-banner__copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-update-banner__title {
+  flex: none;
+  color: var(--ink);
+  font-size: var(--text-12);
+  font-weight: 500;
+  line-height: var(--text-12--line-height);
+  white-space: nowrap;
+}
+
+.app-update-banner__meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-update-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 /* ---- AppDataDisplay ----------------------------------------------------------------------- */
@@ -909,8 +953,8 @@ a.app-button {
   flex: 0 0 auto;
 }
 
-/* The update attention dot: a yellow marker on the gear trigger, the Updates menu row and the
-   Settings nav row while a staged update is ready to apply. */
+/* The update attention dot: a yellow marker on the update banner, the gear trigger, the Updates
+   menu row and the Settings nav row while a staged update is ready to apply. */
 .app-notice-dot {
   display: inline-block;
   flex: none;
@@ -1277,7 +1321,16 @@ a.app-button {
 .app-shell__workspace {
   grid-row: 2;
   grid-column: 2;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The routed screen keeps the old window padding and scrolling under the update banner. */
+.app-shell__view {
+  flex: 1 1 auto;
   min-height: 0;
   padding: 0 24px 24px;
   overflow-y: auto;
@@ -1285,12 +1338,21 @@ a.app-button {
 
 /* With the sidebar hidden the floating toggle is over the workspace's leading edge (#766), so the
    content clears it. Full screen removes the toggle. */
-.app-shell--sidebar-hidden .app-shell__workspace {
+.app-shell--sidebar-hidden .app-shell__view {
   padding-left: 50px;
 }
 
-.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace {
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__view {
   padding-left: 24px;
+}
+
+/* The hidden sidebar's 50 px clearance plus the period header's 32 px gutter. */
+.app-shell--sidebar-hidden .app-update-banner__row {
+  margin-inline-start: calc(50px + 32px);
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-update-banner__row {
+  margin-inline-start: 32px;
 }
 
 /* The lockup (#579): the dial at 20 px and the wordmark at 15 px, below the band. */
@@ -1421,16 +1483,16 @@ a.app-button {
 /* One workspace, one segment control, no back buttons (#610). The shell's own padding and scrolling
    belong to the destinations that are a document; this one is a fixed header over a body that
    scrolls and, in `Earnings`, one 40 px total pinned to the bottom edge. */
-.app-shell__workspace:has(> .app-workspace) {
+.app-shell__view:has(> .app-workspace) {
   padding: 0;
   overflow: hidden;
 }
 
-.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+.app-shell--sidebar-hidden .app-shell__view:has(> .app-workspace) {
   padding-left: 50px;
 }
 
-.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__view:has(> .app-workspace) {
   padding-left: 0;
 }
 

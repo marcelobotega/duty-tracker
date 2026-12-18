@@ -39,12 +39,17 @@ jobs:
       # `types` names the types this repository writes; `feat` and `fix` are always allowed. Without
       # it the rest still pass, but flagged, and a typo like `feature:` would slip through while
       # release-please quietly skips the bump.
+      #
+      # `update-labels` is limited to same-repo pull requests. A `pull_request` run for a fork gets a
+      # read-only `GITHUB_TOKEN` no matter what `permissions` asks for, so the label call fails with
+      # "Resource not accessible by integration" and takes the whole job down with it. Title
+      # validation itself only reads, so it still runs for every pull request.
       - name: Validate the pull request title
         uses: dev-build-deploy/commit-me@d514fec15ea83c0643013c801a375893eb51a433 # v2.1.1
         with:
           token: ${{ github.token }}
           include-commits: false
-          update-labels: true
+          update-labels: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           types: |
             build
             chore

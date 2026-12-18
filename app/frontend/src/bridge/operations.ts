@@ -11,10 +11,14 @@ import {
   SidebarService,
   ThemeService
 } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/ipc/index.js'
-import { ExternalService } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/desktop/index.js'
+import {
+  ClipboardService,
+  ExternalService
+} from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/desktop/index.js'
 import type { WailsOperationName } from './operationNames'
 import type {
   CalendarFeedPreview,
+  ClipboardWriteTextRequest,
   ClockNowResponse,
   CompensationRateDeleteRequest,
   CompensationRateEdit,
@@ -66,6 +70,7 @@ type GeneratedOperationSignatures = {
   readonly 'theme:get': () => Promise<ThemeSettings>
   readonly 'theme:set': (input: ThemeSettings) => Promise<ThemeSettings>
   readonly 'external:open': (input: ExternalOpenRequest) => Promise<void>
+  readonly 'clipboard:writeText': (input: ClipboardWriteTextRequest) => Promise<void>
   readonly 'sidebar:set': (input: SidebarSetRequest) => Promise<void>
   readonly 'compensationRates:list': (input: PageQuery) => Promise<CompensationRateList>
   readonly 'compensationRates:create': (
@@ -113,6 +118,7 @@ export const wailsOperations = {
   'theme:set': ThemeService.Set,
   'sidebar:set': SidebarService.Set,
   'external:open': ExternalService.Open,
+  'clipboard:writeText': ClipboardService.WriteText,
   'compensationRates:list': CompensationRateService.List,
   'compensationRates:create': CompensationRateService.Create,
   'compensationRates:update': CompensationRateService.Update,

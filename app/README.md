@@ -520,12 +520,19 @@ at all.
 - **Operations.** `profile:create|get|update|delete`; `compensationRates:list|create|update|delete`;
   `onCallPeriods:list|get|create|update|delete|getHolidays|replaceHolidays|calculate|getEarnings|getReport`;
   `incidents:log|list|get|calculate|update|delete`; `calendarFeed:preview`; `clock:now`;
-  `setup:status|complete|reset`; `theme:get|set`; `sidebar:set`; `external:open`. Profile days
+  `setup:status|complete|reset`; `theme:get|set`; `sidebar:set`; `external:open`; and the one
+  clipboard write the report's copy uses, `clipboard:writeText`. Profile days
   answer in calendar order whichever order the request used. Pagination takes `page` and `size`
   with documented defaults/bounds; `sort` accepts `field`, `-field`, `field,asc|desc` or several
   sort keys joined with `;`, with a whitelist that answers `INVALID_PAGINATION` for an unsupported
   field. The period list appends `id ASC` as tie-breaker; rate and incident lists do not. Deletes
   that return no data do so explicitly; period updates and holiday pruning run in one transaction.
+- **The clipboard.** `clipboard:writeText` is the only clipboard operation, and it is a write only.
+  `internal/desktop/clipboard.go`'s `ClipboardService` is bound to the Wails application clipboard
+  (`application.Clipboard.SetText`), because the renderer cannot write it: WebKit denies
+  `navigator.clipboard` with every other permission. Empty text is `VALIDATION_FAILED` with field
+  `text`; a platform refusal, or a service built without a writer, answers `INTERNAL` rather than
+  claiming the report was copied.
 - **Holidays.** `onCallPeriods:getHolidays` answers the stored set in date order;
   `replaceHolidays` replaces it whole in one transaction, so a failed write leaves the previous set
   intact, and answers the submitted set in request order. An empty array clears holidays. Refusals
@@ -836,7 +843,8 @@ Colada caching, and the `App*` wrapper layer over ui-sdk components.
   `PeriodReportSegment` prints `onCallPeriods:getReport` grouped by rate type (`WEEKDAY_SATURDAY` →
   *Monday-Saturday*, `SUNDAY_HOLIDAY` → *Sunday/Holiday*), grouped overtime lines with incident
   names, holidays used, and a `CappedDayMark` badge for capped 15-hour days. `utils/myhr.ts` owns
-  the MyHR option spellings; `Enter in MyHR` opens the report walk sheet.
+  the MyHR option spellings; `Copy for MyHR` serializes the answer as JSON and writes it through
+  `clipboard:writeText`, and `Enter in MyHR` opens the report walk sheet.
 - **Settings screens.** `ProfileForm`/`useProfileForm` edit the one profile and keep decimals as
   text; the form adds only checks that cannot leave the window and asks confirmation above a 200
   rate. `AllowanceTable` pivots the 72 rate rows into 24 slots × 3 day types and edits cells

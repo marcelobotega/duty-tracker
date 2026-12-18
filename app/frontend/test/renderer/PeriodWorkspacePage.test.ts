@@ -7,12 +7,14 @@ import App from '~/App.vue'
 import { appRoutes } from '~/router'
 import { appPlugins } from './support/app'
 import {
+  EARNINGS,
   INCIDENT,
   INCIDENT_OVERTIME,
   INCIDENT_PAGE,
   NOW,
   PAST_PERIOD,
   PERIOD,
+  REPORT,
   SCHEDULED_PERIOD
 } from './support/data'
 import {
@@ -248,7 +250,57 @@ describe('the workspace segments', () => {
     const actions = wrapper.findAll('.app-workspace__actions button')
 
     expect(wrapper.find('[data-test="log-incident"]').exists()).toBe(false)
-    expect(actions.map((action) => action.text())).toEqual(['Enter in MyHR', 'Edit'])
+    expect(actions.map((action) => action.text())).toEqual([
+      'Copy for MyHR',
+      'Enter in MyHR',
+      'Edit'
+    ])
+  })
+
+  it('offers Copy for MyHR only in the Report segment', async () => {
+    installMockBridge({
+      ...answers(),
+      'onCallPeriods:getReport': () => success(REPORT),
+      'onCallPeriods:getEarnings': () => success(EARNINGS)
+    })
+
+    const report = await mountWorkspace(`/oncall/${PERIOD.id}/report`)
+
+    expect(report.wrapper.find('[data-test="copy-for-myhr"]').exists()).toBe(true)
+
+    report.wrapper.unmount()
+
+    const incidents = await mountWorkspace()
+
+    expect(incidents.wrapper.find('[data-test="copy-for-myhr"]').exists()).toBe(false)
+
+    incidents.wrapper.unmount()
+
+    const earnings = await mountWorkspace(`/oncall/${PERIOD.id}/earnings`)
+
+    expect(earnings.wrapper.find('[data-test="copy-for-myhr"]').exists()).toBe(false)
+  })
+
+  it('copies the report as the extension’s JSON and confirms with a toast', async () => {
+    const writeText = recording(success(undefined))
+
+    installMockBridge({
+      ...answers(),
+      'onCallPeriods:getReport': () => success(REPORT),
+      'clipboard:writeText': writeText
+    })
+
+    const { wrapper } = await mountWorkspace(`/oncall/${PERIOD.id}/report`)
+    const copy = wrapper.get('[data-test="copy-for-myhr"]')
+
+    expect(copy.attributes('disabled')).toBeUndefined()
+
+    await copy.trigger('click')
+    await flushPromises()
+
+    // The extension pastes the report as one JSON value, exactly as the operation answers it.
+    expect(writeText).toHaveBeenCalledExactlyOnceWith({ text: JSON.stringify(REPORT) })
+    expect(document.body.textContent).toContain('Report copied for MyHR')
   })
 })
 

@@ -16,6 +16,7 @@ export const wailsOperationNames = [
   'theme:get',
   'theme:set',
   'external:open',
+  'clipboard:writeText',
   'sidebar:set',
   'compensationRates:list',
   'compensationRates:create',

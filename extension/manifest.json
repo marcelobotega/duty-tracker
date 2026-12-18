@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Duty Tracker - MyHR Helper",
+  "version": "1.0.0",
+  "description": "Replaces MyHR's Manage Personal Contributions view with a readable Duty Tracker table and auto-fills standby and overtime rows.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://fa-evrw-saasfaprod1.fa.ocs.oraclecloud.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://fa-evrw-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/*"
+      ],
+      "js": [
+        "adf-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://fa-evrw-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

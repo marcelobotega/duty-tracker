@@ -1,0 +1,4 @@
+/* Hide MyHR's native table body container when the Duty Tracker table toggle is enabled */
+.dt-myhr-hidden-native {
+  display: none !important;
+}

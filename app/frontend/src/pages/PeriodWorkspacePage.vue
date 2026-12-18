@@ -5,6 +5,7 @@ import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
 import PeriodWorkspaceHeader from '~/components/PeriodWorkspaceHeader.vue'
 import { useIncidentSheet } from '~/composables/useIncidentSheet'
+import { useMyhrCopy } from '~/composables/useMyhrCopy'
 import { useNow } from '~/composables/useNow'
 import { useOnCallPeriod } from '~/composables/useOnCallPeriod'
 import { usePeriodSheet } from '~/composables/usePeriodSheet'
@@ -22,7 +23,8 @@ import { useReportWalk } from '~/composables/useReportWalk'
  * `Edit` is not a route: it opens the period sheet, and `?edit` is the deep link the map names.
  * `Log incident` asks the mounted incidents segment to open its sheet through `useIncidentSheet`,
  * because the action is the header's and the list's state is the segment's. `Enter in MyHR` opens
- * the walk the mounted report segment draws from its own answer.
+ * the walk the mounted report segment draws from its own answer, and `Copy for MyHR` asks the same
+ * segment's answer for the clipboard through `useMyhrCopy`.
  */
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +35,8 @@ const { period, pending, error, refetch } = useOnCallPeriod(periodId)
 const { now, error: nowError, retry: retryNow } = useNow()
 const { openCreate: openIncident } = useIncidentSheet()
 const { openWalk, close: closeWalk } = useReportWalk()
+const { copy, readyFor } = useMyhrCopy()
+const copyReady = computed(() => readyFor(periodId.value))
 
 const selectedSegment = computed(() => (route.name === undefined ? 'period' : String(route.name)))
 
@@ -90,9 +94,11 @@ function edit(): void {
       :period="period"
       :now="now"
       :selected="selectedSegment"
+      :can-copy="copyReady"
       @select="selectSegment"
       @log="openIncident"
       @walk="openWalk"
+      @copy="copy(periodId)"
       @edit="edit"
     />
 

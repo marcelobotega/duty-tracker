@@ -184,6 +184,18 @@ func validateThemeSettings(input contract.ThemeSettings) error {
 	return nil
 }
 
+// ValidateClipboardWriteText refuses an empty write: the clipboard call exists to carry the report's
+// JSON, and an empty paste is not a value. The renderer showed this as `z.string().min(1)`.
+func ValidateClipboardWriteText(input contract.ClipboardWriteTextRequest) error {
+	var issues ValidationIssues
+
+	if input.Text == "" {
+		issues.Add("text", "String must contain at least 1 character(s)")
+	}
+
+	return issues.Err()
+}
+
 func isContractDay(day contract.DayOfWeek) bool {
 	for _, candidate := range contract.DaysOfWeek {
 		if day == candidate {

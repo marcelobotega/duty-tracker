@@ -1,10 +1,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { computed, defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import PeriodWorkspaceHeader from '~/components/PeriodWorkspaceHeader.vue'
+import ToastRegion from '~/components/ToastRegion.vue'
+import { useMyhrCopy } from '~/composables/useMyhrCopy'
 import PeriodReportSegment from '~/pages/PeriodReportSegment.vue'
 import { appRoutes } from '~/router'
+import { toast } from '~/toast'
 import { appPlugins } from './support/app'
-import { HOLIDAYS, PERIOD, REPORT } from './support/data'
+import { HOLIDAYS, NOW, PERIOD, REPORT } from './support/data'
 import { failure, installMockBridge, recording, success } from './support/mock-bridge'
 
 /**
@@ -166,5 +171,147 @@ describe('the Report segment', () => {
     await mountReport('/oncall/42/report')
 
     expect(report).toHaveBeenCalledWith({ id: 42 })
+  })
+})
+
+/**
+ * The segment arms the workspace header's `Copy for MyHR`, so the two are mounted together here: a
+ * host with the real header, the real segment and the same three lines `PeriodWorkspacePage` uses.
+ * The composable is module-scoped, which is exactly what the races below are about.
+ */
+const CopyHost = defineComponent({
+  props: { periodId: { type: Number, required: true } },
+  setup(props) {
+    const { copy, readyFor } = useMyhrCopy()
+    const canCopy = computed(() => readyFor(props.periodId))
+
+    return () =>
+      h('div', [
+        h(PeriodWorkspaceHeader, {
+          period: PERIOD,
+          now: NOW.now,
+          selected: 'period-report',
+          canCopy: canCopy.value,
+          onCopy: () => void copy(props.periodId)
+        }),
+        h(PeriodReportSegment, { periodId: props.periodId }),
+        h(ToastRegion)
+      ])
+  }
+})
+
+async function mountCopyHost(periodId = PERIOD.id) {
+  const router = createRouter({ history: createMemoryHistory(), routes: appRoutes })
+
+  await router.push(`/oncall/${periodId}/report`)
+  await router.isReady()
+
+  const wrapper = mount(CopyHost, {
+    props: { periodId },
+    global: { plugins: appPlugins([router]) },
+    attachTo: document.body
+  })
+
+  await flushPromises()
+
+  return wrapper
+}
+
+describe('Copy for MyHR arming', () => {
+  it('keeps Copy disabled until the report answers, then arms it', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    installMockBridge({
+      'onCallPeriods:getReport': async () => {
+        await gate
+
+        return success(REPORT)
+      }
+    })
+
+    const wrapper = await mountCopyHost()
+    const copy = wrapper.get('[data-test="copy-for-myhr"]')
+
+    expect(copy.attributes('disabled')).toBeDefined()
+
+    release()
+    await flushPromises()
+
+    expect(copy.attributes('disabled')).toBeUndefined()
+
+    wrapper.unmount()
+  })
+
+  it('copies the armed report as one JSON value', async () => {
+    const writeText = recording(success(undefined))
+
+    installMockBridge({
+      'onCallPeriods:getReport': () => success(REPORT),
+      'clipboard:writeText': writeText
+    })
+
+    const wrapper = await mountCopyHost()
+
+    await wrapper.get('[data-test="copy-for-myhr"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith({ text: JSON.stringify(REPORT) })
+    expect(document.body.textContent).toContain('Report copied for MyHR')
+
+    wrapper.unmount()
+  })
+
+  it('keeps Copy disabled when the read fails, even with a cached answer', async () => {
+    // First screen: a cached answer for this period, armed and copyable.
+    installMockBridge({ 'onCallPeriods:getReport': () => success(REPORT) })
+
+    const first = await mountCopyHost()
+    expect(first.get('[data-test="copy-for-myhr"]').attributes('disabled')).toBeUndefined()
+    first.unmount()
+
+    // Second screen: the same period, but the read fails. The cache must not leave Copy enabled.
+    installMockBridge({
+      'onCallPeriods:getReport': () => failure('INTERNAL', 'The operation failed unexpectedly.')
+    })
+
+    const second = await mountCopyHost()
+
+    expect(second.text()).toContain('The operation failed unexpectedly.')
+    expect(second.get('[data-test="copy-for-myhr"]').attributes('disabled')).toBeDefined()
+
+    second.unmount()
+  })
+
+  it('says nothing when a copy lands after its screen unmounted', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const writeText = vi.fn(async () => {
+      await gate
+
+      return success(undefined)
+    })
+
+    installMockBridge({
+      'onCallPeriods:getReport': () => success(REPORT),
+      'clipboard:writeText': writeText
+    })
+
+    const toastsBefore = toast.queue.toasts().length
+    const wrapper = await mountCopyHost()
+
+    await wrapper.get('[data-test="copy-for-myhr"]').trigger('click')
+    wrapper.unmount()
+
+    release()
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    // The owner went away while the write was in flight: no success toast for a dead screen.
+    expect(toast.queue.toasts()).toHaveLength(toastsBefore)
   })
 })

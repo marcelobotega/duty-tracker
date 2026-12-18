@@ -226,6 +226,7 @@ func main() {
 		}
 	})
 	externalService := desktop.NewExternalService(app.Browser.OpenURL)
+	clipboardService := desktop.NewClipboardService(app.Clipboard.SetText)
 
 	serviceOptions := application.ServiceOptions{MarshalError: ipc.MarshalError}
 	app.RegisterService(application.NewServiceWithOptions(clockService, serviceOptions))
@@ -240,6 +241,7 @@ func main() {
 	app.RegisterService(application.NewServiceWithOptions(themeService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(sidebarService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(externalService, serviceOptions))
+	app.RegisterService(application.NewServiceWithOptions(clipboardService, serviceOptions))
 
 	// The old Electron updater staged a bundle in the bundle-id Caches directory. Remove only that
 	// obsolete updater subtree on launch, leaving WKWebView caches untouched (#738). Smoke runs stay

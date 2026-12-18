@@ -4,24 +4,25 @@ import type { Incident } from '~/contract/incident'
 import type { OnCallPeriod } from '~/contract/on-call-period'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
-import AppDataDisplay from '~/components/AppDataDisplay.vue'
+import AppIcon from '~/components/AppIcon.vue'
 import AppMenu from '~/components/AppMenu.vue'
 import IncidentDeleteModal from '~/components/IncidentDeleteModal.vue'
 import IncidentDialog from '~/components/IncidentDialog.vue'
 import IncidentOvertimeSummary from '~/components/IncidentOvertimeSummary.vue'
 import { useIncidentSheet } from '~/composables/useIncidentSheet'
 import { useIncidents } from '~/composables/useIncidents'
-import type { DataDisplayColumn } from '~/types/data-display'
 import { formatDateTime } from '~/utils/dates'
 
 /**
- * The period's incidents (#501): the designed display, the sheet that logs and edits one, and the
+ * The period's incidents (#501): the card grid, the sheet that logs and edits one, and the
  * confirmation that deletes it. The list, the dialog's state and the three writes are
  * `useIncidents`'s; this component is the segment's body.
  *
- * A window in the future is valid inside its period, so every period offers the log action. Each row
- * shows the overtime the calculation claims for it — the input an earnings and a report figure is
- * built from.
+ * A card grid rather than the ledger table (#604): incidents are few and unrelated, so a period
+ * with one incident would otherwise strand a single 44 px row in an empty pane. Each card leads
+ * with the incident glyph, then the window and the overtime the calculation claims for it — the
+ * input an earnings and a report figure is built from. A window in the future is valid inside its
+ * period, so every period offers the log action.
  */
 const props = defineProps<{
   period: OnCallPeriod
@@ -59,18 +60,9 @@ const {
 
 const { request } = useIncidentSheet()
 
-const columns: DataDisplayColumn[] = [
-  // The name takes the flexible remainder; the two figures get the room their text needs
-  // instead of splitting the leftovers equally with it.
-  { key: 'name', label: 'Incident', align: 'start' },
-  { key: 'window', label: 'Window', width: 280, align: 'start' },
-  { key: 'overtime', label: 'Overtime', width: 180, align: 'start' }
-]
-
 /**
- * A row's two actions behind the one control the actions column is dimensioned for
- * (`docs/design/data-display.md` § Anatomy: a 44 px column holding one 32 px compact control).
- * Two buttons in that column stack and push the row past its 44 px.
+ * A card's two actions behind the one compact `…` control in its footer, so the card offers Edit
+ * and Delete without two buttons competing with the incident name.
  */
 const ROW_ACTIONS = [
   { value: 'edit', label: 'Edit…' },
@@ -88,15 +80,19 @@ function onRowAction(value: string, incident: Incident): void {
 }
 
 /**
- * The rows the display draws: the stored incident plus the window as one line. The display uses a
- * row's own property for a cell's tooltip, so the derived window is part of the row rather than
- * something only the slot knows.
+ * The cards the grid draws: the stored incident plus the window as one line, which is both the
+ * meta text and its tooltip.
  */
 const rows = computed(() =>
   incidents.value.map((incident) => ({
     ...incident,
     window: `${formatDateTime(incident.startDateTime)} → ${formatDateTime(incident.endDateTime)}`
   }))
+)
+
+/** The grid has no header row to say what it lists; the count line above it does. */
+const countLabel = computed(() =>
+  incidents.value.length === 1 ? '1 incident' : `${incidents.value.length} incidents`
 )
 
 /**
@@ -186,36 +182,78 @@ function setSentinel(element: Element | ComponentPublicInstance | null): void {
           </template>
         </AppAlert>
 
-        <AppDataDisplay
-          :data-test="incidents.length === 0 ? 'no-incidents' : 'incidents-display'"
-          :columns="columns"
-          :rows="rows"
-          row-key="id"
-          :empty="incidents.length === 0 ? 'No incidents logged for this period.' : undefined"
+        <div
+          v-if="incidents.length === 0"
+          class="app-incident-empty"
+          data-test="no-incidents"
         >
-          <template #cell-name="{ row }">
-            <button
-              type="button"
-              class="app-incident-name"
-              :data-test="`incident-row-${row.id}`"
-              @click.stop="openEditDialog(row)"
+          <p class="app-incident-empty__text">
+            No incidents logged for this period.
+          </p>
+          <AppButton
+            icon="create"
+            @click="openCreateDialog"
+          >
+            Log incident
+          </AppButton>
+        </div>
+
+        <template v-else>
+          <p class="app-incident-count">
+            {{ countLabel }}
+          </p>
+
+          <ul class="app-incident-grid">
+            <li
+              v-for="row in rows"
+              :key="row.id"
+              class="app-incident-card"
             >
-              {{ row.name }}
-            </button>
-          </template>
+              <div class="app-incident-card__top">
+                <span class="app-incident-card__icon">
+                  <AppIcon name="incident" />
+                </span>
+                <button
+                  type="button"
+                  class="app-incident-name"
+                  :data-test="`incident-row-${row.id}`"
+                  :title="row.name"
+                  @click.stop="openEditDialog(row)"
+                >
+                  {{ row.name }}
+                </button>
+              </div>
 
-          <template #cell-overtime="{ row }">
-            <IncidentOvertimeSummary :incident-id="row.id" />
-          </template>
+              <span
+                class="app-incident-card__window"
+                :title="row.window"
+              >
+                <AppIcon name="clock" />
+                <span class="app-incident-card__window-text">{{ row.window }}</span>
+              </span>
 
-          <template #row-actions="{ row }">
-            <AppMenu
-              :label="`Actions for ${row.name}`"
-              :items="ROW_ACTIONS"
-              @action="(value: string) => onRowAction(value, row)"
-            />
-          </template>
-        </AppDataDisplay>
+              <div class="app-incident-card__footer">
+                <IncidentOvertimeSummary :incident-id="row.id" />
+                <AppMenu
+                  :label="`Actions for ${row.name}`"
+                  :items="ROW_ACTIONS"
+                  @action="(value: string) => onRowAction(value, row)"
+                />
+              </div>
+            </li>
+
+            <li class="app-incident-add">
+              <button
+                type="button"
+                class="app-incident-add__button"
+                @click="openCreateDialog"
+              >
+                <AppIcon name="create" />
+                Log incident
+              </button>
+            </li>
+          </ul>
+        </template>
 
         <p
           v-if="hasMore"

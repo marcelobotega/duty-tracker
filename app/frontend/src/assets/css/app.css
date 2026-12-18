@@ -1707,21 +1707,159 @@ a.app-button {
   height: 1px;
 }
 
+/* The period's incidents as a card grid (#501): incidents are few and unrelated, so a table's
+   header and 44 px rows left a one-incident period as one line in an empty pane. Each incident is a
+   tile with its glyph, window and overtime instead, and the grid fills the width a week can reach. */
 .app-incident-name {
-  display: inline-block;
-  max-width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-weight: 500;
-  text-align: inherit;
+  text-align: start;
+  overflow: hidden;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.app-incident-count {
+  max-width: 1100px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-incident-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0;
+  padding: 0 0 16px;
+  list-style: none;
+}
+
+.app-incident-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  transition: border-color 120ms;
+}
+
+.app-incident-card:hover {
+  border-color: var(--rule-strong);
+}
+
+.app-incident-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-incident-card__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--muted);
+}
+
+.app-incident-card__window {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-incident-card__window-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.app-incident-card__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+/* The footer truncates the summary; the summary's own title carries the whole sentence. */
+.app-incident-card__footer .app-incident-overtime {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  vertical-align: middle;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-incident-add {
+  display: flex;
+  min-width: 0;
+}
+
+.app-incident-add__button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 148px;
+  padding: 14px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
   cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+.app-incident-add__button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.app-incident-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1100px;
+  padding: 32px 16px;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-incident-empty__text {
+  margin: 0;
 }
 
 .app-incident-overtime {

@@ -136,6 +136,26 @@ describe('IncidentSection pagination', () => {
   })
 })
 
+describe('IncidentSection card grid', () => {
+  it('offers the log action from the grid tile and opens the create sheet', async () => {
+    const wrapper = await mountSection({}, true)
+
+    await wrapper.get('.app-incident-add__button').trigger('click')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Log incident')
+    expect(document.body.querySelector('[data-test="incident-name"]')).not.toBeNull()
+  })
+
+  it('shows the named empty state when the period has no incidents', async () => {
+    const wrapper = await mountSection({ 'incidents:list': () => success(page([], 0, 0)) }, true)
+    const empty = wrapper.get('[data-test="no-incidents"]')
+
+    expect(empty.text()).toContain('No incidents logged for this period.')
+    expect(wrapper.find('.app-incident-grid').exists()).toBe(false)
+  })
+})
+
 describe('IncidentSection incident name', () => {
   it('opens the edit dialog for the incident whose name is clicked', async () => {
     const wrapper = await mountSection({}, true)

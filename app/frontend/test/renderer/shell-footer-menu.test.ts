@@ -9,8 +9,8 @@ import { HISTORY_PAGE, NOW, PROFILE, RATE_PAGE } from './support/data'
 import { SET_UP, installMockBridge, success } from './support/mock-bridge'
 
 /**
- * The sidebar footer's Settings menu (#677): one chrome control under the update notice that opens
- * the four Settings panes upward. The trigger, its tooltip and the menu's glance are this suite's;
+ * The sidebar footer's Settings menu (#677): one chrome control at the foot of the sidebar that opens
+ * the five Settings panes upward. The trigger, its tooltip and the menu's glance are this suite's;
  * the menu pattern itself — arrows, typeahead, dismissal — is the part's and is tested upsteam.
  */
 const mounted: { unmount: () => void }[] = []
@@ -87,7 +87,7 @@ describe('the sidebar footer’s Settings control (#677)', () => {
     expect(control.element.closest('.app-shell__sidebar')).not.toBeNull()
   })
 
-  it('opens a menu of exactly the four panes, in the sidebar’s order, each with its glyph', async () => {
+  it('opens a menu of exactly the five panes, in the sidebar’s order, each with its glyph', async () => {
     const { wrapper } = await mountApp()
 
     await trigger(wrapper).trigger('click')
@@ -98,7 +98,8 @@ describe('the sidebar footer’s Settings control (#677)', () => {
       'Profile',
       'Allowance',
       'Calendar feed',
-      'Data'
+      'Data',
+      'Updates'
     ])
     expect(items().every((item) => item.querySelector('svg') !== null)).toBe(true)
   })
@@ -162,7 +163,7 @@ describe('the menu is a shortcut into Settings (#677)', () => {
 
     await trigger(wrapper).trigger('click')
     await flushPromises()
-    expect(items()).toHaveLength(4)
+    expect(items()).toHaveLength(5)
 
     document.body.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, button: 0 })
@@ -203,7 +204,7 @@ describe('the menu is a shortcut into Settings (#677)', () => {
 
     await trigger(wrapper).trigger('click')
     await flushPromises()
-    expect(items()).toHaveLength(4)
+    expect(items()).toHaveLength(5)
 
     // Hiding the sidebar takes the anchor with it, so the menu cannot hover over the workspace.
     await wrapper.get('[data-test="sidebar-collapse"]').trigger('click')
@@ -219,7 +220,7 @@ describe('the menu is a shortcut into Settings (#677)', () => {
 
     await trigger(wrapper).trigger('click')
     await flushPromises()
-    expect(items()).toHaveLength(4)
+    expect(items()).toHaveLength(5)
     expect(sidebar.visible.value).toBe(false)
 
     // Dropping the peek (a route change does it, as does a press outside) takes the anchor away.

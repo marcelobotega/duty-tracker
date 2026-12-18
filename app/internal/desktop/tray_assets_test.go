@@ -65,6 +65,30 @@ func TestTrayTemplateIconIsAlphaOnly(t *testing.T) {
 	}
 }
 
+func TestTrayUpdateTemplateIconShipsBothScalesAndIsAlphaOnly(t *testing.T) {
+	width, height, _, coloured := decodeTrayPNG(t, TrayUpdateIconPNG())
+	if width != 16 || height != 16 || coloured != 0 {
+		t.Fatalf("1x update icon = %dx%d with %d coloured pixels, want 16x16 alpha-only", width, height, coloured)
+	}
+	width, height, _, coloured = decodeTrayPNG(t, TrayUpdateIconRetinaPNG())
+	if width != 32 || height != 32 || coloured != 0 {
+		t.Fatalf("@2x update icon = %dx%d with %d coloured pixels, want 32x32 alpha-only", width, height, coloured)
+	}
+	if bytes.Equal(TrayUpdateIconPNG(), TrayIconPNG()) {
+		t.Fatal("update icon is identical to the plain icon")
+	}
+}
+
+func TestTrayUpdateTemplateIconDrawsTheCornerDot(t *testing.T) {
+	_, _, alphaAt, _ := decodeTrayPNG(t, TrayUpdateIconRetinaPNG())
+	if got := alphaAt(26, 26); got != 255 {
+		t.Fatalf("alpha at the update dot centre = %d, want 255", got)
+	}
+	if got := alphaAt(16, 16); got != 0 {
+		t.Fatalf("alpha at the icon centre = %d, want 0", got)
+	}
+}
+
 func TestTrayTemplateIconDrawsTheTwoOClockHand(t *testing.T) {
 	_, _, alphaAt, _ := decodeTrayPNG(t, TrayIconRetinaPNG())
 	if got := alphaAt(20, 14); got != 255 {

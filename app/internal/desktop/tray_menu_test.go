@@ -34,6 +34,7 @@ func trayActions() (TrayMenuActions, map[string]int) {
 		LogIncident:     func(periodID int) { calls["logIncident"] = periodID },
 		Report:          func(periodID int) { calls["report"] = periodID },
 		CheckForUpdates: func() { calls["checkForUpdates"]++ },
+		ApplyUpdate:     func() { calls["applyUpdate"]++ },
 		Quit:            func() { calls["quit"]++ },
 	}, calls
 }
@@ -78,7 +79,7 @@ func TestFormatMomentDoesNotConsultAZone(t *testing.T) {
 
 func TestTrayMenuRowsStayInOrder(t *testing.T) {
 	actions, _ := trayActions()
-	rows := TrayMenuTemplate(activeOnCall(), actions)
+	rows := TrayMenuTemplate(activeOnCall(), actions, false)
 
 	var labels []string
 	for _, row := range rows {
@@ -107,7 +108,7 @@ func TestTrayMenuRowsStayInOrder(t *testing.T) {
 
 func TestTrayStatusRowIsDisabledAndHasNoAction(t *testing.T) {
 	actions, _ := trayActions()
-	rows := TrayMenuTemplate(activeOnCall(), actions)
+	rows := TrayMenuTemplate(activeOnCall(), actions, false)
 	status := rows[0]
 
 	if status.Label != "On call until 12 Jan 14:00" || status.Enabled || status.Run != nil {
@@ -125,7 +126,7 @@ func TestTrayPeriodActionsWorkForActiveAndScheduledPeriods(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			actions, calls := trayActions()
-			rows := TrayMenuTemplate(tc.current, actions)
+			rows := TrayMenuTemplate(tc.current, actions, false)
 			logRow := findTrayRow(t, rows, "Log incident")
 			reportRow := findTrayRow(t, rows, "Open report")
 			if !logRow.Enabled || !reportRow.Enabled {
@@ -142,7 +143,7 @@ func TestTrayPeriodActionsWorkForActiveAndScheduledPeriods(t *testing.T) {
 
 func TestTrayPeriodActionsAreDisabledWithoutAPeriod(t *testing.T) {
 	actions, calls := trayActions()
-	rows := TrayMenuTemplate(noneOnCall(), actions)
+	rows := TrayMenuTemplate(noneOnCall(), actions, false)
 	logRow := findTrayRow(t, rows, "Log incident")
 	reportRow := findTrayRow(t, rows, "Open report")
 	if logRow.Enabled || reportRow.Enabled {
@@ -161,7 +162,7 @@ func TestTrayPeriodActionsAreDisabledWithoutAPeriod(t *testing.T) {
 
 func TestTrayOpenCheckAndQuitRows(t *testing.T) {
 	actions, calls := trayActions()
-	rows := TrayMenuTemplate(activeOnCall(), actions)
+	rows := TrayMenuTemplate(activeOnCall(), actions, false)
 
 	findTrayRow(t, rows, "Open Duty Tracker").Run()
 	findTrayRow(t, rows, "Check for Updates…").Run()
@@ -169,5 +170,22 @@ func TestTrayOpenCheckAndQuitRows(t *testing.T) {
 
 	if calls["openApp"] != 1 || calls["checkForUpdates"] != 1 || calls["quit"] != 1 {
 		t.Fatalf("calls = %v, want open, check and quit once", calls)
+	}
+}
+
+func TestTrayReadyUpdateSwapsTheCheckRowToApply(t *testing.T) {
+	actions, calls := trayActions()
+	rows := TrayMenuTemplate(activeOnCall(), actions, true)
+
+	for _, row := range rows {
+		if row.Label == "Check for Updates…" {
+			t.Fatal("ready tray still has the check row")
+		}
+	}
+	apply := findTrayRow(t, rows, "Restart & Apply Update…")
+	apply.Run()
+
+	if calls["applyUpdate"] != 1 || calls["checkForUpdates"] != 0 {
+		t.Fatalf("calls = %v, want only applyUpdate", calls)
 	}
 }

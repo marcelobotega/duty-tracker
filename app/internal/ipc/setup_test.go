@@ -15,6 +15,7 @@ func TestSetupOperations(t *testing.T) {
 			fixedClockAt(t, "2026-01-05T13:00:00Z"),
 			newFakeSettings(),
 			func(domain.ThemePreference) {},
+			SetupLifecycle{},
 		)
 
 		got, err := service.Status()
@@ -34,6 +35,7 @@ func TestSetupOperations(t *testing.T) {
 			fixedClockAt(t, "2026-01-05T13:00:00Z"),
 			newFakeSettings(),
 			func(domain.ThemePreference) {},
+			SetupLifecycle{},
 		)
 
 		got, err := service.Complete()
@@ -66,6 +68,7 @@ func TestSetupOperations(t *testing.T) {
 			fixedClockAt(t, "2026-01-05T13:00:00Z"),
 			newFakeSettings(),
 			func(domain.ThemePreference) {},
+			SetupLifecycle{},
 		)
 
 		got, err := service.Status()
@@ -74,6 +77,32 @@ func TestSetupOperations(t *testing.T) {
 		}
 		if !got.Completed || got.CompletedAt != nil {
 			t.Errorf("status = %+v, want completed with no record", got)
+		}
+	})
+
+	t.Run("notifies the shell lifecycle on completion and reset", func(t *testing.T) {
+		setup := newFakeSetup()
+		events := []string{}
+		service := NewSetupService(
+			setup,
+			setup,
+			fixedClockAt(t, "2026-01-05T13:00:00Z"),
+			newFakeSettings(),
+			func(domain.ThemePreference) {},
+			SetupLifecycle{
+				OnComplete: func() { events = append(events, "complete") },
+				OnReset:    func() { events = append(events, "reset") },
+			},
+		)
+
+		if _, err := service.Complete(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.Reset(); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 2 || events[0] != "complete" || events[1] != "reset" {
+			t.Fatalf("lifecycle events = %v, want [complete reset]", events)
 		}
 	})
 
@@ -90,6 +119,7 @@ func TestSetupOperations(t *testing.T) {
 			func(preference domain.ThemePreference) {
 				applied = append(applied, preference)
 			},
+			SetupLifecycle{},
 		)
 		setup.seeded = false
 		if _, err := service.Complete(); err != nil {

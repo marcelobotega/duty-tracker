@@ -7,6 +7,7 @@ import {
   type Result
 } from '~/contract/result'
 import { subscribeCommands, type CommandListener } from './commands'
+import { subscribeUpdates, type UpdateListener } from './updates'
 import {
   wailsOperations,
   type WailsOperationInput,
@@ -40,6 +41,10 @@ export type WailsBridge = {
   readonly commands: {
     readonly on: (listener: CommandListener) => () => void
   }
+} & {
+  readonly updates: {
+    readonly on: (listener: UpdateListener) => () => void
+  }
 }
 
 /**
@@ -62,7 +67,8 @@ export function createWailsBridge(): WailsBridge {
 
   return deepFreeze({
     ...namespaces,
-    commands: { on: subscribeCommands }
+    commands: { on: subscribeCommands },
+    updates: { ...namespaces.updates, on: subscribeUpdates }
   }) as WailsBridge
 }
 

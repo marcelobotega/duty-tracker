@@ -30,6 +30,7 @@ type TrayMenuActions struct {
 	LogIncident     func(periodID int)
 	Report          func(periodID int)
 	CheckForUpdates func()
+	ApplyUpdate     func()
 	Quit            func()
 }
 
@@ -78,8 +79,9 @@ func TrayStatusLabel(current CurrentOnCall) string {
 
 // TrayMenuTemplate is the context menu's rows. Both period actions only need a period; a scheduled
 // period can hold an incident too (#501). There is deliberately no tooltip row: Wails' macOS
-// SetTooltip is a no-op and the first menu row carries the same status.
-func TrayMenuTemplate(current CurrentOnCall, actions TrayMenuActions) []TrayMenuRow {
+// SetTooltip is a no-op and the first menu row carries the same status. When an update is staged
+// and ready, the check row becomes the apply row (native menu items cannot render a dot).
+func TrayMenuTemplate(current CurrentOnCall, actions TrayMenuActions, updateReady bool) []TrayMenuRow {
 	periodID := 0
 	hasPeriod := current.Period != nil
 	if hasPeriod {
@@ -108,13 +110,16 @@ func TrayMenuTemplate(current CurrentOnCall, actions TrayMenuActions) []TrayMenu
 		})
 	}
 
+	updatesLabel, updatesRun := updateRow(updateReady, actions.CheckForUpdates, actions.ApplyUpdate)
+	updatesRun = call(updatesRun)
+
 	return []TrayMenuRow{
 		{Label: TrayStatusLabel(current), Enabled: false},
 		{Separator: true},
 		{Label: "Open Duty Tracker", Enabled: true, Run: call(actions.OpenApp)},
 		{Label: "Log incident", Enabled: hasPeriod, Run: logIncident},
 		{Label: "Open report", Enabled: hasPeriod, Run: report},
-		{Label: "Check for Updates…", Enabled: true, Run: call(actions.CheckForUpdates)},
+		{Label: updatesLabel, Enabled: updatesRun != nil, Run: updatesRun},
 		{Separator: true},
 		{Label: "Quit Duty Tracker", Enabled: true, Run: call(actions.Quit)},
 	}

@@ -3,7 +3,7 @@
 One application: a local macOS desktop app built with Wails v3, Go and Vue for tracking on-call
 shifts, incidents and the MyHR compensation report. Everything runs on the user's machine over one
 SQLite file. There is no server, no account and no telemetry; the only network traffic is the
-calendar-feed preview the user asks for and the signed update check.
+calendar-feed preview and the signed update check.
 
 [`app/AGENTS.md`](app/AGENTS.md) is binding for work inside `app/`: commands, layer and
 architecture rules, the store's text-only values, bindings/adapter data flow, shell behaviour and

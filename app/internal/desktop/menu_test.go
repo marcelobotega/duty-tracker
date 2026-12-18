@@ -279,6 +279,48 @@ func TestApplicationMenuHelpOpensTheRepository(t *testing.T) {
 	}
 }
 
+func TestApplicationMenuSwapsTheCheckRowForApplyWhenUpdateReady(t *testing.T) {
+	options := menuOptions()
+	checks, applies := 0, 0
+	options.CheckForUpdates = func() { checks++ }
+	options.ApplyUpdate = func() { applies++ }
+	options.UpdateReady = true
+	template := ApplicationMenuTemplate(options)
+
+	for _, item := range flattenMenu(template) {
+		if item.Label == "Check for Updates…" {
+			t.Fatal("ready application menu still has the check row")
+		}
+	}
+	findMenuItem(t, template, "Restart & Apply Update…").Run()
+	if applies != 1 || checks != 0 {
+		t.Fatalf("checks = %d applies = %d, want only apply", checks, applies)
+	}
+}
+
+func TestApplicationMenuRebuildsWhenUpdateReadyChanges(t *testing.T) {
+	applier := &fakeMenuApplier{}
+	options := menuOptions()
+	menu := NewApplicationMenu(applier, options)
+
+	menu.ReportUpdateReady(true)
+	if len(applier.menus) != 2 {
+		t.Fatalf("builds after ready report = %d, want 2", len(applier.menus))
+	}
+	findMenuItem(t, applier.menus[1], "Restart & Apply Update…")
+
+	menu.ReportUpdateReady(true)
+	if len(applier.menus) != 2 {
+		t.Fatalf("an unchanged ready report rebuilt the menu: builds = %d", len(applier.menus))
+	}
+
+	menu.ReportUpdateReady(false)
+	if len(applier.menus) != 3 {
+		t.Fatalf("builds after ready cleared = %d, want 3", len(applier.menus))
+	}
+	findMenuItem(t, applier.menus[2], "Check for Updates…")
+}
+
 func TestApplicationMenuRebuildsOnlyWhenSidebarStateChanges(t *testing.T) {
 	applier := &fakeMenuApplier{}
 	options := menuOptions()

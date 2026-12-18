@@ -9,7 +9,8 @@ import {
   ProfileService,
   SetupService,
   SidebarService,
-  ThemeService
+  ThemeService,
+  UpdatesService
 } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/ipc/index.js'
 import {
   ClipboardService,
@@ -49,7 +50,9 @@ import type {
   PageQuery,
   SetupStatus,
   SidebarSetRequest,
-  ThemeSettings
+  ThemeSettings,
+  UpdateSettings,
+  UpdateStatus
 } from '../../bindings/github.com/marcelorodrigo/duty-tracker/app/internal/contract/index.js'
 
 /**
@@ -69,6 +72,10 @@ type GeneratedOperationSignatures = {
   readonly 'setup:reset': () => Promise<SetupStatus>
   readonly 'theme:get': () => Promise<ThemeSettings>
   readonly 'theme:set': (input: ThemeSettings) => Promise<ThemeSettings>
+  readonly 'updates:status': () => Promise<UpdateStatus>
+  readonly 'updates:check': () => Promise<void>
+  readonly 'updates:apply': () => Promise<void>
+  readonly 'updates:setAutomatic': (input: UpdateSettings) => Promise<UpdateSettings>
   readonly 'external:open': (input: ExternalOpenRequest) => Promise<void>
   readonly 'clipboard:writeText': (input: ClipboardWriteTextRequest) => Promise<void>
   readonly 'sidebar:set': (input: SidebarSetRequest) => Promise<void>
@@ -116,6 +123,10 @@ export const wailsOperations = {
   'setup:reset': SetupService.Reset,
   'theme:get': ThemeService.Get,
   'theme:set': ThemeService.Set,
+  'updates:status': UpdatesService.Status,
+  'updates:check': UpdatesService.Check,
+  'updates:apply': UpdatesService.Apply,
+  'updates:setAutomatic': UpdatesService.SetAutomatic,
   'sidebar:set': SidebarService.Set,
   'external:open': ExternalService.Open,
   'clipboard:writeText': ClipboardService.WriteText,

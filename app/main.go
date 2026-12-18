@@ -21,6 +21,8 @@ import (
 	internalupdater "github.com/marcelorodrigo/duty-tracker/app/internal/updater"
 	"github.com/marcelorodrigo/duty-tracker/app/internal/usecase"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	wailsupdater "github.com/wailsapp/wails/v3/pkg/updater"
 )
 
 //go:embed all:frontend/dist
@@ -30,6 +32,7 @@ var assets embed.FS
 // package, with a direct call and a constant name so the generator discovers it.
 func init() {
 	application.RegisterEvent[contract.AppCommandPayload](contract.AppCommandChannel)
+	application.RegisterEvent[contract.UpdateStatus](contract.UpdateEventChannel)
 }
 
 // WindowSender reads the calling window from the Wails request context for the IPC sender-trust
@@ -67,6 +70,7 @@ func main() {
 	clock := domain.SystemClock()
 	var controller *desktop.MainWindowController
 	var applicationMenu *desktop.ApplicationMenu
+	var tray *desktop.AppTray
 
 	webAssets, err := desktop.NewWebAssets(desktop.WebAssetsOptions{
 		FS:           assets,
@@ -181,6 +185,17 @@ func main() {
 		storedTheme = domain.ThemeSystem
 	}
 
+	automaticUpdates, err := opened.Settings.ReadAutoUpdate()
+	if err != nil {
+		log.Printf("[updater] reading automatic updates setting: %v", err)
+		automaticUpdates = true
+	}
+	setupStatus, err := usecase.CurrentStatus(opened.Setup, opened.State)
+	if err != nil {
+		log.Printf("[updater] reading setup status: %v", err)
+	}
+	setupComplete := err == nil && setupStatus.Completed
+
 	applyTheme := func(preference domain.ThemePreference) {
 		if controller != nil {
 			controller.ApplyThemePreference(desktop.ThemePreference(preference))
@@ -194,6 +209,66 @@ func main() {
 		Events:       app.Event,
 		DarkMode:     app.Env,
 		InitialTheme: desktop.ThemePreference(storedTheme),
+	})
+
+	packaged := !app.Env.Info().Debug && desktop.AppVersion != "0.0.0-dev"
+	if err := desktop.ConfigureUpdater(app.Updater, desktop.UpdaterOptions{
+		CurrentVersion: desktop.AppVersion,
+		Offline:        !packaged || smokeArgs.Enabled,
+	}); err != nil {
+		log.Printf("[updater] configuration failed: %v", err)
+	}
+
+	updatesController := desktop.NewUpdatesController(desktop.UpdatesOptions{
+		CurrentVersion: desktop.AppVersion,
+		Runner:         app.Updater,
+		Automatic:      automaticUpdates,
+		SetupComplete:  setupComplete,
+		Enabled:        packaged && !smokeArgs.Enabled,
+		Emit: func(status contract.UpdateStatus) {
+			app.Event.Emit(contract.UpdateEventChannel, status)
+		},
+		OnReady: func(ready bool) {
+			if applicationMenu != nil {
+				applicationMenu.ReportUpdateReady(ready)
+			}
+			if tray != nil {
+				tray.Refresh()
+			}
+		},
+		Logf: log.Printf,
+	})
+
+	// The framework updater emits its lifecycle on the application event bus; the controller keeps
+	// the renderer's snapshot in step and turns manual-check outcomes into notices.
+	app.Event.On(wailsupdater.EventCheckStarted, func(*application.CustomEvent) {
+		updatesController.OnCheckStarted()
+	})
+	app.Event.On(wailsupdater.EventDownloadStarted, func(event *application.CustomEvent) {
+		release, _ := event.Data.(*wailsupdater.Release)
+		updatesController.OnDownloadStarted(release)
+	})
+	app.Event.On(wailsupdater.EventDownloadProgress, func(event *application.CustomEvent) {
+		progress, ok := event.Data.(wailsupdater.Progress)
+		if !ok {
+			return
+		}
+		updatesController.OnDownloadProgress(progress)
+	})
+	app.Event.On(wailsupdater.EventVerifying, func(event *application.CustomEvent) {
+		release, _ := event.Data.(*wailsupdater.Release)
+		updatesController.OnVerifying(release)
+	})
+	app.Event.On(wailsupdater.EventInstalling, func(event *application.CustomEvent) {
+		release, _ := event.Data.(*wailsupdater.Release)
+		updatesController.OnInstalling(release)
+	})
+	app.Event.On(wailsupdater.EventUpdateReady, func(event *application.CustomEvent) {
+		release, _ := event.Data.(*wailsupdater.Release)
+		updatesController.OnUpdateReady(release)
+	})
+	app.Event.On(wailsupdater.EventNoUpdate, func(*application.CustomEvent) {
+		updatesController.OnNoUpdate()
 	})
 
 	clockService := ipc.NewClockService(clock)
@@ -215,8 +290,25 @@ func main() {
 		gateway.NewHTTPCalendarFeedGateway(),
 		domain.ParseCalendarFeed,
 	)
-	setupService := ipc.NewSetupService(opened.Setup, opened.State, clock, opened.Settings, applyTheme)
+	setupService := ipc.NewSetupService(
+		opened.Setup,
+		opened.State,
+		clock,
+		opened.Settings,
+		applyTheme,
+		ipc.SetupLifecycle{
+			OnComplete: updatesController.SetupCompleted,
+			OnReset:    updatesController.SetupReset,
+		},
+	)
 	themeService := ipc.NewThemeService(opened.Settings, applyTheme)
+	updatesService := ipc.NewUpdatesService(
+		updatesController.Status,
+		updatesController.Check,
+		updatesController.Apply,
+		opened.Settings,
+		updatesController.SetAutomatic,
+	)
 	sidebarService := ipc.NewSidebarService(mainWindowTrust{
 		controller: func() *desktop.MainWindowController { return controller },
 		resolve:    WindowSender,
@@ -239,6 +331,7 @@ func main() {
 	app.RegisterService(application.NewServiceWithOptions(calendarFeedService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(setupService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(themeService, serviceOptions))
+	app.RegisterService(application.NewServiceWithOptions(updatesService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(sidebarService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(externalService, serviceOptions))
 	app.RegisterService(application.NewServiceWithOptions(clipboardService, serviceOptions))
@@ -252,19 +345,7 @@ func main() {
 		}
 	}
 
-	if err := desktop.ConfigureUpdater(app.Updater, desktop.UpdaterOptions{
-		CurrentVersion: desktop.AppVersion,
-	}); err != nil {
-		log.Printf("[updater] configuration failed: %v", err)
-	}
-
-	checkForUpdates := func() {
-		go func() {
-			if err := app.Updater.CheckAndInstall(context.Background()); err != nil {
-				log.Printf("[updater] check failed: %v", err)
-			}
-		}()
-	}
+	checkForUpdates := updatesController.Check
 
 	show := func(command contract.AppCommandPayload) {
 		controller.Show()
@@ -286,6 +367,7 @@ func main() {
 			controller.Send(contract.AppCommandPayload{Type: contract.AppCommandToggleSidebar})
 		},
 		CheckForUpdates: checkForUpdates,
+		ApplyUpdate:     updatesController.Apply,
 		OpenHelp: func() {
 			if err := desktop.OpenExternalURL(desktop.RepositoryURL, app.Browser.OpenURL); err != nil {
 				log.Printf("[menu] could not open repository: %v", err)
@@ -294,7 +376,8 @@ func main() {
 	})
 
 	readCurrent := usecase.ReadCurrentOnCall(opened.Periods, clock)
-	tray := desktop.CreateTrayOrReport(desktop.TrayOptions{
+	tray = desktop.CreateTrayOrReport(desktop.TrayOptions{
+		ReadUpdateReady: updatesController.UpdateReady,
 		ReadCurrent: func() desktop.CurrentOnCall {
 			current, err := readCurrent()
 			if err != nil {
@@ -326,6 +409,7 @@ func main() {
 			LogIncident:     periodCommand(contract.AppCommandLogIncident),
 			Report:          periodCommand(contract.AppCommandOpenReport),
 			CheckForUpdates: checkForUpdates,
+			ApplyUpdate:     updatesController.Apply,
 			Quit:            app.Quit,
 		},
 		ToggleWindow: controller.Toggle,
@@ -337,6 +421,9 @@ func main() {
 			return
 		}
 		desktop.AttachMainWindowEvents(window, desktop.TrayWindowHooks(tray, app.Quit))
+		window.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
+			updatesController.Start()
+		})
 		if smokeArgs.Enabled {
 			desktop.AttachSmokeScript(window)
 		}
@@ -345,6 +432,7 @@ func main() {
 	var cleanupOnce sync.Once
 	cleanup := func() {
 		cleanupOnce.Do(func() {
+			updatesController.Stop()
 			if tray != nil {
 				tray.Destroy()
 			}

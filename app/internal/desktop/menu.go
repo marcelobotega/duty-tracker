@@ -51,9 +51,11 @@ type ApplicationMenuOptions struct {
 	AppName         string
 	IsPackaged      bool
 	SidebarOpen     *bool
+	UpdateReady     bool
 	Show            func(contract.AppCommandPayload)
 	ToggleSidebar   func()
 	CheckForUpdates func()
+	ApplyUpdate     func()
 	OpenHelp        func()
 }
 
@@ -127,9 +129,10 @@ func ApplicationMenuTemplate(options ApplicationMenuOptions) []MenuItemSpec {
 
 	settings := destinationItem("Settings…", "CmdOrCtrl+,", "settings", show)
 
-	checkForUpdates := enabledItem("Check for Updates…", func() {
-		if options.CheckForUpdates != nil {
-			options.CheckForUpdates()
+	updatesLabel, updatesRun := updateRow(options.UpdateReady, options.CheckForUpdates, options.ApplyUpdate)
+	checkForUpdates := enabledItem(updatesLabel, func() {
+		if updatesRun != nil {
+			updatesRun()
 		}
 	})
 
@@ -224,6 +227,7 @@ type ApplicationMenu struct {
 	applier     MenuApplier
 	options     ApplicationMenuOptions
 	sidebarOpen *bool
+	updateReady bool
 }
 
 // NewApplicationMenu builds and installs the initial menu.
@@ -236,6 +240,7 @@ func NewApplicationMenu(applier MenuApplier, options ApplicationMenuOptions) *Ap
 		open := *options.SidebarOpen
 		menu.sidebarOpen = &open
 	}
+	menu.updateReady = options.UpdateReady
 	menu.rebuildLocked()
 
 	return menu
@@ -259,12 +264,26 @@ func (m *ApplicationMenu) ReportSidebarState(open *bool) {
 	m.rebuildLocked()
 }
 
+// ReportUpdateReady rebuilds the menu only when the staged-update state changed, swapping the
+// check row for the apply row.
+func (m *ApplicationMenu) ReportUpdateReady(ready bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.updateReady == ready {
+		return
+	}
+	m.updateReady = ready
+	m.rebuildLocked()
+}
+
 func (m *ApplicationMenu) rebuildLocked() {
 	if m.applier == nil {
 		return
 	}
 	options := m.options
 	options.SidebarOpen = m.sidebarOpen
+	options.UpdateReady = m.updateReady
 	m.applier.SetApplicationMenu(ApplicationMenuTemplate(options))
 }
 

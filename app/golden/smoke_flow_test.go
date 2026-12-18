@@ -51,7 +51,7 @@ func TestSmokeFlowThroughRealServices(t *testing.T) {
 				t.Fatal(err)
 			}
 			profiles := ipc.NewProfileService(opened.Profile, clock)
-			setup := ipc.NewSetupService(opened.Setup, opened.State, clock, opened.Settings, nil)
+			setup := ipc.NewSetupService(opened.Setup, opened.State, clock, opened.Settings, nil, ipc.SetupLifecycle{})
 			periods := ipc.NewOnCallPeriodService(opened.Periods, opened.Holidays, clock, opened.Database)
 			incidents := ipc.NewIncidentService(
 				opened.Incidents, opened.Periods, opened.Profile, opened.Holidays, opened.Rates, clock,

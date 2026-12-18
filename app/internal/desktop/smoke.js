@@ -136,6 +136,16 @@ async function runSmoke() {
     assert(statusAfter.completed === true, 'setup:complete did not record completion')
     stages.push('wizard-completed')
 
+    currentStage = 'update-status'
+    const updateStatus = await operation('updates:status', () => window.api.updates.status())
+    assert(
+      updateStatus && typeof updateStatus.currentVersion === 'string' && updateStatus.currentVersion.length > 0,
+      'updates:status returned no current version'
+    )
+    assert(updateStatus.state === 'idle', 'updates:status did not start idle in smoke mode')
+    assert(updateStatus.automatic === true, 'updates:status did not report automatic checks on by default')
+    stages.push(currentStage)
+
     currentStage = 'period-created'
     const period = await operation('onCallPeriods:create', () =>
       window.api.onCallPeriods.create({

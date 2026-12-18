@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -114,7 +115,7 @@ func signedTestManifest(t *testing.T, version, url string, data []byte, public e
 	}
 }
 
-func TestNewUpdaterConfigUsesTheEndpointProviderEmbeddedKeyAndBuiltinWindow(t *testing.T) {
+func TestNewUpdaterConfigUsesTheEndpointProviderEmbeddedKeyAndNoWindow(t *testing.T) {
 	config, err := NewUpdaterConfig(UpdaterOptions{CurrentVersion: "0.1.12"})
 	if err != nil {
 		t.Fatalf("NewUpdaterConfig: %v", err)
@@ -123,7 +124,7 @@ func TestNewUpdaterConfigUsesTheEndpointProviderEmbeddedKeyAndBuiltinWindow(t *t
 		t.Errorf("CurrentVersion = %q, want 0.1.12", config.CurrentVersion)
 	}
 	if config.CheckInterval != 0 {
-		t.Errorf("CheckInterval = %v, want 0 (no periodic check)", config.CheckInterval)
+		t.Errorf("CheckInterval = %v, want 0 (UpdatesController owns the schedule)", config.CheckInterval)
 	}
 	if len(config.Providers) != 1 || config.Providers[0].Name() != "endpoint" {
 		t.Fatalf("providers = %+v, want one endpoint provider", config.Providers)
@@ -131,8 +132,29 @@ func TestNewUpdaterConfigUsesTheEndpointProviderEmbeddedKeyAndBuiltinWindow(t *t
 	if string(config.PublicKey) != string(internalupdater.PublicKey()) {
 		t.Fatal("config did not use the embedded updater public key")
 	}
-	if _, ok := config.Window.(*updater.BuiltinWindow); !ok {
-		t.Fatalf("Window = %T, want the built-in Wails update window", config.Window)
+	if config.Window != updater.WindowNone {
+		t.Fatalf("Window = %#v, want updater.WindowNone", config.Window)
+	}
+}
+
+func TestNewUpdaterConfigOfflineUsesTheOfflineProvider(t *testing.T) {
+	config, err := NewUpdaterConfig(UpdaterOptions{CurrentVersion: "0.1.12", Offline: true})
+	if err != nil {
+		t.Fatalf("NewUpdaterConfig: %v", err)
+	}
+	if len(config.Providers) != 1 || config.Providers[0].Name() != "offline" {
+		t.Fatalf("providers = %+v, want one offline provider", config.Providers)
+	}
+}
+
+func TestOfflineProviderReportsNoUpdateWithoutNetwork(t *testing.T) {
+	release, err := offlineProvider{}.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.1.12"})
+	if err != nil || release != nil {
+		t.Fatalf("offline Check = (%+v, %v), want (nil, nil)", release, err)
+	}
+
+	if err := (offlineProvider{}).Download(context.Background(), &updater.Release{}, io.Discard, func(int64, int64) {}); err == nil {
+		t.Fatal("offline Download returned nil error")
 	}
 }
 
@@ -182,7 +204,6 @@ func TestEndpointProviderSendsPlatformArchVersionAndRefusesNonNewer(t *testing.T
 				CurrentVersion: "1.0.0",
 				ManifestURL:    server.URL + "/latest.json",
 				PublicKey:      publicKeyPEM(t, serverPublic),
-				Window:         updater.WindowNone,
 			})
 			if err != nil {
 				t.Fatalf("NewUpdaterConfig: %v", err)
@@ -287,7 +308,6 @@ func TestUpdaterVerificationIsFailClosed(t *testing.T) {
 				CurrentVersion: "1.0.0",
 				ManifestURL:    server.URL + "/latest.json",
 				PublicKey:      publicKeyPEM(t, trustedPublic),
-				Window:         updater.WindowNone,
 			})
 			if err != nil {
 				t.Fatalf("NewUpdaterConfig: %v", err)

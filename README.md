@@ -122,8 +122,9 @@ to an external calendar.
 - Editable allowance table in Settings → Allowance: 24 hourly slots for weekdays, Saturdays, and
   Sundays/holidays, plus the WCA reference link opened in the default browser
 - Menu-bar extra showing the current status, with Open Duty Tracker, Log incident, Open report,
-  Check for Updates…, and Quit
-- Settings → Data for Reset this app; updates are checked from the App menu
+  Check for Updates… (Restart & Apply Update… while an update is ready), and Quit
+- Settings → Data for Reset this app; Settings → Updates for the current version, automatic updates,
+  Check now, update status and release notes
 - Native macOS About panel with the app name, icon and version from the bundle
 
 ## Compensation rules
@@ -143,8 +144,9 @@ from your Lead Engineering. The app makes sure you reach that step with accurate
 the submission takes minutes instead of reconstructing a week of on-call from memory.
 
 Everything is local: one SQLite file at `~/Library/Application Support/Duty Tracker/`, no server,
-no account, no telemetry. The only network requests are the calendar-feed preview you ask for and
-the signed update check when you choose **Check for Updates…**.
+no account, no telemetry. The only network requests are the calendar-feed preview and the signed
+update check (on launch and hourly in packaged builds; switchable off in Settings → Updates, and
+development builds never contact the endpoint).
 
 ## Develop
 

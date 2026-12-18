@@ -23,6 +23,7 @@ func TestThemeOperations(t *testing.T) {
 			fixedClockAt(t, "2026-01-05T13:00:00Z"),
 			settings,
 			apply,
+			SetupLifecycle{},
 		)
 		themeService := NewThemeService(settings, apply)
 

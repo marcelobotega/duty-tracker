@@ -93,8 +93,6 @@ for MyHR** copies the whole report as JSON to the clipboard, ready for a MyHR he
 - One entry per standby day, with its plan (`NL Allowances - Standby allowance`), option, date, and hours
 - One entry per overtime block, with its plan (`NL Overtime Hours`), option, date, and hours
 - Allowance percentage entries listed separately per time bracket, ready to enter under `Extra Hours #%` or `Hours overtime all #%`
-- One fixed reminder that days off and part-time days are time-for-time, not overtime. The MyHR
-  walk does not repeat it, so identify those days yourself
 
 ![The report segment: standby entries by day type and overtime lines by option](docs/images/report.png)
 

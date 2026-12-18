@@ -9,12 +9,12 @@ import PeriodReportSegment from '~/pages/PeriodReportSegment.vue'
 import { appRoutes } from '~/router'
 import { toast } from '~/toast'
 import { appPlugins } from './support/app'
-import { HOLIDAYS, NOW, PERIOD, REPORT } from './support/data'
+import { NOW, PERIOD, REPORT } from './support/data'
 import { failure, installMockBridge, recording, success } from './support/mock-bridge'
 
 /**
- * The `Report` segment (#610): the minimal summary, the fixed time-for-time note, and the standby
- * and overtime displays. It is mounted on its own — the workspace's header is the parent's — and
+ * The `Report` segment (#610): the standby and overtime displays, with no period summary or note.
+ * It is mounted on its own — the workspace's header is the parent's — and
  * the segment prints no total: that figure belongs to `Earnings`.
  */
 async function mountReport(path = `/oncall/${PERIOD.id}/report`) {
@@ -41,37 +41,14 @@ afterEach(() => {
 })
 
 describe('the Report segment', () => {
-  it('summarises the period with its handover, incident count and holidays', async () => {
-    installMockBridge({ 'onCallPeriods:getReport': () => success(REPORT) })
-
-    const wrapper = await mountReport()
-    const summary = wrapper.get('.app-report-summary')
-
-    // One range, with the timing: no bare `Period` row restating the handover's dates.
-    expect(summary.findAll('dt').map((term) => term.text())).toEqual([
-      'Handover',
-      'Incidents',
-      'Holidays'
-    ])
-    expect(summary.text()).toContain('5 Jan 2026 14:00 → 12 Jan 2026 14:00')
-    expect(summary.text()).not.toContain('5 Jan 2026 → 12 Jan 2026')
-    expect(summary.text()).toContain('Incidents')
-    expect(summary.text()).toContain('1')
-
-    // The holidays the calculation used, not a count: a reader checks the day's rate against them.
-    for (const holiday of HOLIDAYS) {
-      expect(wrapper.get('[data-test="holidays"]').text()).toContain(holiday.name)
-    }
-  })
-
-  it('carries the one fixed time-for-time note under the summary', async () => {
+  it('shows no period summary or time-for-time note', async () => {
     installMockBridge({ 'onCallPeriods:getReport': () => success(REPORT) })
 
     const wrapper = await mountReport()
 
-    expect(wrapper.get('[data-test="report-note"]').text()).toBe(
-      'A day off, or a part-time day, is time-for-time, not overtime. Discuss it with your manager.'
-    )
+    expect(wrapper.find('.app-report-summary').exists()).toBe(false)
+    expect(wrapper.find('[data-test="report-note"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('None in this period')
   })
 
   it('walks the period day by day, with each day priced by its rate type', async () => {

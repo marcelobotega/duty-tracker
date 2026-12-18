@@ -7,7 +7,7 @@ import ReportWalkSheet from '~/components/ReportWalkSheet.vue'
 import { useMyhrCopy } from '~/composables/useMyhrCopy'
 import { useOnCallPeriodReport } from '~/composables/useOnCallPeriodReport'
 import { useReportWalk } from '~/composables/useReportWalk'
-import { formatDate, formatDateShort, formatDateTime } from '~/utils/dates'
+import { formatDate, formatDateTime } from '~/utils/dates'
 import { plainDecimalText } from '~/utils/decimal'
 import {
   OVERTIME_PLAN,
@@ -17,9 +17,9 @@ import {
 } from '~/utils/myhr'
 
 /**
- * The `Report` segment (#610, #613): the compact period facts, the one fixed time-for-time note,
- * the day timeline with standby and overtime attached to their date, and the walk the header's
- * `Enter in MyHR` opens. The same answer arms the header's `Copy for MyHR`. No total.
+ * The `Report` segment (#610, #613): the day timeline with standby and overtime attached to their
+ * date, and the walk the header's `Enter in MyHR` opens. The same answer arms the header's
+ * `Copy for MyHR`. No total.
  *
  * The report is one answer from `onCallPeriods:getReport` — the day entries, the holidays the
  * calculation priced and the overtime lines already grouped by date, option and allowance
@@ -128,14 +128,8 @@ const handoverStart = computed(() =>
 const handoverEnd = computed(() =>
   report.value === undefined ? '' : formatDateTime(report.value.periodEnd)
 )
-const handover = computed(() =>
-  report.value === undefined ? '' : `${handoverStart.value} → ${handoverEnd.value}`
-)
 const handoverStartTime = computed(() => report.value?.periodStart.slice(11, 16) ?? '')
 const handoverEndTime = computed(() => report.value?.periodEnd.slice(11, 16) ?? '')
-
-const NOTE =
-  'A day off, or a part-time day, is time-for-time, not overtime. Discuss it with your manager.'
 </script>
 
 <template>
@@ -168,45 +162,6 @@ const NOTE =
       </AppAlert>
 
       <template v-else-if="report">
-        <section class="app-report-summary">
-          <dl class="app-report-summary__list">
-            <div class="app-report-summary__row">
-              <dt>Handover</dt>
-              <dd>{{ handover }}</dd>
-            </div>
-            <div class="app-report-summary__row">
-              <dt>Incidents</dt>
-              <dd>{{ report.incidentCount }}</dd>
-            </div>
-            <div class="app-report-summary__row">
-              <dt>Holidays</dt>
-              <dd>
-                <ul
-                  v-if="(report.holidays ?? []).length > 0"
-                  class="app-report-summary__holidays"
-                  data-test="holidays"
-                >
-                  <li
-                    v-for="holiday in report.holidays ?? []"
-                    :key="holiday.date"
-                  >
-                    {{ holiday.name || 'Holiday' }}
-                    <span class="app-report-summary__date">{{ formatDateShort(holiday.date) }}</span>
-                  </li>
-                </ul>
-                <span v-else>None in this period</span>
-              </dd>
-            </div>
-          </dl>
-
-          <p
-            class="app-report-note"
-            data-test="report-note"
-          >
-            {{ NOTE }}
-          </p>
-        </section>
-
         <div
           class="app-timeline"
           data-test="report-timeline"

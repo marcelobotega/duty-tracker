@@ -1905,63 +1905,7 @@ a.app-button {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- The report's facts, note and day timeline -------------------------------------------- */
-
-.app-report-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 1100px;
-}
-
-.app-report-summary__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 28px;
-  margin: 0;
-}
-
-.app-report-summary__row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.app-report-summary__row dt {
-  color: var(--muted);
-  font-size: var(--text-12);
-  line-height: var(--text-12--line-height);
-}
-
-.app-report-summary__row dd {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-13);
-  line-height: var(--text-13--line-height);
-}
-
-.app-report-summary__holidays {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.app-report-summary__date {
-  margin-left: 8px;
-  color: var(--muted);
-  font-size: var(--text-12);
-}
-
-.app-report-note {
-  margin: 0;
-  max-width: 80ch;
-  color: var(--muted);
-  font-size: var(--text-12);
-  line-height: var(--text-12--line-height);
-}
+/* ---- The report's day timeline ------------------------------------------------------------- */
 
 .app-timeline {
   display: flex;

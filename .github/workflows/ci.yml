@@ -30,16 +30,21 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: app/frontend
         run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: app/frontend
+        run: pnpm exec playwright install --with-deps chromium
       - name: Verify (lint, typecheck, arch, tests, build)
+        working-directory: app/frontend
         run: pnpm verify
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -74,7 +79,7 @@ jobs:
         if: env.SONAR_TOKEN_APP != ''
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
-          projectBaseDir: app
+          projectBaseDir: app/frontend
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_APP }}
 
@@ -83,6 +88,9 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--') }}
     runs-on: macos-latest
     timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app/frontend
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,13 +99,13 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Package the app
@@ -117,13 +125,13 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -142,7 +150,7 @@ jobs:
           test -d "$app"
           codesign --verify --deep --strict "$app"
           codesign -dv --verbose=2 "$app" 2>&1 | grep -F 'Identifier=com.marcelorodrigo.dutytracker'
-          version="$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./frontend/package.json').version")"
           test "$(plutil -extract CFBundleName raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
           test "$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")" = "Duty Tracker"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = "com.marcelorodrigo.dutytracker"

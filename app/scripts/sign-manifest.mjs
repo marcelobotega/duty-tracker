@@ -19,11 +19,12 @@ import { parseArguments } from './lib/parse-arguments.mjs'
  * the `DUTY_TRACKER_SIGNING_KEY` secret and never touches the checkout.
  *
  * The signature covers `JSON.stringify([version, url, size, sha256])`, byte for byte the payload
- * `src/main/updater/manifest.ts` verifies. Changing either side means changing both: the app test
- * `test/main/updater/release-script.test.ts` runs this script and verifies its output with the
+ * `frontend/src/main/updater/manifest.ts` verifies. Changing either side means changing both: the app test
+ * `frontend/test/main/updater/release-script.test.ts` runs this script and verifies its output with the
  * app's own verifier, so drift fails the build.
  */
 const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const frontendRoot = resolve(appRoot, 'frontend')
 const options = parseArguments(process.argv.slice(2))
 
 for (const required of ['archive', 'version', 'url']) {
@@ -38,14 +39,14 @@ if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(options.version)) {
 
 requireHttpsUrl(options.url)
 
-const archivePath = resolve(appRoot, options.archive)
+const archivePath = resolve(frontendRoot, options.archive)
 const size = statSync(archivePath).size
 const sha256 = await sha256File(archivePath)
 const privateKey = readPrivateKey(options.key)
 const payload = Buffer.from(JSON.stringify([options.version, options.url, size, sha256]), 'utf8')
 const signature = sign(null, payload, privateKey).toString('base64')
 const manifest = { version: options.version, url: options.url, size, sha256, signature }
-const outputPath = resolve(appRoot, options.out ?? 'latest.json')
+const outputPath = resolve(frontendRoot, options.out ?? 'latest.json')
 
 writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`)
 
@@ -84,7 +85,7 @@ function requireHttpsUrl(value) {
 
 function readPrivateKey(explicitPath) {
   if (explicitPath !== undefined) {
-    return createPrivateKey(readFileSync(resolve(appRoot, explicitPath), 'utf8'))
+    return createPrivateKey(readFileSync(resolve(frontendRoot, explicitPath), 'utf8'))
   }
 
   const fromEnvironment = process.env.DUTY_TRACKER_SIGNING_KEY

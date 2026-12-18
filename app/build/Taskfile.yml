@@ -23,7 +23,7 @@ tasks:
       - wails3 version
 
   sync:version:
-    summary: Syncs build/config.yml and Info.plist versions from app/package.json
+    summary: Syncs build/config.yml and Info.plist versions from app/frontend/package.json
     run: once
     cmds:
       - node scripts/wails-sync-version.mjs
@@ -68,7 +68,7 @@ tasks:
     cmds:
       - task: frontend:run
         vars:
-          SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
+          SCRIPT: '{{if eq .DEV "true"}}build:dev:wails{{else}}build:wails{{end}}'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
 

@@ -23,16 +23,16 @@ concurrency:
 
 defaults:
   run:
-    working-directory: app
+    working-directory: app/frontend
 
 jobs:
   release-please:
     if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-26.04
     outputs:
-      released: ${{ steps.release.outputs['app--release_created'] }}
-      tag: ${{ steps.release.outputs['app--tag_name'] }}
-      sha: ${{ steps.release.outputs['app--sha'] }}
+      released: ${{ steps.release.outputs['app/frontend--release_created'] }}
+      tag: ${{ steps.release.outputs['app/frontend--tag_name'] }}
+      sha: ${{ steps.release.outputs['app/frontend--sha'] }}
     steps:
       - name: Run release-please
         uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
@@ -68,13 +68,13 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: app/package.json
+          package_json_file: app/frontend/package.json
       - name: Set up Node.js (with pnpm cache)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -83,7 +83,7 @@ jobs:
         run: |
           version="${TAG#v}"
           if [ "$version" != "$(node -p "require('./package.json').version")" ]; then
-            echo "::error::tag $TAG does not match app/package.json version $version"
+            echo "::error::tag $TAG does not match app/frontend/package.json version $version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -117,7 +117,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          node scripts/sign-manifest.mjs \
+          node ../scripts/sign-manifest.mjs \
             --archive "dist/DutyTracker-$VERSION-arm64.zip" \
             --version "$VERSION" \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/DutyTracker-$VERSION-arm64.zip" \
@@ -129,7 +129,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
-          assets=("dist/DutyTracker-$VERSION-arm64.zip" dist/latest.json scripts/install.sh)
+          assets=("dist/DutyTracker-$VERSION-arm64.zip" dist/latest.json ../scripts/install.sh)
           is_draft="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
           if [ "$is_draft" = true ]; then
             # release-please's draft: fill it, verify it carries exactly these assets, publish last.

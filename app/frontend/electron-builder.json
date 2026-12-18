@@ -1,0 +1,37 @@
+{
+  "appId": "com.marcelorodrigo.dutytracker",
+  "copyright": "Copyright © 2026 Marcelo Rodrigo",
+  "directories": {
+    "output": "dist",
+    "buildResources": "../build"
+  },
+  "files": [
+    "out/**/*",
+    "package.json",
+    "!out/**/*.map"
+  ],
+  "extraResources": [
+    {
+      "from": "../resources/tray",
+      "to": "tray"
+    }
+  ],
+  "artifactName": "DutyTracker-${version}-${arch}.${ext}",
+  "asar": true,
+  "mac": {
+    "target": [
+      {
+        "target": "zip",
+        "arch": [
+          "arm64"
+        ]
+      }
+    ],
+    "category": "public.app-category.productivity",
+    "identity": "-",
+    "hardenedRuntime": false,
+    "gatekeeperAssess": false,
+    "entitlements": "../build/entitlements.mac.plist",
+    "entitlementsInherit": "../build/entitlements.mac.plist"
+  }
+}

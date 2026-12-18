@@ -1,8 +1,8 @@
 version: 2
 updates:
-  # The desktop app's dependencies (pnpm lockfile at app/pnpm-lock.yaml).
+  # The desktop app's dependencies (pnpm lockfile at app/frontend/pnpm-lock.yaml).
   - package-ecosystem: npm
-    directory: /app
+    directory: /app/frontend
     schedule:
       interval: weekly
 

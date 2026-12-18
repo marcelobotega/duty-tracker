@@ -23,7 +23,7 @@ import { parseArguments } from './lib/parse-arguments.mjs'
 const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const args = parseArguments(process.argv.slice(2))
 const privatePath = resolve(appRoot, args.private ?? '.secrets/updater-signing-key.pem')
-const publicPath = resolve(appRoot, args.public ?? 'src/main/updater/public-key.ts')
+const publicPath = resolve(appRoot, args.public ?? 'frontend/src/main/updater/public-key.ts')
 
 for (const path of [privatePath, publicPath]) {
   if (existsSync(path)) {

@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "~/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "electron.vite.config.mts",
+    "vitest.config.mts",
+    "playwright.config.ts",
+    "src/main/**/*.ts",
+    "src/contract/**/*.ts",
+    "src/preload/**/*.ts",
+    "test/main/**/*.ts",
+    "test/fixtures/*.ts",
+    "e2e/**/*.ts"
+  ],
+  "exclude": ["test/fixtures/depcruise"]
+}

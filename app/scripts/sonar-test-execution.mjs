@@ -11,7 +11,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+const appRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+const projectRoot = join(appRoot, 'frontend')
 const input = join(projectRoot, 'coverage/test-results.json')
 const output = join(projectRoot, 'coverage/sonar-test-execution.xml')
 

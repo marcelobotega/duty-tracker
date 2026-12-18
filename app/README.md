@@ -21,11 +21,12 @@ pnpm typecheck:renderer # renderer and renderer tests
 pnpm lint            # eslint, including the "no Node in the renderer" rule
 pnpm lint:fix        # apply ESLint fixes
 pnpm arch            # dependency-cruiser layer rules
-pnpm test            # both vitest projects (watch; add --run for one shot)
-pnpm test:watch      # both vitest projects in watch mode
-pnpm test:coverage   # both vitest projects with coverage
+pnpm test            # all vitest projects (watch; add --run for one shot)
+pnpm test:watch      # all vitest projects in watch mode
+pnpm test:coverage   # all vitest projects with coverage
 pnpm test:main       # node environment
 pnpm test:renderer   # happy-dom
+pnpm test:browser    # real Chromium via Playwright
 pnpm preview         # preview the built app
 pnpm updater:keygen  # writes a signing pair once; refuses to overwrite an existing one
 pnpm updater:sign    # signs a release archive into latest.json (needs the private key)
@@ -987,6 +988,7 @@ list and the non-zero exit status CI depends on.
 |---|---|---|
 | `main` | `test/main/**/*.{test,spec}.ts` | node |
 | `renderer` | `test/renderer/**/*.{test,spec}.ts` | happy-dom |
+| `browser` | `test/browser/**/*.{test,spec}.ts` | real Chromium (Playwright) |
 
 Renderer tests mount `App.vue` with the real router, Pinia and Pinia Colada. They
 cover routing, settings, earnings, reports, the first-run wizard's skip and fresh-setup paths, the

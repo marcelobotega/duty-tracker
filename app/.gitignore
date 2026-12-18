@@ -2,7 +2,8 @@ node_modules/
 out/
 dist/
 !frontend/dist/
-!frontend/dist/**
+frontend/dist/*
+!frontend/dist/index.html
 coverage/
 *.log
 .DS_Store

@@ -2478,7 +2478,7 @@
         try {
           parsed = JSON.parse(text);
         } catch (err) {
-          throw new Error(`Invalid JSON: ${err.message}`);
+          throw new Error(`Invalid JSON: ${err.message}`, { cause: err });
         }
         // Validate first: a bad payload leaves the current queue exactly as it was.
         loadImportedRows(validateImportPayload(parsed), 'clipboard JSON');

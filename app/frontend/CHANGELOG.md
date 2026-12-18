@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **app:** render the report as a day timeline ([#808](https://github.com/marcelorodrigo/duty-tracker/issues/808)) ([399208d](https://github.com/marcelorodrigo/duty-tracker/commit/399208d6028db54990e260ccd6670f10cac59b6a))
+
 ## [0.5.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 

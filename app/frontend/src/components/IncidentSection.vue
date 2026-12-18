@@ -194,10 +194,14 @@ function setSentinel(element: Element | ComponentPublicInstance | null): void {
           :empty="incidents.length === 0 ? 'No incidents logged for this period.' : undefined"
         >
           <template #cell-name="{ row }">
-            <span
+            <button
+              type="button"
               class="app-incident-name"
               :data-test="`incident-row-${row.id}`"
-            >{{ row.name }}</span>
+              @click.stop="openEditDialog(row)"
+            >
+              {{ row.name }}
+            </button>
           </template>
 
           <template #cell-overtime="{ row }">

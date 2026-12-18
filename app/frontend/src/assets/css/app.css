@@ -1614,7 +1614,20 @@ a.app-button {
 }
 
 .app-incident-name {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-weight: 500;
+  text-align: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: middle;
+  cursor: pointer;
 }
 
 .app-incident-overtime {

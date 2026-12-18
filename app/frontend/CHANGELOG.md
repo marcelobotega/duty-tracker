@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **app:** show period incidents as an icon card grid ([#809](https://github.com/marcelorodrigo/duty-tracker/issues/809)) ([19fd4cf](https://github.com/marcelorodrigo/duty-tracker/commit/19fd4cfafad7540a08a23c4d07c15302daf178df))
+
 ## [0.4.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.1...v0.4.0) (2026-12-18)
 
 

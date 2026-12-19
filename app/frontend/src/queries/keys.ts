@@ -18,7 +18,8 @@ export const QUERY_KEYS = {
   /** This build's version and the staged one, for Settings → Data (#612). */
   calendarFeed: {
     root: () => ['calendarFeed'] as const,
-    preview: () => [...QUERY_KEYS.calendarFeed.root(), 'preview'] as const
+    preview: () => [...QUERY_KEYS.calendarFeed.root(), 'preview'] as const,
+    lastRun: () => [...QUERY_KEYS.calendarFeed.root(), 'lastRun'] as const
   },
   earnings: {
     root: () => ['earnings'] as const,

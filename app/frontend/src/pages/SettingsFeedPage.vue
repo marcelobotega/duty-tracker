@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useQuery } from '@pinia/colada'
 import { fieldErrors as detailsOf } from '~/api'
 import AppAlert from '~/components/AppAlert.vue'
 import AppButton from '~/components/AppButton.vue'
@@ -7,6 +8,7 @@ import AppField from '~/components/AppField.vue'
 import { useCalendarFeed } from '~/composables/useCalendarFeed'
 import { useOnCallPeriods } from '~/composables/useOnCallPeriods'
 import { useProfile } from '~/composables/useProfile'
+import { calendarFeedLastRunQuery } from '~/queries/calendarFeed'
 import { calendarFeedEventName, calendarFeedFailure } from '~/utils/calendarFeed'
 import { formatDateTime } from '~/utils/dates'
 
@@ -31,6 +33,7 @@ import { formatDateTime } from '~/utils/dates'
  * the mutation raises; the pane only stops offering the action when there is no current period.
  */
 const { profile, pending: profilePending, error: profileError, save } = useProfile()
+const { data: lastRun } = useQuery(calendarFeedLastRunQuery)
 const {
   currentPeriod,
   pending: periodsPending,
@@ -136,6 +139,12 @@ const noCurrentPeriod = computed(
       Preview what the incident.io calendar feed would propose before anything is written. Only
       events with a time of day are shown: all-day events and hourly, minutely or secondly
       recurrences are dropped by the parser.
+    </p>
+    <p
+      class="app-group__hint"
+      data-test="last-sync"
+    >
+      {{ lastRun?.ranAt ? `Last sync ${formatDateTime(lastRun.ranAt)} · ${lastRun.imported} imported · ${lastRun.updated} updated · ${lastRun.skipped} skipped` : 'No sync has run yet.' }}
     </p>
 
     <p

@@ -48,7 +48,7 @@ func runSmokeFlow(t *testing.T, existing bool, legacy []byte) {
 		t.Fatal(err)
 	}
 	services := smokeServices{
-		profiles: ipc.NewProfileService(opened.Profile, clock),
+		profiles: ipc.NewProfileService(opened.Profile, clock, nil),
 		setup:    ipc.NewSetupService(opened.Setup, opened.State, clock, opened.Settings, nil, ipc.SetupLifecycle{}),
 		periods:  ipc.NewOnCallPeriodService(opened.Periods, opened.Holidays, clock, opened.Database),
 		incidents: ipc.NewIncidentService(

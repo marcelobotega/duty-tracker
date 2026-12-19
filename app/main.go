@@ -272,7 +272,27 @@ func main() {
 	})
 
 	clockService := ipc.NewClockService(clock)
-	profileService := ipc.NewProfileService(opened.Profile, clock)
+	calendarFeedService := ipc.NewCalendarFeedService(
+		opened.Profile,
+		clock,
+		gateway.NewHTTPCalendarFeedGateway(),
+		domain.ParseCalendarFeed,
+		opened.Periods,
+		opened.Dismissed,
+		opened.Settings,
+	)
+	syncController := desktop.NewCalendarSyncController(desktop.CalendarSyncOptions{
+		Sync: calendarFeedService.Sync,
+		ReadURL: func() (*string, error) {
+			profile, err := opened.Profile.Find()
+			if err != nil || profile == nil {
+				return nil, err
+			}
+			return profile.CalendarFeedURL, nil
+		},
+		Logf: log.Printf,
+	})
+	profileService := ipc.NewProfileService(opened.Profile, clock, syncController.ProfileSaved)
 	rateService := ipc.NewCompensationRateService(opened.Rates)
 	periodService := ipc.NewOnCallPeriodService(opened.Periods, opened.Holidays, clock, opened.Database)
 	periodCalculationService := ipc.NewOnCallPeriodCalculationService(
@@ -284,14 +304,6 @@ func main() {
 	)
 	incidentService := ipc.NewIncidentService(opened.Incidents, opened.Periods, opened.Profile, opened.Holidays, opened.Rates, clock)
 	holidayService := ipc.NewHolidayService(opened.Periods, opened.Holidays)
-	calendarFeedService := ipc.NewCalendarFeedService(
-		opened.Profile,
-		clock,
-		gateway.NewHTTPCalendarFeedGateway(),
-		domain.ParseCalendarFeed,
-		opened.Periods,
-		opened.Dismissed,
-	)
 	setupService := ipc.NewSetupService(
 		opened.Setup,
 		opened.State,
@@ -299,8 +311,14 @@ func main() {
 		opened.Settings,
 		applyTheme,
 		ipc.SetupLifecycle{
-			OnComplete: updatesController.SetupCompleted,
-			OnReset:    updatesController.SetupReset,
+			OnComplete: func() {
+				updatesController.SetupCompleted()
+				syncController.SetupCompleted()
+			},
+			OnReset: func() {
+				updatesController.SetupReset()
+				syncController.SetupReset()
+			},
 		},
 	)
 	themeService := ipc.NewThemeService(opened.Settings, applyTheme)
@@ -425,6 +443,10 @@ func main() {
 		desktop.AttachMainWindowEvents(window, desktop.TrayWindowHooks(tray, app.Quit))
 		window.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
 			updatesController.Start()
+			syncController.Start()
+			if setupComplete {
+				syncController.SetupCompleted()
+			}
 		})
 		if smokeArgs.Enabled {
 			desktop.AttachSmokeScript(window)
@@ -435,6 +457,7 @@ func main() {
 	cleanup := func() {
 		cleanupOnce.Do(func() {
 			updatesController.Stop()
+			syncController.Stop()
 			if tray != nil {
 				tray.Destroy()
 			}

@@ -18,6 +18,21 @@ type SyncPeriods interface {
 	CreateImported(values PeriodColumns) (created *PeriodRow, inserted bool, err error)
 }
 
+// CalendarSyncRun is the last sync attempt's wall-clock minute and counts; RanAt is empty before
+// the first attempt.
+type CalendarSyncRun struct {
+	RanAt    string
+	Imported int
+	Updated  int
+	Skipped  int
+}
+
+// CalendarSyncRunStore persists that summary in app_setting so it survives a restart.
+type CalendarSyncRunStore interface {
+	ReadCalendarSyncRun() (CalendarSyncRun, error)
+	WriteCalendarSyncRun(run CalendarSyncRun) error
+}
+
 // SyncCalendarFeed imports the upcoming feed events that can form non-overlapping on-call periods.
 func SyncCalendarFeed(
 	profiles CalendarFeedProfileReader,
@@ -26,6 +41,7 @@ func SyncCalendarFeed(
 	parse CalendarFeedParser,
 	periods SyncPeriods,
 	dismissed DismissedOccurrences,
+	runs CalendarSyncRunStore,
 ) func() (contract.CalendarFeedSyncResult, error) {
 	return func() (contract.CalendarFeedSyncResult, error) {
 		profile, err := profiles.Find()
@@ -41,41 +57,87 @@ func SyncCalendarFeed(
 			return contract.CalendarFeedSyncResult{}, err
 		}
 
-		document, err := feed.Fetch(url)
-		if err != nil {
+		ranAt := domain.FormatLocalDateTime(clock.Now())
+		result, runErr := runCalendarFeedSync(url, clock, feed, parse, periods, dismissed)
+		run := CalendarSyncRun{
+			RanAt: ranAt, Imported: result.Imported,
+			Updated: result.Updated, Skipped: result.Skipped,
+		}
+		if err := runs.WriteCalendarSyncRun(run); err != nil {
 			return contract.CalendarFeedSyncResult{}, err
 		}
-
-		events, err := parse(document, clock)
-		if err != nil {
-			return contract.CalendarFeedSyncResult{}, err
-		}
-
-		upcoming := upcomingCalendarFeedEvents(events, domain.BusinessWallClockWithSeconds(clock.NowInstant()))
-		upcoming, dismissedCount, err := excludeDismissedCalendarFeedEvents(upcoming, dismissed)
-		if err != nil {
-			return contract.CalendarFeedSyncResult{}, err
-		}
-		if len(upcoming) > MaxPreviewEvents {
-			upcoming = upcoming[:MaxPreviewEvents]
-		}
-		result := contract.CalendarFeedSyncResult{Skipped: dismissedCount}
-		for _, event := range upcoming {
-			outcome, err := syncFeedEvent(periods, event, clock)
-			if err != nil {
-				return contract.CalendarFeedSyncResult{}, err
-			}
-			switch outcome {
-			case syncSkipped:
-				result.Skipped++
-			case syncImported:
-				result.Imported++
-			case syncUpdated:
-				result.Updated++
-			}
+		if runErr != nil {
+			return contract.CalendarFeedSyncResult{}, runErr
 		}
 
 		return result, nil
+	}
+}
+
+func runCalendarFeedSync(
+	url string,
+	clock domain.Clock,
+	feed CalendarFeedGateway,
+	parse CalendarFeedParser,
+	periods SyncPeriods,
+	dismissed DismissedOccurrences,
+) (contract.CalendarFeedSyncResult, error) {
+	document, err := feed.Fetch(url)
+	if err != nil {
+		return contract.CalendarFeedSyncResult{}, err
+	}
+	events, err := parse(document, clock)
+	if err != nil {
+		return contract.CalendarFeedSyncResult{}, err
+	}
+
+	upcoming := upcomingCalendarFeedEvents(events, domain.BusinessWallClockWithSeconds(clock.NowInstant()))
+	upcoming, dismissedCount, err := excludeDismissedCalendarFeedEvents(upcoming, dismissed)
+	if err != nil {
+		return contract.CalendarFeedSyncResult{}, err
+	}
+	if len(upcoming) > MaxPreviewEvents {
+		upcoming = upcoming[:MaxPreviewEvents]
+	}
+	return syncCalendarFeedEvents(periods, upcoming, dismissedCount, clock)
+}
+
+func syncCalendarFeedEvents(
+	periods SyncPeriods,
+	events []domain.CalendarFeedEvent,
+	dismissedCount int,
+	clock domain.Clock,
+) (contract.CalendarFeedSyncResult, error) {
+	result := contract.CalendarFeedSyncResult{Skipped: dismissedCount}
+	for _, event := range events {
+		outcome, err := syncFeedEvent(periods, event, clock)
+		if err != nil {
+			return result, err
+		}
+		switch outcome {
+		case syncSkipped:
+			result.Skipped++
+		case syncImported:
+			result.Imported++
+		case syncUpdated:
+			result.Updated++
+		}
+	}
+
+	return result, nil
+}
+
+// CalendarSyncLastRun answers calendarFeed:lastRun from the persisted summary.
+func CalendarSyncLastRun(runs CalendarSyncRunStore) func() (contract.CalendarFeedLastRun, error) {
+	return func() (contract.CalendarFeedLastRun, error) {
+		run, err := runs.ReadCalendarSyncRun()
+		if err != nil {
+			return contract.CalendarFeedLastRun{}, err
+		}
+
+		return contract.CalendarFeedLastRun{
+			RanAt: run.RanAt, Imported: run.Imported, Updated: run.Updated, Skipped: run.Skipped,
+		}, nil
 	}
 }
 

@@ -456,6 +456,12 @@ Deleting an imported period records a dismissal in the same transaction, so late
 re-import that occurrence while the rest of the series keeps importing. It only reads the feed and
 never writes to incident.io.
 
+The desktop controller runs the same sync after setup completes, after a changed non-empty feed URL
+is saved, and hourly while the app is open. Automatic failures are logged without a toast or dialog;
+the last-run line is the only visible change, and the sync leaves stored periods untouched when the
+feed cannot be read. The line shows the attempt time and imported/updated/skipped counts, persists in
+the local store, and survives an app restart.
+
 ## The golden fixtures
 
 `app/golden/` replays the files in the repository-root `fixtures/golden/` through the real store,
@@ -517,7 +523,7 @@ at all.
   without leaking the raw error.
 - **Operations.** `profile:create|get|update|delete`; `compensationRates:list|create|update|delete`;
   `onCallPeriods:list|get|create|update|delete|getHolidays|replaceHolidays|calculate|getEarnings|getReport`;
-  `incidents:log|list|get|calculate|update|delete`; `calendarFeed:preview|sync`; `clock:now`;
+  `incidents:log|list|get|calculate|update|delete`; `calendarFeed:preview|sync|lastRun`; `clock:now`;
   `setup:status|complete|reset`; `theme:get|set`; `sidebar:set`; `external:open`; and the one
   clipboard write the report's copy uses, `clipboard:writeText`. Profile days
   answer in calendar order whichever order the request used. Pagination takes `page` and `size`

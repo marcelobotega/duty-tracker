@@ -30,6 +30,7 @@ type syncPeriods struct {
 	createImportedCalls int
 	importDismissed     bool
 	findCalls           int
+	findErrAfter        int
 	overlapCalls        int
 	followCalls         int
 }
@@ -38,6 +39,40 @@ type syncDismissed struct {
 	keys  map[string]bool
 	err   error
 	reads []string
+}
+
+type syncRunStore struct {
+	run    CalendarSyncRun
+	err    error
+	writes []CalendarSyncRun
+}
+
+func (s *syncRunStore) ReadCalendarSyncRun() (CalendarSyncRun, error) { return s.run, s.err }
+
+func (s *syncRunStore) WriteCalendarSyncRun(run CalendarSyncRun) error {
+	s.writes = append(s.writes, run)
+	if s.err != nil {
+		return s.err
+	}
+	s.run = run
+	return nil
+}
+
+func TestCalendarSyncLastRunAnswersStoredSummary(t *testing.T) {
+	want := CalendarSyncRun{RanAt: "2026-01-15T11:00", Imported: 2, Updated: 3, Skipped: 4}
+	got, err := CalendarSyncLastRun(&syncRunStore{run: want})()
+	if err != nil || got != (contract.CalendarFeedLastRun{
+		RanAt: want.RanAt, Imported: want.Imported, Updated: want.Updated, Skipped: want.Skipped,
+	}) {
+		t.Fatalf("last run = %+v, %v; want persisted summary", got, err)
+	}
+}
+
+func TestCalendarSyncLastRunReturnsReadError(t *testing.T) {
+	failure := errors.New("last-run read failed")
+	if _, err := CalendarSyncLastRun(&syncRunStore{err: failure})(); err != failure {
+		t.Fatalf("last-run read error = %v, want %v", err, failure)
+	}
 }
 
 func (d *syncDismissed) Dismiss(feedKey, _ string) error {
@@ -63,7 +98,7 @@ func newSyncPeriods() *syncPeriods {
 
 func (p *syncPeriods) FindByFeedKey(feedKey string) (*PeriodRow, error) {
 	p.findCalls++
-	if p.findErr != nil {
+	if p.findErr != nil && (p.findErrAfter == 0 || p.findCalls > p.findErrAfter) {
 		return nil, p.findErr
 	}
 	if feedKey == "" {
@@ -171,7 +206,119 @@ func syncFixture(
 	clock := fixedClock(t, "2026-01-15T10:00:00Z")
 	feed := &fakeCalendarFeedGateway{}
 	parse := func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return events, nil }
-	return SyncCalendarFeed(profile, clock, feed, parse, periods, dismissalPort), feed
+	return SyncCalendarFeed(profile, clock, feed, parse, periods, dismissalPort, &syncRunStore{}), feed
+}
+
+func TestSyncCalendarFeedPersistsSuccessfulRunSummary(t *testing.T) {
+	events := []domain.CalendarFeedEvent{
+		syncEvent(t, "2026-01-20T12:00:00", "2026-01-20T14:00:00", "success", ""),
+	}
+	periods := newSyncPeriods()
+	runs := &syncRunStore{}
+	profile := configuredSyncProfile()
+	clock := fixedClock(t, "2026-01-15T10:00:59Z")
+	operation := SyncCalendarFeed(profile, clock, &fakeCalendarFeedGateway{}, func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) {
+		return events, nil
+	}, periods, newSyncDismissed(), runs)
+
+	got, err := operation()
+	if err != nil || got != (contract.CalendarFeedSyncResult{Imported: 1}) {
+		t.Fatalf("sync = %+v, %v", got, err)
+	}
+	want := CalendarSyncRun{RanAt: "2026-01-15T11:00", Imported: 1}
+	if len(runs.writes) != 1 || runs.writes[0] != want {
+		t.Errorf("writes = %+v, want %+v", runs.writes, want)
+	}
+}
+
+func TestSyncCalendarFeedPersistsFailedAttemptWithZeroCounts(t *testing.T) {
+	failure := domain.NewCalendarFeedFetchError("fetch failed")
+	runs := &syncRunStore{}
+	feed := &fakeCalendarFeedGateway{fetch: func(string) (string, error) { return "", failure }}
+	operation := SyncCalendarFeed(
+		configuredSyncProfile(), fixedClock(t, "2026-01-15T10:00:59Z"), feed,
+		func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return nil, nil },
+		newSyncPeriods(), newSyncDismissed(), runs,
+	)
+
+	if _, err := operation(); err != failure {
+		t.Fatalf("sync error = %v, want %v", err, failure)
+	}
+	want := CalendarSyncRun{RanAt: "2026-01-15T11:00"}
+	if len(runs.writes) != 1 || runs.writes[0] != want {
+		t.Errorf("writes = %+v, want %+v", runs.writes, want)
+	}
+}
+
+func TestSyncCalendarFeedPersistsParseFailureWithZeroCounts(t *testing.T) {
+	failure := domain.NewCalendarFeedParseError("parse failed")
+	runs := &syncRunStore{}
+	operation := SyncCalendarFeed(
+		configuredSyncProfile(), fixedClock(t, "2026-01-15T10:00:59Z"), &fakeCalendarFeedGateway{},
+		func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return nil, failure },
+		newSyncPeriods(), newSyncDismissed(), runs,
+	)
+
+	if _, err := operation(); err != failure {
+		t.Fatalf("sync error = %v, want %v", err, failure)
+	}
+	want := CalendarSyncRun{RanAt: "2026-01-15T11:00"}
+	if len(runs.writes) != 1 || runs.writes[0] != want {
+		t.Errorf("writes = %+v, want %+v", runs.writes, want)
+	}
+}
+
+func TestSyncCalendarFeedPersistsCountsReachedBeforeEventStoreError(t *testing.T) {
+	events := []domain.CalendarFeedEvent{
+		syncEvent(t, "2026-01-20T12:00:00", "2026-01-20T14:00:00", "first", ""),
+		syncEvent(t, "2026-01-21T12:00:00", "2026-01-21T14:00:00", "second", ""),
+	}
+	failure := errors.New("event lookup failed")
+	periods := newSyncPeriods()
+	periods.findErr = failure
+	periods.findErrAfter = 1
+	runs := &syncRunStore{}
+	operation := SyncCalendarFeed(configuredSyncProfile(), fixedClock(t, "2026-01-15T10:00:00Z"),
+		&fakeCalendarFeedGateway{}, func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return events, nil },
+		periods, newSyncDismissed(), runs)
+
+	if _, err := operation(); err != failure {
+		t.Fatalf("sync error = %v, want %v", err, failure)
+	}
+	want := CalendarSyncRun{RanAt: "2026-01-15T11:00", Imported: 1}
+	if len(runs.writes) != 1 || runs.writes[0] != want {
+		t.Errorf("writes = %+v, want %+v", runs.writes, want)
+	}
+}
+
+func TestSyncCalendarFeedDoesNotPersistQuietNoOp(t *testing.T) {
+	runs := &syncRunStore{}
+	profiles := []syncProfileReader{{}, {row: &ProfileRow{}}}
+	for _, profile := range profiles {
+		operation := SyncCalendarFeed(profile, fixedClock(t, "2026-01-15T10:00:00Z"), &fakeCalendarFeedGateway{},
+			func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return nil, nil },
+			newSyncPeriods(), newSyncDismissed(), runs)
+		if got, err := operation(); err != nil || got != (contract.CalendarFeedSyncResult{}) {
+			t.Errorf("sync = %+v, %v; want quiet zero report", got, err)
+		}
+	}
+	if len(runs.writes) != 0 {
+		t.Errorf("writes = %+v, want none", runs.writes)
+	}
+}
+
+func TestSyncCalendarFeedSummaryWriteFailureReplacesRunAnswer(t *testing.T) {
+	failure := errors.New("summary write failed")
+	runs := &syncRunStore{err: failure}
+	operation := SyncCalendarFeed(configuredSyncProfile(), fixedClock(t, "2026-01-15T10:00:00Z"),
+		&fakeCalendarFeedGateway{fetch: func(string) (string, error) { return "", domain.NewCalendarFeedFetchError("fetch failed") }},
+		func(string, domain.Clock) ([]domain.CalendarFeedEvent, error) { return nil, nil },
+		newSyncPeriods(), newSyncDismissed(), runs)
+
+	got, err := operation()
+	if err != failure || got != (contract.CalendarFeedSyncResult{}) {
+		t.Errorf("sync = %+v, %v; want zero result and summary write error", got, err)
+	}
 }
 
 func configuredSyncProfile() syncProfileReader {
@@ -224,7 +371,7 @@ func TestSyncCalendarFeedFetchAndParseFailures(t *testing.T) {
 			}
 			operation := SyncCalendarFeed(
 				syncProfileReader{row: &ProfileRow{CalendarFeedURL: feedURL(calendarFeedURL)}},
-				fixedClock(t, "2026-01-15T10:00:00Z"), feed, parse, periods, newSyncDismissed(),
+				fixedClock(t, "2026-01-15T10:00:00Z"), feed, parse, periods, newSyncDismissed(), &syncRunStore{},
 			)
 			_, err := operation()
 			want := tc.fetchErr

@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { CalendarFeedPreview } from '../../src/contract/calendar-feed'
+import type { CalendarFeedLastRun, CalendarFeedPreview } from '../../src/contract/calendar-feed'
 import type { EngineerProfile } from '../../src/contract/profile'
 import type { WailsOperationName } from '~/bridge/operationNames'
 import type { Result } from '../../src/contract/result'
@@ -33,6 +33,12 @@ const PREVIEW: CalendarFeedPreview = {
 }
 
 const EMPTY_FEED: CalendarFeedPreview = { upcoming: [], past: [] }
+const LAST_RUN: CalendarFeedLastRun = {
+  ranAt: '2026-01-05T13:00',
+  imported: 2,
+  updated: 1,
+  skipped: 3
+}
 
 /** An answer a test can give, sync or not: the loading state needs one that settles later. */
 type Answer = (payload: unknown) => Result<unknown> | Promise<Result<unknown>>
@@ -46,6 +52,7 @@ function answers(
     'onCallPeriods:list': () => success(HISTORY_PAGE),
     'profile:get': () => success({ ...PROFILE, calendarFeedUrl: FEED_URL }),
     'calendarFeed:preview': () => success(PREVIEW),
+    'calendarFeed:lastRun': () => success(LAST_RUN),
     ...extra
   }
 }
@@ -99,6 +106,45 @@ describe('the calendar feed screen', () => {
     expect(wrapper.text()).toContain('Primary on-call')
     expect(wrapper.text()).toContain('5 Jan 2026 16:00')
     expect(wrapper.text()).toContain('Backup')
+  })
+
+  it('shows the last sync summary from the operation', async () => {
+    const wrapper = await mountSettingsFeedPage()
+
+    expect(wrapper.get('[data-test="last-sync"]').text()).toBe(
+      'Last sync 5 Jan 2026 13:00 · 2 imported · 1 updated · 3 skipped'
+    )
+  })
+
+  it('shows the never-ran copy when the last-run timestamp is empty', async () => {
+    const wrapper = await mountSettingsFeedPage({
+      'calendarFeed:lastRun': () => success({ ...LAST_RUN, ranAt: '' })
+    })
+
+    expect(wrapper.get('[data-test="last-sync"]').text()).toBe('No sync has run yet.')
+  })
+
+  it('re-reads the last sync summary after a successful Refresh', async () => {
+    let reads = 0
+    const lastRun = vi.fn<Answer>(() => {
+      reads++
+      return success({ ...LAST_RUN, imported: reads })
+    })
+    const wrapper = await mountSettingsFeedPage({
+      'calendarFeed:lastRun': lastRun,
+      'calendarFeed:sync': () => success({ imported: 0, updated: 1, skipped: 0 })
+    })
+    expect(lastRun).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('[data-test="refresh-feed"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(lastRun).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('[data-test="last-sync"]').text()).toContain('2 imported')
+    })
+
+    expect(wrapper.get('[data-test="last-sync"]').text()).toBe(
+      'Last sync 5 Jan 2026 13:00 · 2 imported · 1 updated · 3 skipped'
+    )
   })
 
   it('saves a typed URL when the field is left, which is where the preview reads it', async () => {

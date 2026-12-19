@@ -38,6 +38,17 @@ type fakeDismissedOccurrences struct {
 	keys map[string]bool
 }
 
+type fakeCalendarSyncRunStore struct {
+	run usecase.CalendarSyncRun
+	err error
+}
+
+func (s fakeCalendarSyncRunStore) ReadCalendarSyncRun() (usecase.CalendarSyncRun, error) {
+	return s.run, s.err
+}
+
+func (fakeCalendarSyncRunStore) WriteCalendarSyncRun(usecase.CalendarSyncRun) error { return nil }
+
 func newFakeDismissedOccurrences() *fakeDismissedOccurrences {
 	return &fakeDismissedOccurrences{keys: make(map[string]bool)}
 }
@@ -72,6 +83,7 @@ func TestCalendarFeedPreviewOperation(t *testing.T) {
 			domain.ParseCalendarFeed,
 			newFakeOnCallPeriods(nil),
 			newFakeDismissedOccurrences(),
+			fakeCalendarSyncRunStore{},
 		)
 
 		return service, repo, gateway
@@ -187,6 +199,7 @@ func TestCalendarFeedSyncOperation(t *testing.T) {
 			domain.ParseCalendarFeed,
 			newFakeOnCallPeriods(nil),
 			newFakeDismissedOccurrences(),
+			fakeCalendarSyncRunStore{},
 		)
 		return service, repo, gateway
 	}
@@ -222,6 +235,37 @@ func TestCalendarFeedSyncOperation(t *testing.T) {
 			t.Errorf("sync = %+v, %v; fetched = %v", got, err, gateway.fetched)
 		}
 	})
+}
+
+func TestCalendarFeedLastRunMapsPersistedSummary(t *testing.T) {
+	want := usecase.CalendarSyncRun{RanAt: "2026-01-15T11:00", Imported: 2, Updated: 3, Skipped: 4}
+	service := NewCalendarFeedService(
+		newFakeProfileRepository(), fixedClockAt(t, "2025-12-01T10:00:00Z"), &fakeFeedGateway{},
+		domain.ParseCalendarFeed, newFakeOnCallPeriods(nil), newFakeDismissedOccurrences(),
+		fakeCalendarSyncRunStore{run: want},
+	)
+
+	got, err := service.LastRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (contract.CalendarFeedLastRun{RanAt: want.RanAt, Imported: want.Imported, Updated: want.Updated, Skipped: want.Skipped}) {
+		t.Errorf("last run = %+v, want summary %+v", got, want)
+	}
+}
+
+func TestCalendarFeedLastRunPreservesAppErrorCode(t *testing.T) {
+	failure := domain.NewCalendarFeedFetchError("fetch failed")
+	service := NewCalendarFeedService(
+		newFakeProfileRepository(), fixedClockAt(t, "2025-12-01T10:00:00Z"), &fakeFeedGateway{},
+		domain.ParseCalendarFeed, newFakeOnCallPeriods(nil), newFakeDismissedOccurrences(),
+		fakeCalendarSyncRunStore{err: failure},
+	)
+
+	_, err := service.LastRun()
+	if got := appError(t, err); got.Code != "CALENDAR_FEED_FETCH" {
+		t.Errorf("error code = %q, want CALENDAR_FEED_FETCH", got.Code)
+	}
 }
 
 var _ usecase.CalendarFeedParser = domain.ParseCalendarFeed

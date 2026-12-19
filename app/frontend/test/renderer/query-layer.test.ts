@@ -150,6 +150,7 @@ describe('query keys', () => {
     expect(QUERY_KEYS.compensationRates.root()).toEqual(['compensationRates'])
     expect(QUERY_KEYS.calendarFeed.root()).toEqual(['calendarFeed'])
     expect(QUERY_KEYS.calendarFeed.preview()).toEqual(['calendarFeed', 'preview'])
+    expect(QUERY_KEYS.calendarFeed.lastRun()).toEqual(['calendarFeed', 'lastRun'])
     expect(QUERY_KEYS.earnings.root()).toEqual(['earnings'])
     expect(QUERY_KEYS.earnings.byPeriod(3)).toEqual(['earnings', 3])
     expect(QUERY_KEYS.onCallPeriodReport.root()).toEqual(['onCallPeriodReport'])

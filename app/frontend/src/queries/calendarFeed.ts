@@ -8,6 +8,11 @@ export const calendarFeedPreviewQuery = defineQueryOptions({
   query: () => call(() => api().calendarFeed.preview())
 })
 
+export const calendarFeedLastRunQuery = defineQueryOptions({
+  key: QUERY_KEYS.calendarFeed.lastRun(),
+  query: () => call(() => api().calendarFeed.lastRun())
+})
+
 export const useSyncCalendarFeed = defineMutation(() => {
   const queryCache = useQueryCache()
 
@@ -24,6 +29,9 @@ export const useSyncCalendarFeed = defineMutation(() => {
         reportSuccess(`Imported ${imported} on-call ${noun} from incident.io${skippedLabel}`)
       }
     },
-    onError: (error: unknown) => reportFailure(error, 'Failed to sync the calendar feed')
+    onError: (error: unknown) => reportFailure(error, 'Failed to sync the calendar feed'),
+    onSettled: () => {
+      void queryCache.invalidateQueries({ key: QUERY_KEYS.calendarFeed.lastRun() })
+    }
   })
 })

@@ -10,6 +10,7 @@ export const wailsOperationNames = [
   'profile:delete',
   'calendarFeed:preview',
   'calendarFeed:sync',
+  'calendarFeed:lastRun',
   'clock:now',
   'setup:status',
   'setup:complete',

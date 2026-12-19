@@ -6,8 +6,7 @@ import (
 	"github.com/marcelorodrigo/duty-tracker/app/internal/usecase"
 )
 
-// SetupLifecycle lets the shell react to the wizard settling: the updates schedule waits for
-// completion and pauses again on reset. Both callbacks are optional.
+// SetupLifecycle lets the shell react to setup completion or reset. Both callbacks are optional.
 type SetupLifecycle struct {
 	OnComplete func()
 	OnReset    func()

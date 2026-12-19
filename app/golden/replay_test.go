@@ -238,7 +238,7 @@ func newHarness(t *testing.T) *harness {
 	return &harness{
 		store:        opened,
 		clock:        clock,
-		profile:      ipc.NewProfileService(opened.Profile, clock),
+		profile:      ipc.NewProfileService(opened.Profile, clock, nil),
 		rates:        ipc.NewCompensationRateService(opened.Rates),
 		periods:      ipc.NewOnCallPeriodService(opened.Periods, opened.Holidays, clock, opened.Database),
 		calculations: ipc.NewOnCallPeriodCalculationService(opened.Periods, opened.Holidays, opened.Profile, opened.Incidents, opened.Rates),

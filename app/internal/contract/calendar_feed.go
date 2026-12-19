@@ -22,3 +22,11 @@ type CalendarFeedSyncResult struct {
 	Updated  int `json:"updated"`
 	Skipped  int `json:"skipped"`
 }
+
+// CalendarFeedLastRun is the persisted summary of the last sync attempt, as the feed pane shows it.
+type CalendarFeedLastRun struct {
+	RanAt    string `json:"ranAt"`
+	Imported int    `json:"imported"`
+	Updated  int    `json:"updated"`
+	Skipped  int    `json:"skipped"`
+}

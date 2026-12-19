@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -10,6 +11,8 @@ type CalendarFeedEvent struct {
 	Summary       string
 	StartDateTime LocalDateTime
 	EndDateTime   LocalDateTime
+	SeriesUID     string
+	RecurrenceID  string
 }
 
 // MaxParsedEvents is the maximum number of occurrences returned for one feed.
@@ -101,31 +104,11 @@ func occurrencesOf(
 	windowEnd LocalDateTime,
 	remaining int,
 ) ([]CalendarFeedEvent, error) {
-	dtstartProperty := component.firstProperty("dtstart")
-	if dtstartProperty == nil {
-		return nil, nil
-	}
-
-	dtstart, err := parseICALTimeProperty(*dtstartProperty)
+	dtstart, ok, err := occurrenceStart(component)
 	if err != nil {
 		return nil, err
 	}
-	if dtstart.isDate {
-		return nil, nil
-	}
-	highFrequency, err := hasHighFrequencyRule(component)
-	if err != nil {
-		return nil, err
-	}
-	if highFrequency {
-		return nil, nil
-	}
-
-	// A standalone RECURRENCE-ID component is an exception, not a series; ICAL.Event never expands
-	// it because it has no recurrence rule or dates of its own.
-	if component.hasProperty(recurrenceIDProperty) &&
-		!component.hasProperty("rrule") &&
-		!component.hasProperty("rdate") {
+	if !ok {
 		return nil, nil
 	}
 
@@ -165,6 +148,42 @@ func occurrencesOf(
 	return occurrences, nil
 }
 
+func occurrenceStart(component *icalComponent) (icalTime, bool, error) {
+	if isCancelled(component) {
+		return icalTime{}, false, nil
+	}
+
+	dtstartProperty := component.firstProperty("dtstart")
+	if dtstartProperty == nil {
+		return icalTime{}, false, nil
+	}
+
+	dtstart, err := parseICALTimeProperty(*dtstartProperty)
+	if err != nil {
+		return icalTime{}, false, err
+	}
+	if dtstart.isDate {
+		return icalTime{}, false, nil
+	}
+	highFrequency, err := hasHighFrequencyRule(component)
+	if err != nil {
+		return icalTime{}, false, err
+	}
+	if highFrequency {
+		return icalTime{}, false, nil
+	}
+
+	// A standalone RECURRENCE-ID component is an exception, not a series; ICAL.Event never expands
+	// it because it has no recurrence rule or dates of its own.
+	if component.hasProperty(recurrenceIDProperty) &&
+		!component.hasProperty("rrule") &&
+		!component.hasProperty("rdate") {
+		return icalTime{}, false, nil
+	}
+
+	return dtstart, true, nil
+}
+
 func hasHighFrequencyRule(component *icalComponent) (bool, error) {
 	ruleProperty := component.firstProperty("rrule")
 	if ruleProperty == nil {
@@ -195,7 +214,7 @@ func sameSeriesOverrides(component *icalComponent, vevents []*icalComponent) []*
 
 	overrides := make([]*icalComponent, 0)
 	for _, candidate := range vevents {
-		if candidate == component || !candidate.hasProperty(recurrenceIDProperty) {
+		if candidate == component || isCancelled(candidate) || !candidate.hasProperty(recurrenceIDProperty) {
 			continue
 		}
 		candidateUID := candidate.firstProperty("uid")
@@ -214,7 +233,22 @@ func occurrenceDetails(
 	overrides []*icalComponent,
 ) (CalendarFeedEvent, error) {
 	override := matchingOverride(recurrenceStart, overrides)
+	seriesUID := ""
+	if uid := master.firstProperty("uid"); uid != nil {
+		seriesUID = uid.value
+	}
+	recurrenceID := ""
+	if master.hasProperty("rrule") || master.hasProperty("rdate") {
+		recurrenceID = recurrenceIDText(recurrenceStart)
+	}
+
 	if override != nil {
+		recurrenceIDTime, err := icalTimeOfProperty(override, recurrenceIDProperty)
+		if err != nil {
+			return CalendarFeedEvent{}, err
+		}
+		recurrenceID = recurrenceIDText(recurrenceIDTime)
+
 		start, err := icalTimeOfProperty(override, "dtstart")
 		if err != nil {
 			return CalendarFeedEvent{}, err
@@ -232,6 +266,8 @@ func occurrenceDetails(
 			Summary:       overrideSummary,
 			StartDateTime: wallClockOf(start),
 			EndDateTime:   wallClockOf(end),
+			SeriesUID:     seriesUID,
+			RecurrenceID:  recurrenceID,
 		}, nil
 	}
 
@@ -249,7 +285,20 @@ func occurrenceDetails(
 		Summary:       summary,
 		StartDateTime: wallClockOf(recurrenceStart),
 		EndDateTime:   wallClockOf(end),
+		SeriesUID:     seriesUID,
+		RecurrenceID:  recurrenceID,
 	}, nil
+}
+
+func isCancelled(component *icalComponent) bool {
+	status := component.firstProperty("status")
+	return status != nil && strings.EqualFold(strings.TrimSpace(status.value), "CANCELLED")
+}
+
+func recurrenceIDText(value icalTime) string {
+	wallClock := wallClockOf(value)
+	wallClock.Time.Second = 0
+	return FormatLocalDateTime(wallClock)
 }
 
 func matchingOverride(recurrenceStart icalTime, overrides []*icalComponent) *icalComponent {

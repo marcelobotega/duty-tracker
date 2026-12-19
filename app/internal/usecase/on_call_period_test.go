@@ -68,12 +68,30 @@ func (f *fakePeriodByID) FindByPeriodId(periodID int) ([]HolidayRow, error) {
 }
 
 type fakePeriodDeleter struct {
-	deleted []int
+	period      *PeriodRow
+	findErr     error
+	deleteErr   error
+	deleted     []int
+	feedKey     string
+	dismissedAt string
+	deleteCalls int
+}
+
+func (f *fakePeriodDeleter) FindById(int) (*PeriodRow, error) {
+	return f.period, f.findErr
 }
 
 func (f *fakePeriodDeleter) DeleteById(id int) (bool, error) {
 	f.deleted = append(f.deleted, id)
 	return id == 1, nil
+}
+
+func (f *fakePeriodDeleter) DeleteWithDismissal(id int, feedKey, dismissedAt string) (bool, error) {
+	f.deleteCalls++
+	f.deleted = append(f.deleted, id)
+	f.feedKey = feedKey
+	f.dismissedAt = dismissedAt
+	return id == 1, f.deleteErr
 }
 
 type fakePeriodPager struct {
@@ -193,21 +211,6 @@ func TestPeriodUseCases(t *testing.T) {
 		}
 	})
 
-	t.Run("delete ignores whether the row existed", func(t *testing.T) {
-		deleter := &fakePeriodDeleter{}
-		remove := DeleteOnCallPeriod(deleter)
-
-		if err := remove(1); err != nil {
-			t.Fatal(err)
-		}
-		if err := remove(7); err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(deleter.deleted, []int{1, 7}) {
-			t.Errorf("deleted = %v, want [1 7]", deleter.deleted)
-		}
-	})
-
 	t.Run("list applies default sort and id tie-breaker, groups page holidays and keeps totals", func(t *testing.T) {
 		pager := &fakePeriodPager{
 			total: 3,
@@ -264,6 +267,60 @@ func TestPeriodUseCases(t *testing.T) {
 			t.Errorf("holidays queried for empty page: %v", pager.holidayIDs)
 		}
 	})
+}
+
+func TestDeleteOnCallPeriodImported(t *testing.T) {
+	period := &PeriodRow{ID: 8, FeedKey: "rotation|2026-01-12T09:00"}
+	deleter := &fakePeriodDeleter{period: period}
+	remove := DeleteOnCallPeriod(deleter, usecaseFixedClock(t, "2026-01-05T13:07:59Z"))
+
+	if err := remove(period.ID); err != nil {
+		t.Fatal(err)
+	}
+	if deleter.deleteCalls != 1 || !reflect.DeepEqual(deleter.deleted, []int{period.ID}) ||
+		deleter.feedKey != period.FeedKey || deleter.dismissedAt != "2026-01-05T14:07" {
+		t.Errorf("delete args = calls %d, ids %v, key %q, timestamp %q", deleter.deleteCalls, deleter.deleted, deleter.feedKey, deleter.dismissedAt)
+	}
+}
+
+func TestDeleteOnCallPeriodHandMade(t *testing.T) {
+	period := &PeriodRow{ID: 9}
+	deleter := &fakePeriodDeleter{period: period}
+	remove := DeleteOnCallPeriod(deleter, usecaseFixedClock(t, "2026-01-05T13:07:59Z"))
+
+	if err := remove(period.ID); err != nil {
+		t.Fatal(err)
+	}
+	if deleter.deleteCalls != 1 || deleter.feedKey != "" {
+		t.Errorf("delete args = calls %d, key %q; want one call with empty key", deleter.deleteCalls, deleter.feedKey)
+	}
+}
+
+func TestDeleteOnCallPeriodMissing(t *testing.T) {
+	deleter := &fakePeriodDeleter{}
+	remove := DeleteOnCallPeriod(deleter, usecaseFixedClock(t, "2026-01-05T13:07:59Z"))
+
+	if err := remove(99); err != nil {
+		t.Fatal(err)
+	}
+	if deleter.deleteCalls != 0 || len(deleter.deleted) != 0 {
+		t.Errorf("delete calls = %d, ids = %v; want no store write", deleter.deleteCalls, deleter.deleted)
+	}
+}
+
+func TestDeleteOnCallPeriodStoreErrors(t *testing.T) {
+	failure := errors.New("store failed")
+	deleter := &fakePeriodDeleter{period: &PeriodRow{ID: 1}, deleteErr: failure}
+	remove := DeleteOnCallPeriod(deleter, usecaseFixedClock(t, "2026-01-05T13:07:59Z"))
+	if err := remove(1); err != failure {
+		t.Errorf("delete err = %v, want %v", err, failure)
+	}
+
+	deleter = &fakePeriodDeleter{findErr: failure}
+	remove = DeleteOnCallPeriod(deleter, usecaseFixedClock(t, "2026-01-05T13:07:59Z"))
+	if err := remove(1); err != failure || deleter.deleteCalls != 0 {
+		t.Errorf("find error = %v; delete calls = %d, want original error and no write", err, deleter.deleteCalls)
+	}
 }
 
 type fakeCurrentPeriodLister struct {

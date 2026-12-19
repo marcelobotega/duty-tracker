@@ -29,7 +29,7 @@ func NewOnCallPeriodService(
 		get:    usecase.GetOnCallPeriod(periods, holidays),
 		create: usecase.CreateOnCallPeriod(periods, clock),
 		update: usecase.UpdateOnCallPeriod(periods, holidays, transactions),
-		delete: usecase.DeleteOnCallPeriod(periods),
+		delete: usecase.DeleteOnCallPeriod(periods, clock),
 	}
 }
 

@@ -91,6 +91,15 @@ func PreviewCalendarFeed(
 // UpcomingCalendarFeedEvents selects events starting at or after now, soonest first, up to the
 // same limit the preview presents.
 func UpcomingCalendarFeedEvents(events []domain.CalendarFeedEvent, now domain.LocalDateTime) []domain.CalendarFeedEvent {
+	upcoming := upcomingCalendarFeedEvents(events, now)
+	if len(upcoming) > MaxPreviewEvents {
+		upcoming = upcoming[:MaxPreviewEvents]
+	}
+
+	return upcoming
+}
+
+func upcomingCalendarFeedEvents(events []domain.CalendarFeedEvent, now domain.LocalDateTime) []domain.CalendarFeedEvent {
 	upcoming := make([]domain.CalendarFeedEvent, 0)
 	for _, event := range events {
 		if domain.CompareLocalDateTimes(event.StartDateTime, now) >= 0 {
@@ -101,9 +110,6 @@ func UpcomingCalendarFeedEvents(events []domain.CalendarFeedEvent, now domain.Lo
 	sort.SliceStable(upcoming, func(i, j int) bool {
 		return domain.CompareLocalDateTimes(upcoming[i].StartDateTime, upcoming[j].StartDateTime) < 0
 	})
-	if len(upcoming) > MaxPreviewEvents {
-		upcoming = upcoming[:MaxPreviewEvents]
-	}
 
 	return upcoming
 }

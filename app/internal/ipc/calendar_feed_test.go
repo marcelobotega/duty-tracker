@@ -34,6 +34,23 @@ type fakeFeedGateway struct {
 	fetch   func(string) (string, error)
 }
 
+type fakeDismissedOccurrences struct {
+	keys map[string]bool
+}
+
+func newFakeDismissedOccurrences() *fakeDismissedOccurrences {
+	return &fakeDismissedOccurrences{keys: make(map[string]bool)}
+}
+
+func (d *fakeDismissedOccurrences) Dismiss(feedKey, _ string) error {
+	d.keys[feedKey] = true
+	return nil
+}
+
+func (d *fakeDismissedOccurrences) IsDismissed(feedKey string) (bool, error) {
+	return d.keys[feedKey], nil
+}
+
 func (g *fakeFeedGateway) Fetch(url string) (string, error) {
 	g.fetched = append(g.fetched, url)
 	if g.fetch != nil {
@@ -54,6 +71,7 @@ func TestCalendarFeedPreviewOperation(t *testing.T) {
 			gateway,
 			domain.ParseCalendarFeed,
 			newFakeOnCallPeriods(nil),
+			newFakeDismissedOccurrences(),
 		)
 
 		return service, repo, gateway
@@ -168,6 +186,7 @@ func TestCalendarFeedSyncOperation(t *testing.T) {
 			gateway,
 			domain.ParseCalendarFeed,
 			newFakeOnCallPeriods(nil),
+			newFakeDismissedOccurrences(),
 		)
 		return service, repo, gateway
 	}

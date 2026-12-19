@@ -19,10 +19,11 @@ func NewCalendarFeedService(
 	feed usecase.CalendarFeedGateway,
 	parse usecase.CalendarFeedParser,
 	periods usecase.SyncPeriods,
+	dismissed usecase.DismissedOccurrences,
 ) *CalendarFeedService {
 	return &CalendarFeedService{
 		preview: usecase.PreviewCalendarFeed(profiles, clock, feed, parse),
-		sync:    usecase.SyncCalendarFeed(profiles, clock, feed, parse, periods),
+		sync:    usecase.SyncCalendarFeed(profiles, clock, feed, parse, periods, dismissed),
 	}
 }
 

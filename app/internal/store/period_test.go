@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,6 +13,175 @@ var repositoryPeriod = usecase.PeriodColumns{
 	StartDateTime: "2026-04-27T00:00",
 	EndDateTime:   "2026-05-04T00:00",
 	CreatedAt:     "2026-04-20T10:00",
+}
+
+func TestOnCallPeriodRepositoryCreateImported(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	values.LastFedStartDateTime = values.StartDateTime
+	values.LastFedEndDateTime = values.EndDateTime
+
+	created, inserted, err := store.Periods.CreateImported(values)
+	if err != nil || !inserted || created == nil {
+		t.Fatalf("create imported = (%+v, %v, %v), want an inserted row", created, inserted, err)
+	}
+	want := usecase.PeriodRow{
+		ID: created.ID, StartDateTime: values.StartDateTime, EndDateTime: values.EndDateTime,
+		CreatedAt: values.CreatedAt, FeedKey: values.FeedKey,
+		LastFedStartDateTime: values.LastFedStartDateTime, LastFedEndDateTime: values.LastFedEndDateTime,
+	}
+	if !reflect.DeepEqual(*created, want) {
+		t.Errorf("created = %+v, want %+v", *created, want)
+	}
+}
+
+func TestOnCallPeriodRepositoryCreateImportedDismissedKey(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	if err := store.Dismissed.Dismiss(values.FeedKey, "2026-04-20T10:00"); err != nil {
+		t.Fatal(err)
+	}
+
+	created, inserted, err := store.Periods.CreateImported(values)
+	if err != nil || inserted || created != nil {
+		t.Fatalf("create imported = (%+v, %v, %v), want no inserted row", created, inserted, err)
+	}
+	count, err := store.Periods.Count()
+	if err != nil || count != 0 {
+		t.Errorf("period count = (%d, %v), want 0", count, err)
+	}
+}
+
+func TestOnCallPeriodRepositoryDeleteWithDismissal(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	period, err := store.Periods.Create(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := store.Periods.DeleteWithDismissal(period.ID, values.FeedKey, "2026-04-20T10:00")
+	if err != nil || !deleted {
+		t.Fatalf("delete = (%v, %v), want true", deleted, err)
+	}
+	found, err := store.Periods.FindById(period.ID)
+	if err != nil || found != nil {
+		t.Errorf("period after delete = (%+v, %v), want nil", found, err)
+	}
+	dismissed, err := store.Dismissed.IsDismissed(values.FeedKey)
+	if err != nil || !dismissed {
+		t.Fatalf("dismissal = (%v, %v), want true", dismissed, err)
+	}
+}
+
+func TestOnCallPeriodRepositoryDeleteHandMadeWithoutDismissal(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	period, err := store.Periods.Create(repositoryPeriod)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := store.Periods.DeleteWithDismissal(period.ID, "", "2026-04-20T10:00")
+	if err != nil || !deleted {
+		t.Fatalf("delete = (%v, %v), want true", deleted, err)
+	}
+	rows, err := store.Database.All("SELECT feed_key FROM dismissed_occurrence")
+	if err != nil || len(rows) != 0 {
+		t.Errorf("dismissals = (%+v, %v), want none", rows, err)
+	}
+}
+
+func TestOnCallPeriodRepositoryDeleteUnknownIdWritesNothing(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+
+	deleted, err := store.Periods.DeleteWithDismissal(999, "series-1|occurrence", "2026-04-20T10:00")
+	if err != nil || deleted {
+		t.Fatalf("delete = (%v, %v), want false", deleted, err)
+	}
+	count, err := store.Periods.Count()
+	if err != nil || count != 0 {
+		t.Errorf("period count = (%d, %v), want 0", count, err)
+	}
+	dismissed, err := store.Dismissed.IsDismissed("series-1|occurrence")
+	if err != nil || dismissed {
+		t.Errorf("dismissed = (%v, %v), want false", dismissed, err)
+	}
+}
+
+func TestOnCallPeriodRepositoryDeleteDismissalSurvivesReopen(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	period, err := store.Periods.Create(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Periods.DeleteWithDismissal(period.ID, values.FeedKey, "2026-04-20T10:00"); err != nil {
+		t.Fatal(err)
+	}
+
+	store = temp.open()
+	dismissed, err := store.Dismissed.IsDismissed(values.FeedKey)
+	if err != nil || !dismissed {
+		t.Errorf("dismissal after reopen = (%v, %v), want true", dismissed, err)
+	}
+	row, ok, err := store.Database.Get(
+		"SELECT dismissed_at AS dismissedAt FROM dismissed_occurrence WHERE feed_key = ?", values.FeedKey,
+	)
+	if err != nil || !ok {
+		t.Fatalf("dismissal after reopen = (%v, %v), want row", ok, err)
+	}
+	if got := mustString(t, row, "dismissedAt"); got != "2026-04-20T10:00" {
+		t.Errorf("dismissedAt = %q, want transaction timestamp", got)
+	}
+}
+
+func TestOnCallPeriodRepositoryDeleteRollsBackWhenDismissalFails(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	period, err := store.Periods.Create(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("dismissal insert failed")
+	failingDatabase := failingDismissalDatabase{Database: store.Database, err: failure}
+	periods := newOnCallPeriodRepository(failingDatabase)
+
+	deleted, err := periods.DeleteWithDismissal(period.ID, values.FeedKey, "2026-04-20T10:00")
+	if deleted || err != failure {
+		t.Fatalf("delete = (%v, %v), want false and insert failure", deleted, err)
+	}
+	found, err := store.Periods.FindById(period.ID)
+	if err != nil || found == nil {
+		t.Errorf("period after rollback = (%+v, %v), want existing row", found, err)
+	}
+	dismissed, err := store.Dismissed.IsDismissed(values.FeedKey)
+	if err != nil || dismissed {
+		t.Errorf("dismissal after rollback = (%v, %v), want false", dismissed, err)
+	}
+}
+
+type failingDismissalDatabase struct {
+	Database
+	err error
+}
+
+func (d failingDismissalDatabase) Run(sql string, parameters ...SqlParameter) (WriteResult, error) {
+	if strings.HasPrefix(strings.TrimSpace(sql), "INSERT INTO dismissed_occurrence") {
+		return WriteResult{}, d.err
+	}
+	return d.Database.Run(sql, parameters...)
 }
 
 func TestOnCallPeriodRepository(t *testing.T) {

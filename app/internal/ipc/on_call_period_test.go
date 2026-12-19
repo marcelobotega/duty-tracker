@@ -115,6 +115,11 @@ func (f *fakeOnCallPeriods) Create(values usecase.PeriodColumns) (*usecase.Perio
 	return &row, nil
 }
 
+func (f *fakeOnCallPeriods) CreateImported(values usecase.PeriodColumns) (*usecase.PeriodRow, bool, error) {
+	created, err := f.Create(values)
+	return created, err == nil, err
+}
+
 func (f *fakeOnCallPeriods) FollowFeedRange(id int, start, end string) (bool, error) {
 	row, ok := f.rows[id]
 	if !ok {
@@ -160,6 +165,10 @@ func (f *fakeOnCallPeriods) DeleteById(id int) (bool, error) {
 		delete(f.holidays.rows, id)
 	}
 	return true, nil
+}
+
+func (f *fakeOnCallPeriods) DeleteWithDismissal(id int, _, _ string) (bool, error) {
+	return f.DeleteById(id)
 }
 
 func mustPeriodWindow(start, end string) contract.NewOnCallPeriod {

@@ -290,6 +290,7 @@ func main() {
 		gateway.NewHTTPCalendarFeedGateway(),
 		domain.ParseCalendarFeed,
 		opened.Periods,
+		opened.Dismissed,
 	)
 	setupService := ipc.NewSetupService(
 		opened.Setup,

@@ -452,7 +452,9 @@ range. An event that overlaps an existing period or cannot form a valid period i
 counted; a store failure aborts the run. Without a profile or a saved URL it answers a zero report
 instead of refusing. A moved event follows the calendar only while the period still matches the
 last-fed range; an edited period is left alone and counted as skipped, and an overlap skips the move.
-It only reads the feed and never writes to incident.io.
+Deleting an imported period records a dismissal in the same transaction, so later runs never
+re-import that occurrence while the rest of the series keeps importing. It only reads the feed and
+never writes to incident.io.
 
 ## The golden fixtures
 

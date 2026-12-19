@@ -71,9 +71,12 @@ type PeriodUpdater interface {
 	ExistsOverlapping(start, end string, excludeID *int) (bool, error)
 }
 
-// PeriodDeleter removes a period; its holidays and incidents cascade.
+// PeriodDeleter finds a period before removing it; its holidays and incidents cascade.
 type PeriodDeleter interface {
+	FindById(id int) (*PeriodRow, error)
 	DeleteById(id int) (bool, error)
+	// DeleteWithDismissal writes the feed-key dismissal with the delete; feedKey is empty for a hand-made period.
+	DeleteWithDismissal(id int, feedKey, dismissedAt string) (bool, error)
 }
 
 // PeriodLister reads every period, for the current-period question.
@@ -209,10 +212,14 @@ func CreateOnCallPeriod(periods PeriodCreator, clock domain.Clock) func(NewOnCal
 
 // DeleteOnCallPeriod removes the period if it exists. Repeating a delete is not an error: already
 // deleted and deleted are the same outcome.
-func DeleteOnCallPeriod(periods PeriodDeleter) func(int) error {
+func DeleteOnCallPeriod(periods PeriodDeleter, clock domain.Clock) func(int) error {
 	return func(id int) error {
-		_, err := periods.DeleteById(id)
+		period, err := periods.FindById(id)
+		if err != nil || period == nil {
+			return err
+		}
 
+		_, err = periods.DeleteWithDismissal(id, period.FeedKey, domain.FormatLocalDateTime(clock.Now()))
 		return err
 	}
 }

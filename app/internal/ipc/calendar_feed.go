@@ -18,7 +18,7 @@ func NewCalendarFeedService(
 	clock domain.Clock,
 	feed usecase.CalendarFeedGateway,
 	parse usecase.CalendarFeedParser,
-	periods usecase.PeriodCreator,
+	periods usecase.SyncPeriods,
 ) *CalendarFeedService {
 	return &CalendarFeedService{
 		preview: usecase.PreviewCalendarFeed(profiles, clock, feed, parse),

@@ -48,6 +48,19 @@ func (f *fakeOnCallPeriods) FindById(id int) (*usecase.PeriodRow, error) {
 	return &row, nil
 }
 
+func (f *fakeOnCallPeriods) FindByFeedKey(feedKey string) (*usecase.PeriodRow, error) {
+	if feedKey == "" {
+		return nil, nil
+	}
+	for _, row := range f.rows {
+		if row.FeedKey == feedKey {
+			copied := row
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
+
 func (f *fakeOnCallPeriods) FindPage(limit, offset int, sorts []usecase.SortOrder) ([]usecase.PeriodRow, error) {
 	rows := make([]usecase.PeriodRow, 0, len(f.rows))
 	for _, row := range f.rows {
@@ -89,14 +102,30 @@ func (f *fakeOnCallPeriods) Count() (int, error) { return len(f.rows), nil }
 
 func (f *fakeOnCallPeriods) Create(values usecase.PeriodColumns) (*usecase.PeriodRow, error) {
 	row := usecase.PeriodRow{
-		ID:            f.nextID,
-		StartDateTime: values.StartDateTime,
-		EndDateTime:   values.EndDateTime,
-		CreatedAt:     values.CreatedAt,
+		ID:                   f.nextID,
+		StartDateTime:        values.StartDateTime,
+		EndDateTime:          values.EndDateTime,
+		CreatedAt:            values.CreatedAt,
+		FeedKey:              values.FeedKey,
+		LastFedStartDateTime: values.LastFedStartDateTime,
+		LastFedEndDateTime:   values.LastFedEndDateTime,
 	}
 	f.nextID++
 	f.rows[row.ID] = row
 	return &row, nil
+}
+
+func (f *fakeOnCallPeriods) FollowFeedRange(id int, start, end string) (bool, error) {
+	row, ok := f.rows[id]
+	if !ok {
+		return false, nil
+	}
+	row.StartDateTime = start
+	row.EndDateTime = end
+	row.LastFedStartDateTime = start
+	row.LastFedEndDateTime = end
+	f.rows[id] = row
+	return true, nil
 }
 
 func (f *fakeOnCallPeriods) Update(id int, edits usecase.PeriodEdits) (bool, error) {

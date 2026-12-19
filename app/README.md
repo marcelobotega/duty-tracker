@@ -450,7 +450,9 @@ answers — the shared selector, so what the pane shows is what a run considers 
 marking each with its feed key (`UID|recurrenceID`) and the minute-cut range it wrote as the last-fed
 range. An event that overlaps an existing period or cannot form a valid period is skipped and
 counted; a store failure aborts the run. Without a profile or a saved URL it answers a zero report
-instead of refusing. It only reads the feed and never writes to incident.io.
+instead of refusing. A moved event follows the calendar only while the period still matches the
+last-fed range; an edited period is left alone and counted as skipped, and an overlap skips the move.
+It only reads the feed and never writes to incident.io.
 
 ## The golden fixtures
 

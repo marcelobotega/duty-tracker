@@ -10,10 +10,12 @@ import (
 type OnCallPeriodRepository interface {
 	FindAll() ([]usecase.PeriodRow, error)
 	FindById(id int) (*usecase.PeriodRow, error)
+	FindByFeedKey(feedKey string) (*usecase.PeriodRow, error)
 	FindPage(limit, offset int, sorts []usecase.SortOrder) ([]usecase.PeriodRow, error)
 	Count() (int, error)
 	Create(values usecase.PeriodColumns) (*usecase.PeriodRow, error)
 	Update(id int, edits usecase.PeriodEdits) (bool, error)
+	FollowFeedRange(id int, start, end string) (bool, error)
 	ExistsOverlapping(start, end string, excludeID *int) (bool, error)
 	DeleteById(id int) (bool, error)
 }
@@ -34,9 +36,12 @@ type onCallPeriodRepository struct {
 	database Database
 }
 
+// periodSelect is the one column list every period read starts from.
+const periodSelect = "SELECT " + periodColumns + " FROM on_call_period"
+
 func (r *onCallPeriodRepository) FindAll() ([]usecase.PeriodRow, error) {
 	rows, err := r.database.All(
-		"SELECT " + periodColumns + " FROM on_call_period ORDER BY start_date_time, id",
+		periodSelect + " ORDER BY start_date_time, id",
 	)
 	if err != nil {
 		return nil, err
@@ -47,7 +52,27 @@ func (r *onCallPeriodRepository) FindAll() ([]usecase.PeriodRow, error) {
 
 func (r *onCallPeriodRepository) FindById(id int) (*usecase.PeriodRow, error) {
 	row, ok, err := r.database.Get(
-		"SELECT "+periodColumns+" FROM on_call_period WHERE id = ?", id,
+		periodSelect+" WHERE id = ?", id,
+	)
+	if err != nil || !ok {
+		return nil, err
+	}
+
+	period, err := periodFromRow(row)
+	if err != nil {
+		return nil, err
+	}
+
+	return &period, nil
+}
+
+func (r *onCallPeriodRepository) FindByFeedKey(feedKey string) (*usecase.PeriodRow, error) {
+	if feedKey == "" {
+		return nil, nil
+	}
+
+	row, ok, err := r.database.Get(
+		periodSelect+" WHERE feed_key = ? ORDER BY id LIMIT 1", feedKey,
 	)
 	if err != nil || !ok {
 		return nil, err
@@ -75,7 +100,7 @@ func (r *onCallPeriodRepository) FindPage(
 	}
 
 	rows, err := r.database.All(
-		`SELECT `+periodColumns+` FROM on_call_period
+		periodSelect+`
 		  ORDER BY `+order+` LIMIT ? OFFSET ?`,
 		limit, offset,
 	)
@@ -131,6 +156,20 @@ func (r *onCallPeriodRepository) Update(id int, edits usecase.PeriodEdits) (bool
 		edits.StartDateTime,
 		edits.EndDateTime,
 		id,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	return result.Changes > 0, nil
+}
+
+func (r *onCallPeriodRepository) FollowFeedRange(id int, start, end string) (bool, error) {
+	result, err := r.database.Run(
+		`UPDATE on_call_period
+		 SET start_date_time = ?, end_date_time = ?, last_fed_start_date_time = ?, last_fed_end_date_time = ?
+		 WHERE id = ?`,
+		start, end, start, end, id,
 	)
 	if err != nil {
 		return false, err

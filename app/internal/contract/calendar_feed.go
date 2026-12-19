@@ -16,8 +16,9 @@ type CalendarFeedPreview struct {
 	Past     []CalendarFeedEvent `json:"past"`
 }
 
-// CalendarFeedSyncResult is one feed sync run's import and skip totals.
+// CalendarFeedSyncResult is one feed sync run's import, followed-move and skip totals.
 type CalendarFeedSyncResult struct {
 	Imported int `json:"imported"`
+	Updated  int `json:"updated"`
 	Skipped  int `json:"skipped"`
 }

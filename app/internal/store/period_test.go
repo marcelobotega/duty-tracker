@@ -369,3 +369,62 @@ func TestOnCallPeriodRepository(t *testing.T) {
 		}
 	})
 }
+
+func TestOnCallPeriodRepositoryFindByFeedKey(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	values.LastFedStartDateTime = values.StartDateTime
+	values.LastFedEndDateTime = values.EndDateTime
+	created, err := store.Periods.Create(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := store.Periods.FindByFeedKey(values.FeedKey)
+	if err != nil || found == nil || !reflect.DeepEqual(*found, *created) {
+		t.Errorf("find by feed key = (%+v, %v), want %+v", found, err, created)
+	}
+	for _, key := range []string{"absent", ""} {
+		missing, err := store.Periods.FindByFeedKey(key)
+		if err != nil || missing != nil {
+			t.Errorf("find by feed key %q = (%+v, %v), want nil", key, missing, err)
+		}
+	}
+}
+
+func TestOnCallPeriodRepositoryFollowFeedRange(t *testing.T) {
+	temp := newTempStore(t)
+	store := temp.open()
+	values := repositoryPeriod
+	values.FeedKey = "series-1|2026-04-27T00:00"
+	values.LastFedStartDateTime = values.StartDateTime
+	values.LastFedEndDateTime = values.EndDateTime
+	created, err := store.Periods.Create(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	updated, err := store.Periods.FollowFeedRange(created.ID, "2026-04-28T00:00", "2026-05-05T00:00")
+	if err != nil || !updated {
+		t.Fatalf("follow = (%v, %v), want true", updated, err)
+	}
+	found, err := store.Periods.FindById(created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := usecase.PeriodRow{
+		ID: created.ID, StartDateTime: "2026-04-28T00:00", EndDateTime: "2026-05-05T00:00",
+		CreatedAt: values.CreatedAt, FeedKey: values.FeedKey,
+		LastFedStartDateTime: "2026-04-28T00:00", LastFedEndDateTime: "2026-05-05T00:00",
+	}
+	if found == nil || !reflect.DeepEqual(*found, want) {
+		t.Errorf("found = %+v, want %+v", found, want)
+	}
+
+	updated, err = store.Periods.FollowFeedRange(999, "2026-04-28T00:00", "2026-05-05T00:00")
+	if err != nil || updated {
+		t.Errorf("follow unknown id = (%v, %v), want false", updated, err)
+	}
+}

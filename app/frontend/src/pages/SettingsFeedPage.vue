@@ -49,6 +49,7 @@ const {
   pending: previewPending,
   error: previewError,
   logging,
+  syncing,
   refresh,
   logIncident
 } = useCalendarFeed({
@@ -201,8 +202,8 @@ const noCurrentPeriod = computed(
               <AppButton
                 type="button"
                 icon="refresh"
-                :loading="savingUrl || previewPending"
-                :disabled="savingUrl || previewPending"
+                :loading="savingUrl || syncing || previewPending"
+                :disabled="savingUrl || syncing || previewPending"
                 data-test="refresh-feed"
                 @click="refreshFeed"
               >

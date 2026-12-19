@@ -26,6 +26,7 @@ export const PERIOD: OnCallPeriod = {
   startDateTime: '2026-01-05T14:00:00',
   endDateTime: '2026-01-12T14:00:00',
   holidays: HOLIDAYS,
+  imported: false,
   createdAt: '2026-01-01T10:00:00'
 }
 
@@ -46,6 +47,7 @@ export const PAST_PERIOD: OnCallPeriod = {
   startDateTime: '2025-12-29T14:00:00',
   endDateTime: '2026-01-05T14:00:00',
   holidays: [{ date: '2026-01-01', name: 'New Year’s Day' }],
+  imported: false,
   createdAt: '2025-12-20T10:00:00'
 }
 
@@ -55,6 +57,7 @@ export const SCHEDULED_PERIOD: OnCallPeriod = {
   startDateTime: '2026-01-12T14:00:00',
   endDateTime: '2026-01-19T14:00:00',
   holidays: [],
+  imported: false,
   createdAt: '2026-01-02T10:00:00'
 }
 

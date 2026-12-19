@@ -358,7 +358,10 @@ describe('useCalendarFeed', () => {
   it('reads the preview and refreshes it', async () => {
     const preview = recording(success(CALENDAR_FEED))
 
-    installMockBridge({ 'calendarFeed:preview': preview })
+    installMockBridge({
+      'calendarFeed:preview': preview,
+      'calendarFeed:sync': () => success({ imported: 0, skipped: 0 })
+    })
 
     const { result } = await withComposable(() => useCalendarFeed())
 

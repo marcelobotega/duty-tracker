@@ -3,6 +3,7 @@ import { computed, ref, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import type { OnCallPeriod } from '~/contract/on-call-period'
 import AppAlert from '~/components/AppAlert.vue'
+import AppBadge from '~/components/AppBadge.vue'
 import AppButton from '~/components/AppButton.vue'
 import AppDataDisplay from '~/components/AppDataDisplay.vue'
 import AppMenu from '~/components/AppMenu.vue'
@@ -234,6 +235,12 @@ function setSentinel(element: Element | ComponentPublicInstance | null): void {
           >
             {{ row.startLabel }}
           </RouterLink>
+          <AppBadge
+            v-if="row.imported"
+            tone="neutral"
+          >
+            incident.io
+          </AppBadge>
         </template>
 
         <template #cell-status="{ row }">

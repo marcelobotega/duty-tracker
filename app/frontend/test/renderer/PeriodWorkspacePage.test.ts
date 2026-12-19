@@ -109,6 +109,22 @@ describe('the workspace header', () => {
     expect(wrapper.get('[data-test="edit-period"]').text()).toBe('Edit')
   })
 
+  it('marks imported periods in the header and leaves hand-made periods unmarked', async () => {
+    installMockBridge(answers({ ...PERIOD, imported: true }))
+
+    const imported = await mountWorkspace()
+
+    expect(imported.wrapper.get('.app-workspace__heading').text()).toContain('incident.io')
+
+    imported.wrapper.unmount()
+    document.body.innerHTML = ''
+    installMockBridge(answers(PERIOD))
+
+    const handMade = await mountWorkspace()
+
+    expect(handMade.wrapper.get('.app-workspace__heading').text()).not.toContain('incident.io')
+  })
+
   it('offers the three segments as one control', async () => {
     installMockBridge(answers())
 

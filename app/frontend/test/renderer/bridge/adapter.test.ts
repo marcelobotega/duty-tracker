@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   profileUpdate: vi.fn(),
   profileDelete: vi.fn(),
   calendarFeedPreview: vi.fn(),
+  calendarFeedSync: vi.fn(),
   setupStatus: vi.fn(),
   setupComplete: vi.fn(),
   setupReset: vi.fn(),
@@ -59,7 +60,7 @@ vi.mock(
       Update: mocks.profileUpdate,
       Delete: mocks.profileDelete
     },
-    CalendarFeedService: { Preview: mocks.calendarFeedPreview },
+    CalendarFeedService: { Preview: mocks.calendarFeedPreview, Sync: mocks.calendarFeedSync },
     SetupService: {
       Status: mocks.setupStatus,
       Complete: mocks.setupComplete,
@@ -182,7 +183,7 @@ describe('the Wails bridge adapter', () => {
     ])
     expect(Object.keys(bridge.clock)).toEqual(['now'])
     expect(Object.keys(bridge.profile).sort()).toEqual(['create', 'delete', 'get', 'update'])
-    expect(Object.keys(bridge.calendarFeed)).toEqual(['preview'])
+    expect(Object.keys(bridge.calendarFeed).sort()).toEqual(['preview', 'sync'])
     expect(Object.keys(bridge.setup).sort()).toEqual(['complete', 'reset', 'status'])
     expect(Object.keys(bridge.theme).sort()).toEqual(['get', 'set'])
     expect(Object.keys(bridge.updates).sort()).toEqual([
@@ -314,7 +315,9 @@ describe('the Wails bridge adapter', () => {
     mocks.profileUpdate.mockResolvedValue(PROFILE)
     mocks.profileDelete.mockResolvedValue(undefined)
     const preview = { upcoming: [], past: [] }
+    const sync = { imported: 3, skipped: 1 }
     mocks.calendarFeedPreview.mockResolvedValue(preview)
+    mocks.calendarFeedSync.mockResolvedValue(sync)
     mocks.setupStatus.mockResolvedValue({ completed: true, completedAt: null })
     mocks.setupComplete.mockResolvedValue({ completed: true, completedAt: '2026-01-05T14:00' })
     mocks.setupReset.mockResolvedValue({ completed: false, completedAt: null })
@@ -331,6 +334,7 @@ describe('the Wails bridge adapter', () => {
     await expect(bridge.profile.update(profileInput)).resolves.toEqual({ ok: true, data: PROFILE })
     await expect(bridge.profile.delete()).resolves.toEqual({ ok: true, data: undefined })
     await expect(bridge.calendarFeed.preview()).resolves.toEqual({ ok: true, data: preview })
+    await expect(bridge.calendarFeed.sync()).resolves.toEqual({ ok: true, data: sync })
     await expect(bridge.setup.status()).resolves.toEqual({
       ok: true,
       data: { completed: true, completedAt: null }
@@ -369,6 +373,7 @@ describe('the Wails bridge adapter', () => {
     expect(mocks.profileUpdate).toHaveBeenCalledWith(profileInput)
     expect(mocks.profileDelete).toHaveBeenCalledTimes(1)
     expect(mocks.calendarFeedPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.calendarFeedSync).toHaveBeenCalledTimes(1)
     expect(mocks.setupStatus).toHaveBeenCalledTimes(1)
     expect(mocks.setupComplete).toHaveBeenCalledTimes(1)
     expect(mocks.setupReset).toHaveBeenCalledTimes(1)
@@ -523,6 +528,7 @@ describe('the Wails bridge adapter', () => {
       startDateTime: '2025-12-01T14:00:00',
       endDateTime: '2025-12-08T14:00:00',
       holidays: [{ date: '2025-12-02', name: 'Company day' }],
+      imported: false,
       createdAt: '2026-01-05T14:00:00'
     }
     const page = { content: [period], page: 0, size: 20, totalElements: 1, totalPages: 1 }

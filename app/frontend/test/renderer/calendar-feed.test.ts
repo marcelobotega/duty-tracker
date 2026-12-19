@@ -7,6 +7,7 @@ import type { WailsOperationName } from '~/bridge/operationNames'
 import type { Result } from '../../src/contract/result'
 import SettingsFeedPage from '~/pages/SettingsFeedPage.vue'
 import { appRoutes } from '~/router'
+import { toast } from '~/toast'
 import { appPlugins } from './support/app'
 import { HISTORY_PAGE, NOW, PROFILE, SCHEDULED_PERIOD } from './support/data'
 import { failure, recording, success } from './support/mock-bridge'
@@ -84,6 +85,7 @@ function feedUrlInput(wrapper: Awaited<ReturnType<typeof mount>>) {
 }
 
 afterEach(() => {
+  toast.queue.dismiss()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -150,8 +152,10 @@ describe('the calendar feed screen', () => {
   it('re-reads under the URL field, with the previous preview up and Refresh held', async () => {
     let reads = 0
     let release: ((result: Result<unknown>) => void) | undefined
+    const sync = recording(success({ imported: 0, skipped: 0 }))
 
     const wrapper = await mountSettingsFeedPage({
+      'calendarFeed:sync': sync,
       'calendarFeed:preview': () => {
         reads++
 
@@ -178,6 +182,61 @@ describe('the calendar feed screen', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-test="feed-loading"]').exists()).toBe(false)
+    expect(sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports one import toast with imported and skipped counts', async () => {
+    const list = recording(success(HISTORY_PAGE))
+    const wrapper = await mountSettingsFeedPage({
+      'onCallPeriods:list': list,
+      'calendarFeed:sync': () => success({ imported: 3, skipped: 1 })
+    })
+
+    await wrapper.get('[data-test="refresh-feed"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.queue.toasts()).toEqual([
+      expect.objectContaining({
+        title: 'Imported 3 on-call periods from incident.io · 1 skipped',
+        type: 'success'
+      })
+    ])
+    expect(list.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps a no-op sync silent', async () => {
+    const wrapper = await mountSettingsFeedPage({
+      'calendarFeed:sync': () => success({ imported: 0, skipped: 3 })
+    })
+
+    await wrapper.get('[data-test="refresh-feed"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.queue.toasts()).toEqual([])
+  })
+
+  it('toasts a sync failure and still refetches the preview', async () => {
+    let previews = 0
+    const wrapper = await mountSettingsFeedPage({
+      'calendarFeed:sync': () => Promise.reject(new Error('The sync failed')),
+      'calendarFeed:preview': () => {
+        previews++
+
+        return success(PREVIEW)
+      }
+    })
+
+    await wrapper.get('[data-test="refresh-feed"]').trigger('click')
+    await flushPromises()
+
+    expect(previews).toBe(2)
+    expect(toast.queue.toasts()).toEqual([
+      expect.objectContaining({
+        title: 'Failed to sync the calendar feed',
+        description: 'The sync failed',
+        type: 'error'
+      })
+    ])
   })
 
   it('says both lists are empty in the state vocabulary’s own words', async () => {

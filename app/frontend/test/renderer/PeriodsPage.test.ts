@@ -118,6 +118,25 @@ describe('the ledger', () => {
     expect(wrapper.text()).not.toContain('€')
   })
 
+  it('marks imported periods in the Start cell and leaves hand-made periods unmarked', async () => {
+    const { wrapper } = await mountPeriodsPage({
+      'onCallPeriods:list': () =>
+        success({
+          ...HISTORY_PAGE,
+          content: [
+            { ...PERIOD, imported: true },
+            SCHEDULED_PERIOD
+          ],
+          totalElements: 2
+        })
+    })
+
+    expect(rowOf(wrapper, PERIOD.id)?.querySelector('td')?.textContent).toContain('incident.io')
+    expect(rowOf(wrapper, SCHEDULED_PERIOD.id)?.querySelector('td')?.textContent).not.toContain(
+      'incident.io'
+    )
+  })
+
   it('sorts from the Start header, and has no sort control above the table', async () => {
     const list = vi.fn<BridgeHandler>((payload) => {
       const { sort } = payload as { sort: string }

@@ -6,23 +6,31 @@ import (
 	"github.com/marcelorodrigo/duty-tracker/app/internal/usecase"
 )
 
-// CalendarFeedService is the bound service for the calendarFeed namespace. Its one method is
-// calendarFeed:preview.
+// CalendarFeedService is the bound service for the calendarFeed namespace.
 type CalendarFeedService struct {
 	preview func() (contract.CalendarFeedPreview, error)
+	sync    func() (contract.CalendarFeedSyncResult, error)
 }
 
-// NewCalendarFeedService wires the preview use case to the profile repository, the injected
-// clock, the HTTP gateway and the domain parser.
+// NewCalendarFeedService wires the preview and sync use cases to their ports.
 func NewCalendarFeedService(
 	profiles usecase.CalendarFeedProfileReader,
 	clock domain.Clock,
 	feed usecase.CalendarFeedGateway,
 	parse usecase.CalendarFeedParser,
+	periods usecase.PeriodCreator,
 ) *CalendarFeedService {
 	return &CalendarFeedService{
 		preview: usecase.PreviewCalendarFeed(profiles, clock, feed, parse),
+		sync:    usecase.SyncCalendarFeed(profiles, clock, feed, parse, periods),
 	}
+}
+
+// Sync answers calendarFeed:sync.
+func (s *CalendarFeedService) Sync() (contract.CalendarFeedSyncResult, error) {
+	return Execute("calendarFeed:sync", struct{}{}, nil, func(struct{}) (contract.CalendarFeedSyncResult, error) {
+		return s.sync()
+	})
 }
 
 // Preview answers calendarFeed:preview.

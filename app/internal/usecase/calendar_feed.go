@@ -13,13 +13,12 @@ const MaxPreviewEvents = 100
 // PastYears is the past window: subtracting twelve months clamps 29 February to the 28th.
 const PastYears = 1
 
-// CalendarFeedProfileReader is the one profile field the preview reads.
+// CalendarFeedProfileReader is the one profile field calendar-feed operations read.
 type CalendarFeedProfileReader interface {
 	Find() (*ProfileRow, error)
 }
 
-// CalendarFeedGateway is the one thing the preview needs from the network; a test hands over a
-// fake instead.
+// CalendarFeedGateway is the network port calendar-feed operations need; tests hand over a fake.
 type CalendarFeedGateway interface {
 	Fetch(url string) (string, error)
 }
@@ -69,21 +68,15 @@ func PreviewCalendarFeed(
 		now := domain.BusinessWallClockWithSeconds(clock.NowInstant())
 		pastCutoff := domain.AddWallClockYears(now, -PastYears)
 
-		upcoming := make([]domain.CalendarFeedEvent, 0)
+		upcoming := UpcomingCalendarFeedEvents(events, now)
 		past := make([]domain.CalendarFeedEvent, 0)
 		for _, event := range events {
 			comparison := domain.CompareLocalDateTimes(event.StartDateTime, now)
-			switch {
-			case comparison >= 0:
-				upcoming = append(upcoming, event)
-			case domain.CompareLocalDateTimes(event.StartDateTime, pastCutoff) >= 0:
+			if comparison < 0 && domain.CompareLocalDateTimes(event.StartDateTime, pastCutoff) >= 0 {
 				past = append(past, event)
 			}
 		}
 
-		sort.SliceStable(upcoming, func(i, j int) bool {
-			return domain.CompareLocalDateTimes(upcoming[i].StartDateTime, upcoming[j].StartDateTime) < 0
-		})
 		sort.SliceStable(past, func(i, j int) bool {
 			return domain.CompareLocalDateTimes(past[i].StartDateTime, past[j].StartDateTime) > 0
 		})
@@ -93,6 +86,26 @@ func PreviewCalendarFeed(
 			Past:     toFeedEventResponses(past),
 		}, nil
 	}
+}
+
+// UpcomingCalendarFeedEvents selects events starting at or after now, soonest first, up to the
+// same limit the preview presents.
+func UpcomingCalendarFeedEvents(events []domain.CalendarFeedEvent, now domain.LocalDateTime) []domain.CalendarFeedEvent {
+	upcoming := make([]domain.CalendarFeedEvent, 0)
+	for _, event := range events {
+		if domain.CompareLocalDateTimes(event.StartDateTime, now) >= 0 {
+			upcoming = append(upcoming, event)
+		}
+	}
+
+	sort.SliceStable(upcoming, func(i, j int) bool {
+		return domain.CompareLocalDateTimes(upcoming[i].StartDateTime, upcoming[j].StartDateTime) < 0
+	})
+	if len(upcoming) > MaxPreviewEvents {
+		upcoming = upcoming[:MaxPreviewEvents]
+	}
+
+	return upcoming
 }
 
 func toFeedEventResponses(events []domain.CalendarFeedEvent) []contract.CalendarFeedEvent {

@@ -142,6 +142,7 @@ func ToPeriodResponse(period PeriodRow, holidays []HolidayRow) (contract.OnCallP
 		EndDateTime:   endDateTime,
 		Holidays:      responses,
 		CreatedAt:     createdAt,
+		Imported:      period.FeedKey != "",
 	}, nil
 }
 

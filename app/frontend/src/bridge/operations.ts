@@ -19,6 +19,7 @@ import {
 import type { WailsOperationName } from './operationNames'
 import type {
   CalendarFeedPreview,
+  CalendarFeedSyncResult,
   ClipboardWriteTextRequest,
   ClockNowResponse,
   CompensationRateDeleteRequest,
@@ -66,6 +67,7 @@ type GeneratedOperationSignatures = {
   readonly 'profile:update': (input: EngineerProfileInput) => Promise<EngineerProfileResponse>
   readonly 'profile:delete': () => Promise<void>
   readonly 'calendarFeed:preview': () => Promise<CalendarFeedPreview>
+  readonly 'calendarFeed:sync': () => Promise<CalendarFeedSyncResult>
   readonly 'clock:now': () => Promise<ClockNowResponse>
   readonly 'setup:status': () => Promise<SetupStatus>
   readonly 'setup:complete': () => Promise<SetupStatus>
@@ -117,6 +119,7 @@ export const wailsOperations = {
   'profile:update': ProfileService.Update,
   'profile:delete': ProfileService.Delete,
   'calendarFeed:preview': CalendarFeedService.Preview,
+  'calendarFeed:sync': CalendarFeedService.Sync,
   'clock:now': ClockService.Now,
   'setup:status': SetupService.Status,
   'setup:complete': SetupService.Complete,

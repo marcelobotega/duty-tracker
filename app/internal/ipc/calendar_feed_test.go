@@ -53,6 +53,7 @@ func TestCalendarFeedPreviewOperation(t *testing.T) {
 			fixedClockAt(t, clockInstant),
 			gateway,
 			domain.ParseCalendarFeed,
+			newFakeOnCallPeriods(nil),
 		)
 
 		return service, repo, gateway
@@ -152,6 +153,54 @@ func TestCalendarFeedPreviewOperation(t *testing.T) {
 		}
 		if len(gateway.fetched) != 0 {
 			t.Errorf("fetched = %v, want none", gateway.fetched)
+		}
+	})
+}
+
+func TestCalendarFeedSyncOperation(t *testing.T) {
+	newFixture := func(t *testing.T, clockInstant string) (*CalendarFeedService, *fakeProfileRepository, *fakeFeedGateway) {
+		t.Helper()
+		repo := newFakeProfileRepository()
+		gateway := &fakeFeedGateway{}
+		service := NewCalendarFeedService(
+			repo,
+			fixedClockAt(t, clockInstant),
+			gateway,
+			domain.ParseCalendarFeed,
+			newFakeOnCallPeriods(nil),
+		)
+		return service, repo, gateway
+	}
+
+	t.Run("answers the imported and skipped report", func(t *testing.T) {
+		service, repo, _ := newFixture(t, "2025-12-01T10:00:00Z")
+		setProfileFeedURL(repo, stringRef(feedOperationURL))
+
+		got, err := service.Sync()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != (contract.CalendarFeedSyncResult{Imported: 3}) {
+			t.Errorf("sync = %+v, want three imported events", got)
+		}
+	})
+
+	t.Run("preserves a feed AppError code", func(t *testing.T) {
+		service, repo, gateway := newFixture(t, "2025-12-01T10:00:00Z")
+		setProfileFeedURL(repo, stringRef(feedOperationURL))
+		gateway.fetch = func(string) (string, error) { return "", domain.NewCalendarFeedAuthenticationError() }
+
+		_, err := service.Sync()
+		if refusal := appError(t, err); refusal.Code != "CALENDAR_FEED_AUTHENTICATION" {
+			t.Errorf("code = %q, want CALENDAR_FEED_AUTHENTICATION", refusal.Code)
+		}
+	})
+
+	t.Run("does not reject an unconfigured profile", func(t *testing.T) {
+		service, _, gateway := newFixture(t, "2025-12-01T10:00:00Z")
+		got, err := service.Sync()
+		if err != nil || got != (contract.CalendarFeedSyncResult{}) || len(gateway.fetched) != 0 {
+			t.Errorf("sync = %+v, %v; fetched = %v", got, err, gateway.fetched)
 		}
 	})
 }

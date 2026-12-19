@@ -2,7 +2,7 @@ import { useQuery } from '@pinia/colada'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import type { CalendarFeedEvent } from '~/contract/calendar-feed'
 import { useCreateIncident } from '~/queries/incidents'
-import { calendarFeedPreviewQuery } from '~/queries/calendarFeed'
+import { calendarFeedPreviewQuery, useSyncCalendarFeed } from '~/queries/calendarFeed'
 import { incidentFrom } from '~/utils/calendarFeed'
 
 export interface UseCalendarFeedOptions {
@@ -41,6 +41,7 @@ export function useCalendarFeed(options: UseCalendarFeedOptions = {}) {
   const error = computed(() => (previewState.value.error as Error | null) ?? null)
 
   const { mutateAsync, isLoading } = useCreateIncident()
+  const { mutateAsync: syncFeed, isLoading: syncing } = useSyncCalendarFeed()
 
   /**
    * Logs the event against the current period. The mutation's own `onError` reports the refusal —
@@ -61,15 +62,25 @@ export function useCalendarFeed(options: UseCalendarFeedOptions = {}) {
     }
   }
 
+  /** A failed sync has already toasted; the preview still gets its own fresh answer. */
+  async function refresh(): Promise<void> {
+    try {
+      await syncFeed()
+    } catch {
+      // The sync mutation reports its failure; refresh still re-reads for the inline preview state.
+    }
+
+    await refetch()
+  }
+
   return {
     preview,
     pending,
     error,
     logging: isLoading,
+    syncing,
     /** A button's click handler, so it cannot hand `refetch`'s argument position a `MouseEvent`. */
-    refresh: async (): Promise<void> => {
-      await refetch()
-    },
+    refresh,
     logIncident
   }
 }

@@ -8,6 +8,7 @@ type OnCallPeriodResponse struct {
 	EndDateTime   string    `json:"endDateTime"`
 	Holidays      []Holiday `json:"holidays"`
 	CreatedAt     string    `json:"createdAt"`
+	Imported      bool      `json:"imported"`
 }
 
 // OnCallPeriodList is one page of periods plus the pagination metadata.

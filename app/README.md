@@ -419,8 +419,9 @@ period, its holidays, the one profile, its incidents and the rate table without 
 
 ## The calendar feed
 
-`calendarFeed:preview` is the one operation that leaves the machine: Go fetches and parses the ICS
-feed. The three layers stay separate because each has its own failures:
+`calendarFeed:preview` fetches and parses the ICS feed; `calendarFeed:sync` uses the same feed read to
+import upcoming periods. These are the only operations that leave the machine for the feed. The
+three layers stay separate because each has its own failures:
 
 - **The gateway** (`internal/gateway/calendar_feed.go`) runs `ValidateCalendarFeedURL` again before
   the request, refuses redirects (`http.ErrUseLastResponse`) rather than following one, maps
@@ -443,6 +444,13 @@ feed. The three layers stay separate because each has its own failures:
 
 Parser tests read stored `.ics` inputs under `internal/domain/testdata` (and gateway/parser
 fixtures); each file is an inspectable input alongside expected behaviour.
+
+`calendarFeed:sync` (`internal/usecase/calendar_sync.go`) imports the same upcoming list the preview
+answers — the shared selector, so what the pane shows is what a run considers — as on-call periods,
+marking each with its feed key (`UID|recurrenceID`) and the minute-cut range it wrote as the last-fed
+range. An event that overlaps an existing period or cannot form a valid period is skipped and
+counted; a store failure aborts the run. Without a profile or a saved URL it answers a zero report
+instead of refusing. It only reads the feed and never writes to incident.io.
 
 ## The golden fixtures
 
@@ -505,7 +513,7 @@ at all.
   without leaking the raw error.
 - **Operations.** `profile:create|get|update|delete`; `compensationRates:list|create|update|delete`;
   `onCallPeriods:list|get|create|update|delete|getHolidays|replaceHolidays|calculate|getEarnings|getReport`;
-  `incidents:log|list|get|calculate|update|delete`; `calendarFeed:preview`; `clock:now`;
+  `incidents:log|list|get|calculate|update|delete`; `calendarFeed:preview|sync`; `clock:now`;
   `setup:status|complete|reset`; `theme:get|set`; `sidebar:set`; `external:open`; and the one
   clipboard write the report's copy uses, `clipboard:writeText`. Profile days
   answer in calendar order whichever order the request used. Pagination takes `page` and `size`

@@ -15,6 +15,11 @@ type CalendarFeedEvent struct {
 	RecurrenceID  string
 }
 
+// FeedKey is this event's sync identity: its series UID plus recurrence ID.
+func (event CalendarFeedEvent) FeedKey() string {
+	return event.SeriesUID + "|" + event.RecurrenceID
+}
+
 // MaxParsedEvents is the maximum number of occurrences returned for one feed.
 const MaxParsedEvents = 1000
 

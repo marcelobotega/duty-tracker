@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { OnCallPeriod } from '~/contract/on-call-period'
+import AppBadge from '~/components/AppBadge.vue'
 import AppButton from '~/components/AppButton.vue'
 import AppSegmentedControl from '~/components/AppSegmentedControl.vue'
 import OnCallPeriodStatusBadge from '~/components/OnCallPeriodStatusBadge.vue'
@@ -80,6 +81,12 @@ const handover = computed(() =>
             v-if="status"
             :status="status"
           />
+          <AppBadge
+            v-if="period?.imported"
+            tone="neutral"
+          >
+            incident.io
+          </AppBadge>
         </div>
         <p class="app-workspace__handover">
           {{ period === undefined ? subheading : `Handover ${handover}` }}

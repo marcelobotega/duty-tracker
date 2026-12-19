@@ -273,6 +273,27 @@ func TestParseCalendarFeedOverrideIdentity(t *testing.T) {
 	}
 }
 
+func TestCalendarFeedEventFeedKey(t *testing.T) {
+	cases := []struct {
+		name         string
+		seriesUID    string
+		recurrenceID string
+		want         string
+	}{
+		{name: "plain event", seriesUID: "plain", want: "plain|"},
+		{name: "expanded occurrence", seriesUID: "series", recurrenceID: "2026-01-10T09:00", want: "series|2026-01-10T09:00"},
+		{name: "override", seriesUID: "series", recurrenceID: "2026-01-11T09:00", want: "series|2026-01-11T09:00"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			event := CalendarFeedEvent{SeriesUID: tc.seriesUID, RecurrenceID: tc.recurrenceID}
+			if got := event.FeedKey(); got != tc.want {
+				t.Errorf("FeedKey() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestParseCalendarFeedCancelledMaster(t *testing.T) {
 	events := parseFeedComponents(t, "BEGIN:VEVENT\nUID:series\nDTSTART:20260110T080000Z\nDURATION:PT1H\nRRULE:FREQ=DAILY;COUNT=2\nSTATUS: cancelled \nEND:VEVENT\n"+
 		"BEGIN:VEVENT\nUID:series\nRECURRENCE-ID:20260111T080000Z\nDTSTART:20260112T120000Z\nDTEND:20260112T130000Z\nEND:VEVENT\n")

@@ -18,7 +18,7 @@ func TestOnCallPeriodResponseJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"id":1,"startDateTime":"2025-12-01T14:00:00","endDateTime":"2025-12-08T14:00:00","holidays":[],"createdAt":"2026-01-05T14:00:00"}`
+	want := `{"id":1,"startDateTime":"2025-12-01T14:00:00","endDateTime":"2025-12-08T14:00:00","holidays":[],"createdAt":"2026-01-05T14:00:00","imported":false}`
 	if string(encoded) != want {
 		t.Errorf("json = %s, want %s", encoded, want)
 	}

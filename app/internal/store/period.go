@@ -97,11 +97,15 @@ func (r *onCallPeriodRepository) Count() (int, error) {
 
 func (r *onCallPeriodRepository) Create(values usecase.PeriodColumns) (*usecase.PeriodRow, error) {
 	result, err := r.database.Run(
-		`INSERT INTO on_call_period (start_date_time, end_date_time, created_at)
-		 VALUES (?, ?, ?)`,
+		`INSERT INTO on_call_period
+		   (start_date_time, end_date_time, created_at, feed_key, last_fed_start_date_time, last_fed_end_date_time)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
 		values.StartDateTime,
 		values.EndDateTime,
 		values.CreatedAt,
+		values.FeedKey,
+		values.LastFedStartDateTime,
+		values.LastFedEndDateTime,
 	)
 	if err != nil {
 		return nil, err

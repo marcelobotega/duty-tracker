@@ -9,17 +9,29 @@ import (
 
 // PeriodRow is one on_call_period row in the strings the store keeps.
 type PeriodRow struct {
-	ID            int
-	StartDateTime string
-	EndDateTime   string
-	CreatedAt     string
+	ID                   int
+	StartDateTime        string
+	EndDateTime          string
+	CreatedAt            string
+	FeedKey              string // Empty when the period is not imported.
+	LastFedStartDateTime string // Empty when the period is not imported.
+	LastFedEndDateTime   string // Empty when the period is not imported.
 }
 
 // PeriodColumns is everything a create writes; the id is the database's.
 type PeriodColumns struct {
-	StartDateTime string
-	EndDateTime   string
-	CreatedAt     string
+	StartDateTime        string
+	EndDateTime          string
+	CreatedAt            string
+	FeedKey              string // Empty when the period is not imported.
+	LastFedStartDateTime string // Empty when the period is not imported.
+	LastFedEndDateTime   string // Empty when the period is not imported.
+}
+
+// DismissedOccurrences remembers imported occurrences the user deleted locally.
+type DismissedOccurrences interface {
+	Dismiss(feedKey, dismissedAt string) error
+	IsDismissed(feedKey string) (bool, error)
 }
 
 // PeriodEdits is the editable range of a period; CreatedAt is the row's own history.

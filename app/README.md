@@ -82,9 +82,9 @@ bundle with `CFBundleName`/`CFBundleExecutable` `Duty Tracker`, bundle identifie
 `node scripts/smoke-packaged.mjs` packages the app (unless `--no-package`), asserts the plist
 metadata and ad-hoc/no-hardened-runtime signature with `codesign --verify --deep --strict`, runs
 the app with `--smoke` on a throwaway profile, then copies the committed pre-existing legacy v3
-database fixture (`internal/store/testdata/`) to an isolated directory, downgrades it to
-`schema v3` with migration 4 pending, and runs `--smoke` again to prove migration, data
-preservation and the `.v3.bak` backup. Any failed step exits non-zero.
+database fixture (`internal/store/testdata/`) to an isolated directory, downgrades it to `schema v3`
+with the pending migrations, and runs `--smoke` again to prove it reaches the current schema version
+while preserving data and writing the `.v3.bak` backup. Any failed step exits non-zero.
 
 ## Layout
 
@@ -268,8 +268,9 @@ Automated coverage lives in `pnpm --dir frontend verify` (Go + renderer + browse
 and WKWebView through the actual bridge and Go bindings: it completes first-run setup, creates a
 period, logs an incident, asserts the earnings total (`263.64`), and walks one step of the MyHR
 report. It runs twice: on a fresh temporary data directory and on the copied v3 pre-existing
-database with migration 4 pending, asserting the `.v3.bak` backup, migrated `user_version = 4`, and
-preserved profile, periods and incidents. A failure prints the failing stage and exits non-zero.
+database with the pending migrations, asserting the `.v3.bak` backup, migration to the current
+schema version, and preserved profile, periods and incidents. A failure prints the failing stage and
+exits non-zero.
 
 For a manual visual check, run `wails3 task dev` from `app/`, or launch the packaged bundle. The
 first launch with no database shows the setup wizard; **Skip for now** or fresh setup writes

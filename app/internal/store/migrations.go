@@ -22,6 +22,7 @@ var Migrations = []Migration{
 	{Version: 2, Name: "seed", SQL: readMigration("002-seed.sql")},
 	{Version: 3, Name: "rate-label", SQL: readMigration("003-rate-label.sql")},
 	{Version: 4, Name: "setup", SQL: readMigration("004-setup.sql")},
+	{Version: 5, Name: "calendar-sync", SQL: readMigration("005-calendar-sync.sql")},
 }
 
 func readMigration(name string) string {

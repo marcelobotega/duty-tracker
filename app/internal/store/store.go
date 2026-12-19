@@ -1,5 +1,7 @@
 package store
 
+import "github.com/marcelorodrigo/duty-tracker/app/internal/usecase"
+
 // Store is what the rest of the app sees: an open, migrated database and the repository
 // foundations that speak for it. Nothing above this package knows which driver is underneath.
 type Store struct {
@@ -12,6 +14,7 @@ type Store struct {
 	State     StateRepository
 	Settings  SettingsRepository
 	Setup     SetupRepository
+	Dismissed usecase.DismissedOccurrences
 }
 
 // OpenStoreOptions names the file the platform layer chose inside the data directory.
@@ -48,6 +51,7 @@ func OpenStore(options OpenStoreOptions) (*Store, error) {
 		State:     newStateRepository(database),
 		Settings:  newSettingsRepository(database),
 		Setup:     newSetupRepository(database),
+		Dismissed: newDismissedOccurrenceRepository(database),
 	}, nil
 }
 

@@ -53,7 +53,10 @@ const (
 	periodColumns = `id,
     start_date_time AS startDateTime,
     end_date_time   AS endDateTime,
-    created_at      AS createdAt`
+    created_at      AS createdAt,
+    feed_key        AS feedKey,
+    last_fed_start_date_time AS lastFedStartDateTime,
+    last_fed_end_date_time   AS lastFedEndDateTime`
 	holidayColumns = `id,
     on_call_period_id AS onCallPeriodId,
     date,
@@ -135,6 +138,25 @@ func emptyEveryTable(database Database) error {
 // writeState empties the five tables and rewrites them with state. Runs inside the caller's
 // transaction.
 func writeState(database Database, state StoreState) error {
+	if err := deleteStateRows(database); err != nil {
+		return err
+	}
+	if err := insertProfile(database, state.Profile); err != nil {
+		return err
+	}
+	if err := insertRates(database, state.CompensationRates); err != nil {
+		return err
+	}
+	if err := insertPeriods(database, state.OnCallPeriods); err != nil {
+		return err
+	}
+	if err := insertHolidays(database, state.Holidays); err != nil {
+		return err
+	}
+	return insertIncidents(database, state.Incidents)
+}
+
+func deleteStateRows(database Database) error {
 	for _, statement := range []string{
 		"DELETE FROM incident",
 		"DELETE FROM holiday",
@@ -147,28 +169,34 @@ func writeState(database Database, state StoreState) error {
 		}
 	}
 
-	if state.Profile != nil {
-		profile := state.Profile
-		if _, err := database.Run(
-			`INSERT INTO engineer_profile
-			   (id, working_days, work_start_time, work_end_time, hourly_rate,
-			    standby_weekday_saturday_pct, standby_sunday_holiday_pct, calendar_feed_url, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			profile.ID,
-			profile.WorkingDays,
-			profile.WorkStartTime,
-			profile.WorkEndTime,
-			profile.HourlyRate,
-			profile.StandbyWeekdaySaturdayPct,
-			profile.StandbySundayHolidayPct,
-			nullableParameter(profile.CalendarFeedURL),
-			profile.CreatedAt,
-		); err != nil {
-			return err
-		}
+	return nil
+}
+
+func insertProfile(database Database, profile *EngineerProfileRecord) error {
+	if profile == nil {
+		return nil
 	}
 
-	for _, rate := range state.CompensationRates {
+	_, err := database.Run(
+		`INSERT INTO engineer_profile
+		   (id, working_days, work_start_time, work_end_time, hourly_rate,
+		    standby_weekday_saturday_pct, standby_sunday_holiday_pct, calendar_feed_url, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		profile.ID,
+		profile.WorkingDays,
+		profile.WorkStartTime,
+		profile.WorkEndTime,
+		profile.HourlyRate,
+		profile.StandbyWeekdaySaturdayPct,
+		profile.StandbySundayHolidayPct,
+		nullableParameter(profile.CalendarFeedURL),
+		profile.CreatedAt,
+	)
+	return err
+}
+
+func insertRates(database Database, rates []CompensationRateRecord) error {
+	for _, rate := range rates {
 		if _, err := database.Run(
 			`INSERT INTO compensation_rate
 			   (id, rate_category, overtime_day_type, label, time_from, time_to, percentage)
@@ -185,7 +213,11 @@ func writeState(database Database, state StoreState) error {
 		}
 	}
 
-	for _, period := range state.OnCallPeriods {
+	return nil
+}
+
+func insertPeriods(database Database, periods []OnCallPeriodRecord) error {
+	for _, period := range periods {
 		if _, err := database.Run(
 			`INSERT INTO on_call_period (id, start_date_time, end_date_time, created_at)
 			 VALUES (?, ?, ?, ?)`,
@@ -198,7 +230,11 @@ func writeState(database Database, state StoreState) error {
 		}
 	}
 
-	for _, holiday := range state.Holidays {
+	return nil
+}
+
+func insertHolidays(database Database, holidays []HolidayRecord) error {
+	for _, holiday := range holidays {
 		if _, err := database.Run(
 			`INSERT INTO holiday (id, on_call_period_id, name, date) VALUES (?, ?, ?, ?)`,
 			holiday.ID,
@@ -210,7 +246,11 @@ func writeState(database Database, state StoreState) error {
 		}
 	}
 
-	for _, incident := range state.Incidents {
+	return nil
+}
+
+func insertIncidents(database Database, incidents []IncidentRecord) error {
+	for _, incident := range incidents {
 		if _, err := database.Run(
 			`INSERT INTO incident
 			   (id, on_call_period_id, name, start_date_time, end_date_time, created_at)
@@ -234,71 +274,35 @@ func writeState(database Database, state StoreState) error {
 func readState(database Database) (StoreState, error) {
 	var state StoreState
 	err := database.Transaction(func() error {
-		profileRow, ok, err := database.Get(
-			"SELECT " + profileColumns + " FROM engineer_profile " + idOrder + " LIMIT 1",
-		)
+		profile, err := readProfile(database)
 		if err != nil {
 			return err
 		}
-		if ok {
-			profile, err := profileFromRow(profileRow)
-			if err != nil {
-				return err
-			}
-			state.Profile = &profile
-		}
+		state.Profile = profile
 
-		rateRows, err := database.All("SELECT " + rateColumns + " FROM compensation_rate " + idOrder)
+		rates, err := readRates(database)
 		if err != nil {
 			return err
 		}
-		state.CompensationRates = make([]CompensationRateRecord, 0, len(rateRows))
-		for _, row := range rateRows {
-			rate, err := rateFromRow(row)
-			if err != nil {
-				return err
-			}
-			state.CompensationRates = append(state.CompensationRates, rate)
-		}
+		state.CompensationRates = rates
 
-		periodRows, err := database.All("SELECT " + periodColumns + " FROM on_call_period " + idOrder)
+		periods, err := readPeriods(database)
 		if err != nil {
 			return err
 		}
-		state.OnCallPeriods = make([]OnCallPeriodRecord, 0, len(periodRows))
-		for _, row := range periodRows {
-			period, err := periodFromRow(row)
-			if err != nil {
-				return err
-			}
-			state.OnCallPeriods = append(state.OnCallPeriods, period)
-		}
+		state.OnCallPeriods = periods
 
-		holidayRows, err := database.All("SELECT " + holidayColumns + " FROM holiday " + idOrder)
+		holidays, err := readHolidays(database)
 		if err != nil {
 			return err
 		}
-		state.Holidays = make([]HolidayRecord, 0, len(holidayRows))
-		for _, row := range holidayRows {
-			holiday, err := holidayFromRow(row)
-			if err != nil {
-				return err
-			}
-			state.Holidays = append(state.Holidays, holiday)
-		}
+		state.Holidays = holidays
 
-		incidentRows, err := database.All("SELECT " + incidentColumns + " FROM incident " + idOrder)
+		incidents, err := readIncidents(database)
 		if err != nil {
 			return err
 		}
-		state.Incidents = make([]IncidentRecord, 0, len(incidentRows))
-		for _, row := range incidentRows {
-			incident, err := incidentFromRow(row)
-			if err != nil {
-				return err
-			}
-			state.Incidents = append(state.Incidents, incident)
-		}
+		state.Incidents = incidents
 
 		return nil
 	})
@@ -307,6 +311,89 @@ func readState(database Database) (StoreState, error) {
 	}
 
 	return state, nil
+}
+
+func readProfile(database Database) (*EngineerProfileRecord, error) {
+	row, ok, err := database.Get(
+		"SELECT " + profileColumns + " FROM engineer_profile " + idOrder + " LIMIT 1",
+	)
+	if err != nil || !ok {
+		return nil, err
+	}
+
+	profile, err := profileFromRow(row)
+	if err != nil {
+		return nil, err
+	}
+	return &profile, nil
+}
+
+func readRates(database Database) ([]CompensationRateRecord, error) {
+	rows, err := database.All("SELECT " + rateColumns + " FROM compensation_rate " + idOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	rates := make([]CompensationRateRecord, 0, len(rows))
+	for _, row := range rows {
+		rate, err := rateFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		rates = append(rates, rate)
+	}
+	return rates, nil
+}
+
+func readPeriods(database Database) ([]OnCallPeriodRecord, error) {
+	rows, err := database.All("SELECT " + periodColumns + " FROM on_call_period " + idOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	periods := make([]OnCallPeriodRecord, 0, len(rows))
+	for _, row := range rows {
+		period, err := periodFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		periods = append(periods, period)
+	}
+	return periods, nil
+}
+
+func readHolidays(database Database) ([]HolidayRecord, error) {
+	rows, err := database.All("SELECT " + holidayColumns + " FROM holiday " + idOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	holidays := make([]HolidayRecord, 0, len(rows))
+	for _, row := range rows {
+		holiday, err := holidayFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		holidays = append(holidays, holiday)
+	}
+	return holidays, nil
+}
+
+func readIncidents(database Database) ([]IncidentRecord, error) {
+	rows, err := database.All("SELECT " + incidentColumns + " FROM incident " + idOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	incidents := make([]IncidentRecord, 0, len(rows))
+	for _, row := range rows {
+		incident, err := incidentFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		incidents = append(incidents, incident)
+	}
+	return incidents, nil
 }
 
 func profileFromRow(row Row) (EngineerProfileRecord, error) {
@@ -418,12 +505,27 @@ func periodFromRow(row Row) (OnCallPeriodRecord, error) {
 	if err != nil {
 		return OnCallPeriodRecord{}, err
 	}
+	feedKey, err := row.stringValue("feedKey")
+	if err != nil {
+		return OnCallPeriodRecord{}, err
+	}
+	lastFedStartDateTime, err := row.stringValue("lastFedStartDateTime")
+	if err != nil {
+		return OnCallPeriodRecord{}, err
+	}
+	lastFedEndDateTime, err := row.stringValue("lastFedEndDateTime")
+	if err != nil {
+		return OnCallPeriodRecord{}, err
+	}
 
 	return OnCallPeriodRecord{
-		ID:            id,
-		StartDateTime: startDateTime,
-		EndDateTime:   endDateTime,
-		CreatedAt:     createdAt,
+		ID:                   id,
+		StartDateTime:        startDateTime,
+		EndDateTime:          endDateTime,
+		CreatedAt:            createdAt,
+		FeedKey:              feedKey,
+		LastFedStartDateTime: lastFedStartDateTime,
+		LastFedEndDateTime:   lastFedEndDateTime,
 	}, nil
 }
 

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"testing"
 )
@@ -134,16 +133,17 @@ func TestOpenStoreFixtureLegacyV3(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrate fixture: %v", err)
 	}
-	if result.From != len(Migrations) || result.To != len(Migrations) || len(result.Applied) != 0 {
-		t.Fatalf("migration result = %+v, want already at version %d", result, len(Migrations))
+	if result.From != len(Migrations)-1 || result.To != len(Migrations) || len(result.Applied) != 1 ||
+		result.Applied[0].Version != len(Migrations) {
+		t.Fatalf("migration result = %+v, want migration from version %d to %d", result, len(Migrations)-1, len(Migrations))
 	}
 
 	version, ok, err := raw.Get("PRAGMA user_version")
 	if err != nil || !ok {
 		t.Fatalf("PRAGMA user_version = (%v, %v)", ok, err)
 	}
-	if got := mustInt(t, version, "user_version"); got != 4 {
-		t.Errorf("user_version = %d, want 4", got)
+	if got := mustInt(t, version, "user_version"); got != len(Migrations) {
+		t.Errorf("user_version = %d, want %d", got, len(Migrations))
 	}
 
 	profile, ok, err := raw.Get(
@@ -235,8 +235,8 @@ func TestOpenStoreFixtureLegacyV3(t *testing.T) {
 		t.Error("fixture store is still seed-only")
 	}
 
-	if _, err := os.Stat(temp.file + ".v4.bak"); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("fixture backup stat error = %v, want not exist (nothing was pending)", err)
+	if _, err := os.Stat(temp.file + ".v4.bak"); err != nil {
+		t.Errorf("fixture backup stat error = %v, want the pre-migration copy", err)
 	}
 }
 

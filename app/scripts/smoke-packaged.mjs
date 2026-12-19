@@ -19,13 +19,15 @@ import { fileURLToPath } from 'node:url'
  * Runs `wails3 package GOOS=darwin GOARCH=arm64` (unless `--no-package` is passed), asserts the
  * macOS bundle metadata and ad-hoc signature (without hardened runtime), then launches the real
  * `.app` with `--smoke` twice: once on a fresh temporary profile and once on a copy of the
- * pre-existing database downgraded to schema v3 so the pending migration and its
- * backup run too. Every step exits non-zero on failure.
+ * pre-existing database downgraded to schema v3 so the pending migrations and their
+ * pre-migration backup run too. Every step exits non-zero on failure.
  *
  *   node scripts/smoke-packaged.mjs
  *   node scripts/smoke-packaged.mjs --no-package
  */
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
+// Keep this in sync with the last entry of store.Migrations.
+const latestSchemaVersion = 5
 const args = new Set(process.argv.slice(2))
 const unknownArgs = [...args].filter((arg) => arg !== '--no-package')
 if (unknownArgs.length > 0) {
@@ -170,8 +172,8 @@ function runLegacySmoke() {
     mkdirSync(databaseDir, { recursive: true })
     cpSync(legacyFixture, databasePath)
 
-    // Make a copy of the real pre-existing database at schema version 3, with migration 4
-    // pending, so the packaged launch exercises the migration path and its pre-migrate backup.
+    // Make a copy of the real pre-existing database at schema version 3, with pending migrations,
+    // so the packaged launch exercises the migration path and its pre-migrate backup.
     const downgraded = new DatabaseSync(databasePath)
     try {
       downgraded.exec('DROP TABLE app_setting; PRAGMA user_version = 3;')
@@ -179,7 +181,7 @@ function runLegacySmoke() {
       downgraded.close()
     }
 
-    runSmoke('pre-existing database (v3 -> v4 migration)', [
+    runSmoke(`pre-existing database (v3 -> v${latestSchemaVersion} migration)`, [
       `--smoke-data-dir=${legacyRoot}`
     ])
 
@@ -197,7 +199,7 @@ function runLegacySmoke() {
     const migrated = new DatabaseSync(databasePath)
     try {
       const version = migrated.prepare('PRAGMA user_version').get()
-      assertEqual('migrated user_version', version.user_version, 4)
+      assertEqual('migrated user_version', version.user_version, latestSchemaVersion)
       const profile = migrated.prepare('SELECT id, hourly_rate FROM engineer_profile').get()
       if (profile === undefined || profile.id !== 1) {
         fail(`pre-existing engineer profile was not preserved: ${JSON.stringify(profile)}`)

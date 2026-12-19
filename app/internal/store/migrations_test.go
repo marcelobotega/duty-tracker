@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-var storeTables = []string{"engineer_profile", "compensation_rate", "on_call_period", "holiday", "incident"}
+var storeTables = []string{"engineer_profile", "compensation_rate", "on_call_period", "holiday", "incident", "dismissed_occurrence"}
 
 func TestMigrations(t *testing.T) {
-	t.Run("creates the five tables and records the version it reached", func(t *testing.T) {
+	t.Run("creates the store tables and records the version it reached", func(t *testing.T) {
 		temp := newTempStore(t)
 		database := temp.open().Database
 
@@ -34,6 +34,81 @@ func TestMigrations(t *testing.T) {
 		}
 		if got := mustInt(t, version, "user_version"); got != len(Migrations) {
 			t.Errorf("user_version = %d, want %d", got, len(Migrations))
+		}
+	})
+
+	t.Run("adds calendar sync columns without changing existing period data", func(t *testing.T) {
+		temp := newTempStore(t)
+		database, err := OpenSQLiteDatabase(temp.file)
+		if err != nil {
+			t.Fatalf("open raw database: %v", err)
+		}
+		defer func() { _ = database.Close() }()
+		if _, err := Migrate(database, Migrations[:4], MigrateOptions{}); err != nil {
+			t.Fatalf("migrate through version 4: %v", err)
+		}
+		inserted, err := database.Run(
+			`INSERT INTO on_call_period (start_date_time, end_date_time, created_at)
+			 VALUES (?, ?, ?)`,
+			"2026-04-27T00:00", "2026-05-04T00:00", "2026-04-20T10:00",
+		)
+		if err != nil {
+			t.Fatalf("insert period: %v", err)
+		}
+		if _, err := database.Run(
+			"INSERT INTO holiday (on_call_period_id, name, date) VALUES (?, ?, ?)",
+			inserted.LastInsertRowid, "Koningsdag", "2026-04-27",
+		); err != nil {
+			t.Fatalf("insert holiday: %v", err)
+		}
+		if _, err := database.Run(
+			`INSERT INTO incident (on_call_period_id, name, start_date_time, end_date_time, created_at)
+			 VALUES (?, ?, ?, ?, ?)`,
+			inserted.LastInsertRowid, "INC-1 failover", "2026-04-28T02:00", "2026-04-28T04:00", "2026-04-28T05:00",
+		); err != nil {
+			t.Fatalf("insert incident: %v", err)
+		}
+
+		if _, err := Migrate(database, Migrations, MigrateOptions{}); err != nil {
+			t.Fatalf("migrate to latest: %v", err)
+		}
+
+		period, ok, err := database.Get(
+			`SELECT start_date_time AS startDateTime, end_date_time AS endDateTime, created_at AS createdAt,
+			        feed_key AS feedKey, last_fed_start_date_time AS lastFedStartDateTime,
+			        last_fed_end_date_time AS lastFedEndDateTime
+			   FROM on_call_period WHERE id = ?`, inserted.LastInsertRowid,
+		)
+		if err != nil || !ok {
+			t.Fatalf("read migrated period = (%v, %v)", ok, err)
+		}
+		for column, want := range map[string]string{
+			"startDateTime":        "2026-04-27T00:00",
+			"endDateTime":          "2026-05-04T00:00",
+			"createdAt":            "2026-04-20T10:00",
+			"feedKey":              "",
+			"lastFedStartDateTime": "",
+			"lastFedEndDateTime":   "",
+		} {
+			if got := mustString(t, period, column); got != want {
+				t.Errorf("period %s = %q, want %q", column, got, want)
+			}
+		}
+		holiday, ok, err := database.Get(
+			"SELECT name, date FROM holiday WHERE on_call_period_id = ?", inserted.LastInsertRowid,
+		)
+		if err != nil || !ok || mustString(t, holiday, "name") != "Koningsdag" || mustString(t, holiday, "date") != "2026-04-27" {
+			t.Errorf("holiday after migration = (%v, %v), want original holiday", holiday, err)
+		}
+		incident, ok, err := database.Get(
+			`SELECT name, start_date_time AS startDateTime, end_date_time AS endDateTime, created_at AS createdAt
+			   FROM incident WHERE on_call_period_id = ?`, inserted.LastInsertRowid,
+		)
+		if err != nil || !ok || mustString(t, incident, "name") != "INC-1 failover" ||
+			mustString(t, incident, "startDateTime") != "2026-04-28T02:00" ||
+			mustString(t, incident, "endDateTime") != "2026-04-28T04:00" ||
+			mustString(t, incident, "createdAt") != "2026-04-28T05:00" {
+			t.Errorf("incident after migration = (%v, %v), want original incident", incident, err)
 		}
 	})
 

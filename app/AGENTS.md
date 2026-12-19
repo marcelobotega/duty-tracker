@@ -100,9 +100,9 @@ pnpm --dir frontend sonar:report                # Sonar XML/lcov report writers
 `wails3 package GOOS=darwin GOARCH=arm64`, asserts the bundle metadata (`Duty Tracker`,
 `com.marcelorodrigo.dutytracker`, version from `frontend/package.json`, macOS 12.0) and ad-hoc
 signature without hardened runtime, then runs the packaged app with `--smoke` on a fresh profile
-and on a v3 copy of the pre-existing database (checking the v3→v4 migration and its `.v3.bak`
-backup). Every failure exits non-zero. `node scripts/generate-money-vectors.mjs` regenerates the
-Go characterisation vectors from the decimal.js rules; regenerate only when the money rules
+and on a v3 copy of the pre-existing database (checking its migrations to the current schema
+version and the `.v3.bak` backup). Every failure exits non-zero. `node scripts/generate-money-vectors.mjs`
+regenerates the Go characterisation vectors from the decimal.js rules; regenerate only when the money rules
 themselves are intentionally changed.
 
 ## Layers and the Go architecture gate

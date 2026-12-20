@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.6.1...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **app:** sync imports upcoming feed events as periods ([#835](https://github.com/marcelorodrigo/duty-tracker/issues/835)) ([da7d987](https://github.com/marcelorodrigo/duty-tracker/commit/da7d98790313ac40348579ea01b181c78a021fd4))
+* **app:** sync on setup, on a saved URL and hourly ([#839](https://github.com/marcelorodrigo/duty-tracker/issues/839)) ([f9d9c28](https://github.com/marcelorodrigo/duty-tracker/commit/f9d9c285924a68df8e4e1ef626f38b13a13919ba))
+
 ## [0.6.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.6.0...v0.6.1) (2026-12-18)
 
 

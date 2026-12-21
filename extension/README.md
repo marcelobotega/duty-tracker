@@ -20,24 +20,14 @@ Other behaviour:
 - `Test 1 row` and `Fill selected -> MyHR` drive MyHR's `Manage Contributions` Oracle ADF dialog one row at a time, waiting for `AdfPage.PAGE.isSynchronizedWithServer()` between each step. **Stop** prevents any further row from starting: a row interrupted before the dialog **OK** is cancelled, its dialog closed (Delete's confirmation too), and returns to `Pending`. After **OK** the row is already staged, so confirmation runs to completion; if that confirmation cannot verify the new row, the row is marked `Unconfirmed` instead of being retried, and you must check MyHR before filling it again. Re-importing the same report keeps that contribution `Unconfirmed` rather than turning it back into Pending work; after you check MyHR, `Mark checked` releases the row deliberately. An imported option that MyHR does not offer fails the fill before **OK** instead of falling back to base overtime.
 - **Never** clicks **Save**, **Continue**, or **Submit** automatically, so you always review before submitting.
 
-## Install (Load Unpacked)
+## Install and use
+
+The [user guide](../docs/myhr-extension.md) covers download, installation in each browser, filling
+MyHR, row statuses and troubleshooting. The sections below cover packaging details.
 
 The bundle is plain MV3 with no build step, so Chrome and Firefox load this `extension/` directory as is. Safari cannot: it needs the wrapper app built in the Safari section below. Firefox must be 128 or newer (`strict_min_version` in `manifest.json`): that is the first version that honours `content_scripts[].world: "MAIN"`, which the ADF bridge depends on.
 
-### Chrome and Chromium browsers
-
-1. Open `chrome://extensions`.
-2. Enable **Developer mode** (top right).
-3. Click **Load unpacked** and select this `extension/` directory.
-4. Reload any MyHR tab that was already open.
-
-### Firefox 128 or newer
-
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on...** and pick `extension/manifest.json`.
-3. Reload any MyHR tab that was already open, then open **Manage Personal Contributions**.
-
-Temporary add-ons last for the browser session only: Firefox drops them when it quits. Use the signed build below when the panel should survive a restart.
+### Firefox permissions
 
 Firefox asks for the `storage` and `clipboardRead` permissions at install. Review or revoke them in `about:addons` -> **Duty Tracker - MyHR Helper** -> **Permissions**. A clipboard read also needs the site permission: when the panel reports that the browser blocked the clipboard read, allow clipboard access for the MyHR tab from the address-bar permission icon, or fall back to **Paste JSON**.
 
@@ -104,15 +94,6 @@ sync bridge cannot read `AdfPage` and the panel falls back to its 1.5 second tim
 Because `clipboardRead` is unsupported, **Paste Clipboard** usually reports that the browser blocked
 the read. Use **Paste JSON** and paste the `Copy for MyHR` payload into the textarea instead;
 everything else works the same.
-
-## Usage & Safe Testing
-
-1. In the Duty Tracker desktop app, open the period's **Report** segment and click **Copy for MyHR**. The report JSON is now on your clipboard.
-2. Open MyHR -> **Manage Personal Contributions** (reload the tab if it was already open).
-3. Click **Paste Clipboard** in pane 1 (or **Paste JSON** and paste the report JSON into the textarea).
-4. Click **Test 1 row** first to verify the dialog automation fills Plan, Option, Date, and Hours properly.
-5. Click **Fill selected -> MyHR** to add the rest.
-6. Check pane 2 (use **Read hidden dates & hours** if you added rows by hand), then click **Continue** -> **Submit** in MyHR yourself, or **Cancel** to discard test rows.
 
 ## Testing
 

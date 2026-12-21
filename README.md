@@ -87,14 +87,23 @@ When you are called to act on an incident, log when it started and stopped. The 
 ### Generate an HR submission report
 
 At the end of the on-call period, open the Report segment for the entries to enter in MyHR. **Copy
-for MyHR** copies the whole report as JSON to the clipboard, ready for a MyHR helper that pastes it;
-**Enter in MyHR** walks through the entries one at a time:
+for MyHR** copies the whole report as JSON to the clipboard, ready for the
+[MyHR browser extension](docs/myhr-extension.md); **Enter in MyHR** walks through the entries one at
+a time:
 
 - One entry per standby day, with its plan (`NL Allowances - Standby allowance`), option, date, and hours
 - One entry per overtime block, with its plan (`NL Overtime Hours`), option, date, and hours
 - Allowance percentage entries listed separately per time bracket, ready to enter under `Extra Hours #%` or `Hours overtime all #%`
 
 ![The report segment: standby entries by day type and overtime lines by option](docs/images/report.png)
+
+### Fill MyHR from the browser
+
+The MyHR browser extension for Chrome, Firefox and Safari takes the copied report and enters the rows
+in MyHR's **Manage Personal Contributions** page. It never saves or submits: you review the rows and
+submit them yourself. See [how to install and use the extension](docs/myhr-extension.md).
+
+![The MyHR extension panel with imported standby and overtime rows](docs/images/myhr-extension.png)
 
 ### See what the period earns
 
@@ -137,9 +146,10 @@ to an external calendar.
 | On-call or incident work on a day off | Not claimable as overtime; discuss time-for-time with your manager |
 | Incident work when not on-call | Not claimable as overtime; time-for-time applies |
 
-Duty Tracker does not submit anything to MyHR. The submission still needs manual entry and approval
-from your Lead Engineering. The app makes sure you reach that step with accurate, complete data, so
-the submission takes minutes instead of reconstructing a week of on-call from memory.
+Duty Tracker does not submit anything to MyHR. You enter the rows by hand or with the
+[browser extension](docs/myhr-extension.md), submit them yourself, and your Lead Engineering approves
+them. The app makes sure you reach that step with accurate, complete data, so the submission takes
+minutes instead of reconstructing a week of on-call from memory.
 
 Everything is local: one SQLite file at `~/Library/Application Support/Duty Tracker/`, no server,
 no account, no telemetry. The only network requests are the calendar-feed preview and the signed

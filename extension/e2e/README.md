@@ -30,6 +30,8 @@ Rows are created in MyHR only when the suite exercises `Test 1 row`, `Fill selec
 
 `cleanupAddedRows: true` deletes only rows the suite could attribute to this run, so it does not currently guarantee a clean MyHR: if a fill stages a row and then fails its own check before the new `_afrrk` can be read, the step records that gap, the `cleanup` step fails instead of claiming success, and you must inspect MyHR and reconcile the remaining rows by hand before submitting anything. `pane1_reset_and_single_add` also clears every run-created row before it clicks `Reset`, so an earlier step cannot leave a row that the per-row `Add` would stage a second time.
 
+Before each `allPending` gate, and after `deleteRunCreatedRows` confirms its deletions are gone, the suite answers **Not in MyHR** for a panel row left `Unconfirmed`. It first checks MyHR's own rows and refuses, reporting the row, when MyHR still shows that date (or a hidden date) that may be the same contribution: the suite never claims a row is missing without checking, and `Unconfirmed` is the one state `Reset` deliberately keeps out of `Pending`.
+
 ## CONFIG flags
 
 ```js

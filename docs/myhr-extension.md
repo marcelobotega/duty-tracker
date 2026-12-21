@@ -21,17 +21,17 @@ yourself.
 
 Use Chrome if you have no preference.
 
-## Download the extension
+## Clone the repository
 
-The extension is not in a browser store. Download it with the repository:
+The extension is not in a browser store. It has no build step in Chrome and Firefox, which load it
+straight from a clone:
 
-1. Download the [source ZIP](https://github.com/marcelorodrigo/duty-tracker/archive/refs/heads/master.zip)
-   and unzip it.
-2. Move the `duty-tracker-master` folder somewhere permanent, such as your home folder. Chrome loads
-   the extension from this folder each time it starts, so do not delete or move it later.
+```bash
+git clone https://github.com/marcelorodrigo/duty-tracker.git
+```
 
-The extension is the `extension` folder inside `duty-tracker-master`. If you already have a clone of
-the repository, use its `extension` folder instead.
+The extension is the `extension` folder in the clone. Chrome loads it from there each time it starts,
+so keep the clone where it is.
 
 ## Install the extension
 
@@ -58,7 +58,7 @@ Safari only runs extensions that are packaged inside a macOS app, so you build t
 
 1. Install Xcode from the App Store, open it once to finish its setup, and install
    [Node.js](https://nodejs.org).
-2. In Terminal, go to the `duty-tracker-master` folder and build the app:
+2. From the root of the clone, build the app:
 
    ```bash
    ./extension/safari/build.sh --build
@@ -149,14 +149,15 @@ from any log or screenshot first.
 
 ## Update or remove the extension
 
-To update, download the source ZIP again and replace the old folder with the new one. Then:
+To update, run `git pull` on `master` in the clone. Then:
 
 - **Chrome:** click the reload icon on the extension's card in `chrome://extensions`, then reload MyHR.
 - **Firefox:** load the temporary add-on again.
 - **Safari:** run the build command again and open the new app.
 
 To remove it, click **Remove** in `chrome://extensions` or `about:debugging`. In Safari, delete the
-**Duty Tracker MyHR** app. Then delete the downloaded folder.
+**Duty Tracker MyHR** app. Then delete the clone if you no longer
+need it.
 
 ## Privacy
 

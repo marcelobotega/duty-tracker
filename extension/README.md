@@ -22,7 +22,7 @@ Other behaviour:
 
 ## Install and use
 
-The [user guide](../docs/myhr-extension.md) covers download, installation in each browser, filling
+The [user guide](../docs/myhr-extension.md) covers cloning, installation in each browser, filling
 MyHR, row statuses and troubleshooting. The sections below cover packaging details.
 
 The bundle is plain MV3 with no build step, so Chrome and Firefox load this `extension/` directory as is. Safari cannot: it needs the wrapper app built in the Safari section below. Firefox must be 128 or newer (`strict_min_version` in `manifest.json`): that is the first version that honours `content_scripts[].world: "MAIN"`, which the ADF bridge depends on.

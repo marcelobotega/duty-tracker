@@ -3,56 +3,60 @@ package contract
 import "testing"
 
 func TestWallClockTimestamp(t *testing.T) {
-	accepts := func(text string) bool { return ValidateWallClockTimestamp(text) == nil }
+	t.Run("accepts the store's minute form", acceptsWallClockMinuteForm)
+	t.Run("refuses a day the calendar does not have, leap years included", refusesMissingCalendarDay)
+	t.Run("accepts 29 February only in a leap year, and 1900 was not one", checksLeapDay)
+	t.Run("refuses a time of day the clock does not show", refusesImpossibleTimeOfDay)
+	t.Run("keeps the contract messages", checksWallClockMessages)
+}
 
-	t.Run("accepts the store's minute form", func(t *testing.T) {
-		for _, text := range []string{"2025-12-01T14:00", "2025-12-01T00:00", "2025-12-01T23:59"} {
-			if !accepts(text) {
-				t.Errorf("ValidateWallClockTimestamp(%q) refused, want accepted", text)
-			}
+func acceptsWallClockMinuteForm(t *testing.T) {
+	for _, text := range []string{"2025-12-01T14:00", "2025-12-01T00:00", "2025-12-01T23:59"} {
+		if ValidateWallClockTimestamp(text) != nil {
+			t.Errorf("ValidateWallClockTimestamp(%q) refused, want accepted", text)
 		}
-	})
+	}
+}
 
-	t.Run("refuses a day the calendar does not have, leap years included", func(t *testing.T) {
-		for _, text := range []string{
-			"2026-02-29T10:00",
-			"2026-02-30T10:00",
-			"2025-04-31T10:00",
-			"2025-13-01T10:00",
-			"2025-00-10T10:00",
-			"2025-12-00T10:00",
-		} {
-			if accepts(text) {
-				t.Errorf("ValidateWallClockTimestamp(%q) accepted, want refused", text)
-			}
+func refusesMissingCalendarDay(t *testing.T) {
+	for _, text := range []string{
+		"2026-02-29T10:00",
+		"2026-02-30T10:00",
+		"2025-04-31T10:00",
+		"2025-13-01T10:00",
+		"2025-00-10T10:00",
+		"2025-12-00T10:00",
+	} {
+		if ValidateWallClockTimestamp(text) == nil {
+			t.Errorf("ValidateWallClockTimestamp(%q) accepted, want refused", text)
 		}
-	})
+	}
+}
 
-	t.Run("accepts 29 February only in a leap year, and 1900 was not one", func(t *testing.T) {
-		if !accepts("2028-02-29T10:00") || !accepts("2000-02-29T10:00") {
-			t.Error("leap-day timestamps should be accepted")
-		}
-		if accepts("1900-02-29T10:00") {
-			t.Error("1900-02-29T10:00 should be refused")
-		}
-	})
+func checksLeapDay(t *testing.T) {
+	if ValidateWallClockTimestamp("2028-02-29T10:00") != nil || ValidateWallClockTimestamp("2000-02-29T10:00") != nil {
+		t.Error("leap-day timestamps should be accepted")
+	}
+	if ValidateWallClockTimestamp("1900-02-29T10:00") == nil {
+		t.Error("1900-02-29T10:00 should be refused")
+	}
+}
 
-	t.Run("refuses a time of day the clock does not show", func(t *testing.T) {
-		for _, text := range []string{"2025-12-01T24:00", "2025-12-01T25:00", "2025-12-01T12:60"} {
-			if accepts(text) {
-				t.Errorf("ValidateWallClockTimestamp(%q) accepted, want refused", text)
-			}
+func refusesImpossibleTimeOfDay(t *testing.T) {
+	for _, text := range []string{"2025-12-01T24:00", "2025-12-01T25:00", "2025-12-01T12:60"} {
+		if ValidateWallClockTimestamp(text) == nil {
+			t.Errorf("ValidateWallClockTimestamp(%q) accepted, want refused", text)
 		}
-	})
+	}
+}
 
-	t.Run("keeps the contract messages", func(t *testing.T) {
-		if got := ValidateWallClockTimestamp("2025-12-01 14:00"); got == nil || got.Error() != "Expected a wall-clock YYYY-MM-DDTHH:MM" {
-			t.Errorf("shape error = %v, want Expected a wall-clock YYYY-MM-DDTHH:MM", got)
-		}
-		if got := ValidateWallClockTimestamp("2026-02-30T10:00"); got == nil || got.Error() != "Expected a date and a time of day that exist" {
-			t.Errorf("value error = %v, want Expected a date and a time of day that exist", got)
-		}
-	})
+func checksWallClockMessages(t *testing.T) {
+	if got := ValidateWallClockTimestamp("2025-12-01 14:00"); got == nil || got.Error() != "Expected a wall-clock YYYY-MM-DDTHH:MM" {
+		t.Errorf("shape error = %v, want Expected a wall-clock YYYY-MM-DDTHH:MM", got)
+	}
+	if got := ValidateWallClockTimestamp("2026-02-30T10:00"); got == nil || got.Error() != "Expected a date and a time of day that exist" {
+		t.Errorf("value error = %v, want Expected a date and a time of day that exist", got)
+	}
 }
 
 func TestLocalDateString(t *testing.T) {

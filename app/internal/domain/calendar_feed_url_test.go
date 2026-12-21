@@ -19,6 +19,7 @@ var calendarFeedRefusals = []feedRefusal{
 	{"ftp://app.incident.io/feed.ics", "Calendar feed URL must use HTTPS"},
 	{"http://app.incident.io/feed.ics", "Calendar feed URL must use HTTPS"},
 	{"https://app.incident.io/feed .ics", "Calendar feed URL is not a valid URL"},
+	{"https://app.incident.io/%zz", "Calendar feed URL is not a valid URL"},
 	{"https:app.incident.io/feed.ics", "Calendar feed URL is not a valid URL"},
 	{"https:/app.incident.io/feed.ics", "Calendar feed URL is not a valid URL"},
 	{"https://", "Calendar feed URL is not a valid URL"},
@@ -56,40 +57,56 @@ func feedError(t *testing.T, rawURL string) *AppError {
 func TestCalendarFeedURLRule(t *testing.T) {
 	for _, tc := range calendarFeedRefusals {
 		t.Run(tc.message+": "+tc.url, func(t *testing.T) {
-			appErr := feedError(t, tc.url)
-			if appErr.Code != "INVALID_CALENDAR_FEED_URL" {
-				t.Errorf("Code = %q", appErr.Code)
-			}
-			if appErr.Message != tc.message {
-				t.Errorf("Message = %q, want %q", appErr.Message, tc.message)
-			}
-			if len(appErr.Details) != 1 || appErr.Details[0].Field != "calendarFeedUrl" ||
-				appErr.Details[0].Message != tc.message {
-				t.Errorf("Details = %+v", appErr.Details)
-			}
+			assertCalendarFeedRefusal(t, tc)
 		})
 	}
 
-	t.Run("accepts incident.io feed URLs with a mixed-case host and alternate HTTPS origin", func(t *testing.T) {
-		for _, rawURL := range []string{
-			"https://app.incident.io/feed/abc.ics",
-			"https://APP.Incident.io:8443/feed/abc.ics",
-		} {
-			if err := ValidateCalendarFeedURL(rawURL); err != nil {
-				t.Errorf("ValidateCalendarFeedURL(%q) = %v, want accepted", rawURL, err)
-			}
-		}
-	})
+	t.Run("accepts incident.io feed URLs with a mixed-case host and alternate HTTPS origin", assertAcceptedCalendarFeedURLs)
+	t.Run("refuses a URL without the // authority form", assertMissingAuthorityRefused)
+	t.Run("refuses a public 172.x host as the wrong host, not as a private address", assertPublic172HostRefused)
+}
 
-	t.Run("refuses a URL without the // authority form", func(t *testing.T) {
-		if got := feedError(t, "https:app.incident.io/feed.ics").Message; got != "Calendar feed URL is not a valid URL" {
-			t.Errorf("message = %q", got)
-		}
-	})
+func assertCalendarFeedRefusal(t *testing.T, tc feedRefusal) {
+	t.Helper()
 
-	t.Run("refuses a public 172.x host as the wrong host, not as a private address", func(t *testing.T) {
-		if got := feedError(t, "https://172.32.0.1/feed.ics").Message; got != "Calendar feed URL host must be app.incident.io" {
-			t.Errorf("message = %q", got)
+	appErr := feedError(t, tc.url)
+	if appErr.Code != "INVALID_CALENDAR_FEED_URL" {
+		t.Errorf("Code = %q", appErr.Code)
+	}
+	if appErr.Message != tc.message {
+		t.Errorf("Message = %q, want %q", appErr.Message, tc.message)
+	}
+	if len(appErr.Details) != 1 || appErr.Details[0].Field != "calendarFeedUrl" ||
+		appErr.Details[0].Message != tc.message {
+		t.Errorf("Details = %+v", appErr.Details)
+	}
+}
+
+func assertAcceptedCalendarFeedURLs(t *testing.T) {
+	t.Helper()
+
+	for _, rawURL := range []string{
+		"https://app.incident.io/feed/abc.ics",
+		"https://APP.Incident.io:8443/feed/abc.ics",
+	} {
+		if err := ValidateCalendarFeedURL(rawURL); err != nil {
+			t.Errorf("ValidateCalendarFeedURL(%q) = %v, want accepted", rawURL, err)
 		}
-	})
+	}
+}
+
+func assertMissingAuthorityRefused(t *testing.T) {
+	t.Helper()
+
+	if got := feedError(t, "https:app.incident.io/feed.ics").Message; got != "Calendar feed URL is not a valid URL" {
+		t.Errorf("message = %q", got)
+	}
+}
+
+func assertPublic172HostRefused(t *testing.T) {
+	t.Helper()
+
+	if got := feedError(t, "https://172.32.0.1/feed.ics").Message; got != "Calendar feed URL host must be app.incident.io" {
+		t.Errorf("message = %q", got)
+	}
 }

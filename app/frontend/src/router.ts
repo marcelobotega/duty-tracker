@@ -11,6 +11,7 @@ import SettingsDataPage from '~/pages/SettingsDataPage.vue'
 import SettingsFeedPage from '~/pages/SettingsFeedPage.vue'
 import SettingsLayout from '~/pages/SettingsLayout.vue'
 import SettingsProfilePage from '~/pages/SettingsProfilePage.vue'
+import SettingsUpdatesPage from '~/pages/SettingsUpdatesPage.vue'
 
 /**
  * The contract's route map (`docs/design/screens.md` § The route map), row by row.
@@ -36,7 +37,8 @@ export const appRoutes: RouteRecordRaw[] = [
       { path: 'profile', name: 'settings-profile', component: SettingsProfilePage },
       { path: 'allowance', name: 'settings-allowance', component: SettingsAllowancePage },
       { path: 'feed', name: 'settings-feed', component: SettingsFeedPage },
-      { path: 'data', name: 'settings-data', component: SettingsDataPage }
+      { path: 'data', name: 'settings-data', component: SettingsDataPage },
+      { path: 'updates', name: 'settings-updates', component: SettingsUpdatesPage }
     ]
   },
   {

@@ -64,7 +64,7 @@ func TestDialogCapsAtFourButtons(t *testing.T) {
 	}
 }
 
-func TestDialogMapsElectronMessageToTitleAndDetailToMessage(t *testing.T) {
+func TestDialogMapsMessageToTitleAndDetailToMessage(t *testing.T) {
 	dialog := &application.MessageDialog{}
 	request := DialogRequest{
 		Kind:    DialogQuestion,

@@ -164,7 +164,7 @@ test('reportToRows maps a full OnCallPeriodReportResponse', () => {
   assert.equal(allowance100.hours, '1.25');
 });
 
-test('reportToRows accepts the Electron OnCallPeriodReport string-decimal shape', () => {
+test('reportToRows accepts the string-decimal report shape', () => {
   // The app's `clipboard:writeText` carries the operation's own answer, so every decimal is the
   // stored text at its scale and the extra top-level keys ride along. The panel reads the two
   // line arrays and must not care about the rest.

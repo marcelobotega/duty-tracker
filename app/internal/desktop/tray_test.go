@@ -103,10 +103,25 @@ type trayHarness struct {
 	reads       int
 	readMu      sync.Mutex
 	current     CurrentOnCall
+	readyMu     sync.Mutex
+	updateReady bool
 	actions     map[string]int
 	actionsMu   sync.Mutex
 	toggleCalls int
 	toggleMu    sync.Mutex
+}
+
+func (h *trayHarness) readReady() bool {
+	h.readyMu.Lock()
+	defer h.readyMu.Unlock()
+
+	return h.updateReady
+}
+
+func (h *trayHarness) setReady(ready bool) {
+	h.readyMu.Lock()
+	defer h.readyMu.Unlock()
+	h.updateReady = ready
 }
 
 func newTrayHarness() *trayHarness {
@@ -133,7 +148,8 @@ func (h *trayHarness) readCount() int {
 
 func (h *trayHarness) options() TrayOptions {
 	return TrayOptions{
-		ReadCurrent: h.readCurrent,
+		ReadCurrent:     h.readCurrent,
+		ReadUpdateReady: h.readReady,
 		Actions: TrayMenuActions{
 			OpenApp: func() {
 				h.actionsMu.Lock()
@@ -154,6 +170,11 @@ func (h *trayHarness) options() TrayOptions {
 				h.actionsMu.Lock()
 				defer h.actionsMu.Unlock()
 				h.actions["checkForUpdates"]++
+			},
+			ApplyUpdate: func() {
+				h.actionsMu.Lock()
+				defer h.actionsMu.Unlock()
+				h.actions["applyUpdate"]++
 			},
 			Quit: func() {
 				h.actionsMu.Lock()
@@ -332,6 +353,40 @@ func TestTrayDestroysAHalfBuiltIconWhenSetupFails(t *testing.T) {
 	}
 	if _, _, _, destroyed, _ := harness.runtime.snapshot(); destroyed != 1 {
 		t.Fatalf("half-built tray destroyed %d times, want 1", destroyed)
+	}
+}
+
+func TestTrayReadyUpdateSwapsTheIconAndRowThenReverts(t *testing.T) {
+	harness := newTrayHarness()
+	tray, err := CreateAppTray(harness.options())
+	if err != nil {
+		t.Fatalf("CreateAppTray: %v", err)
+	}
+	defer tray.Destroy()
+
+	_, _, _, _, initialIcon := harness.runtime.snapshot()
+	if string(initialIcon) != string(TrayIconPNG()) {
+		t.Fatal("initial tray icon is not the plain template icon")
+	}
+
+	harness.setReady(true)
+	tray.Refresh()
+	menu, _, _, _, readyIcon := harness.runtime.snapshot()
+	if string(readyIcon) != string(TrayUpdateIconPNG()) {
+		t.Fatal("ready tray did not swap to the badge template icon")
+	}
+	if menu.FindByLabel("Restart & Apply Update…") == nil {
+		t.Fatal("ready tray menu is missing the apply row")
+	}
+
+	harness.setReady(false)
+	tray.Refresh()
+	menu, _, _, _, revertedIcon := harness.runtime.snapshot()
+	if string(revertedIcon) != string(TrayIconPNG()) {
+		t.Fatal("tray did not revert to the plain template icon")
+	}
+	if menu.FindByLabel("Check for Updates…") == nil {
+		t.Fatal("reverted tray menu is missing the check row")
 	}
 }
 

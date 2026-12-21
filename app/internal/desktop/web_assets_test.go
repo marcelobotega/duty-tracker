@@ -46,54 +46,72 @@ func TestWebAssetsProductionServesContainedBundleWithCSP(t *testing.T) {
 	policy := ContentSecurityPolicy("")
 
 	t.Run("serves index on the root", func(t *testing.T) {
-		response := serve(t, handler, "wails://localhost/")
-		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Duty Tracker") {
-			t.Fatalf("root response = %d %q", response.Code, response.Body.String())
-		}
-		if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
-			t.Errorf("root CSP = %q, want %q", got, policy)
-		}
+		assertRootIndex(t, handler, policy)
 	})
-
 	t.Run("serves a hashed asset with CSP", func(t *testing.T) {
-		response := serve(t, handler, "wails://localhost/assets/main.js?v=1")
-		if response.Code != http.StatusOK || response.Body.String() != "console.log('bundle')" {
-			t.Fatalf("asset response = %d %q", response.Code, response.Body.String())
-		}
-		if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
-			t.Errorf("asset CSP = %q, want %q", got, policy)
-		}
+		assertHashedAsset(t, handler, policy)
 	})
-
 	t.Run("wraps missing paths with 404 and CSP", func(t *testing.T) {
-		response := serve(t, handler, "wails://localhost/assets/missing.js")
+		assertMissingAsset(t, handler, policy)
+	})
+	t.Run("refuses traversal paths and wrong origins with 404 and CSP", func(t *testing.T) {
+		assertTraversalRefused(t, handler, policy)
+	})
+}
+
+func assertRootIndex(t *testing.T, handler http.Handler, policy string) {
+	t.Helper()
+	response := serve(t, handler, "wails://localhost/")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Duty Tracker") {
+		t.Fatalf("root response = %d %q", response.Code, response.Body.String())
+	}
+	if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
+		t.Errorf("root CSP = %q, want %q", got, policy)
+	}
+}
+
+func assertHashedAsset(t *testing.T, handler http.Handler, policy string) {
+	t.Helper()
+	response := serve(t, handler, "wails://localhost/assets/main.js?v=1")
+	if response.Code != http.StatusOK || response.Body.String() != "console.log('bundle')" {
+		t.Fatalf("asset response = %d %q", response.Code, response.Body.String())
+	}
+	if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
+		t.Errorf("asset CSP = %q, want %q", got, policy)
+	}
+}
+
+func assertMissingAsset(t *testing.T, handler http.Handler, policy string) {
+	t.Helper()
+	response := serve(t, handler, "wails://localhost/assets/missing.js")
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("missing asset status = %d, want 404", response.Code)
+	}
+	if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
+		t.Errorf("404 CSP = %q, want %q", got, policy)
+	}
+}
+
+func assertTraversalRefused(t *testing.T, handler http.Handler, policy string) {
+	t.Helper()
+
+	for _, requestURL := range []string{
+		"wails://localhost/%2e%2e/%2e%2e/etc/passwd",
+		"wails://localhost/assets/%2e%2e/%2e%2e/secret",
+		"https://evil.example/assets/main.js",
+		"wails://localhost.evil.example/secret",
+	} {
+		response := serve(t, handler, requestURL)
 		if response.Code != http.StatusNotFound {
-			t.Fatalf("missing asset status = %d, want 404", response.Code)
+			t.Errorf("%s status = %d, want 404", requestURL, response.Code)
 		}
 		if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
-			t.Errorf("404 CSP = %q, want %q", got, policy)
+			t.Errorf("%s CSP = %q, want %q", requestURL, got, policy)
 		}
-	})
-
-	t.Run("refuses traversal paths and wrong origins with 404 and CSP", func(t *testing.T) {
-		for _, requestURL := range []string{
-			"wails://localhost/%2e%2e/%2e%2e/etc/passwd",
-			"wails://localhost/assets/%2e%2e/%2e%2e/secret",
-			"https://evil.example/assets/main.js",
-			"wails://localhost.evil.example/secret",
-		} {
-			response := serve(t, handler, requestURL)
-			if response.Code != http.StatusNotFound {
-				t.Errorf("%s status = %d, want 404", requestURL, response.Code)
-			}
-			if got := response.Header().Get(ContentSecurityPolicyHeader); got != policy {
-				t.Errorf("%s CSP = %q, want %q", requestURL, got, policy)
-			}
-			if strings.Contains(response.Body.String(), "console.log") {
-				t.Errorf("%s served a bundle asset", requestURL)
-			}
+		if strings.Contains(response.Body.String(), "console.log") {
+			t.Errorf("%s served a bundle asset", requestURL)
 		}
-	})
+	}
 }
 
 func TestCSPMiddlewareWrapsTheWholeAssetChain(t *testing.T) {

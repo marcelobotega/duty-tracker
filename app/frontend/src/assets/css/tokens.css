@@ -4,7 +4,7 @@
    promises, is docs/design/tokens.md (#584, #585). */
 
 @theme inline {
-  /* The sixteen semantics. --color-*: initial first, so no other colour utility exists. */
+  /* The seventeen semantics. --color-*: initial first, so no other colour utility exists. */
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
@@ -21,6 +21,7 @@
   --color-scrim: var(--scrim);
   --color-attention: var(--attention);
   --color-attention-wash: var(--attention-wash);
+  --color-update: var(--update);
   --color-ok: var(--ok);
   --color-ok-wash: var(--ok-wash);
   --color-err: var(--err);
@@ -81,6 +82,9 @@
   --scrim: light-dark(oklch(0.25 0.012 250 / 0.24), oklch(0 0 0 / 0.45));
   --attention: light-dark(oklch(0.535 0.125 74), oklch(0.79 0.135 78));
   --attention-wash: light-dark(oklch(0.965 0.02 74), oklch(0.32 0.05 78));
+  /* The yellow attention dot for a staged update: deeper in light so it stays legible on a white
+     panel, bright in dark. Never used for text. */
+  --update: light-dark(oklch(0.74 0.155 92), oklch(0.9 0.16 98));
   --ok: light-dark(oklch(0.52 0.11 152), oklch(0.8 0.13 155));
   --ok-wash: light-dark(oklch(0.965 0.02 152), oklch(0.32 0.05 155));
   --err: light-dark(oklch(0.52 0.18 27), oklch(0.74 0.15 25));

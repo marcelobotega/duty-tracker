@@ -162,23 +162,12 @@ func TestDevServerRequestURL(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := DevServerRequestURL(base, tc.pathname, tc.search)
-			if !ok || got.String() != tc.wantHref {
-				t.Fatalf("DevServerRequestURL(%q, %q) = (%v, %v), want %q", tc.pathname, tc.search, got, ok, tc.wantHref)
-			}
+			assertDevServerURL(t, base, tc.pathname, tc.search, tc.wantHref)
 		})
 	}
 
 	t.Run("never returns a URL on another origin than the dev server", func(t *testing.T) {
-		for _, pathname := range []string{"//evil.example/x", `/\evil.example/x`, "/%2f%2fevil.example/x"} {
-			target, ok := DevServerRequestURL(base, pathname, "")
-			if !ok {
-				t.Fatalf("DevServerRequestURL(%q) refused a path inside the fixed origin", pathname)
-			}
-			if target.Scheme != "http" || target.Host != "localhost:5173" {
-				t.Errorf("DevServerRequestURL(%q) = %s, want origin http://localhost:5173", pathname, target.String())
-			}
-		}
+		assertDevServerOriginPinned(t, base)
 	})
 
 	t.Run("refuses invalid percent encoding", func(t *testing.T) {
@@ -186,6 +175,29 @@ func TestDevServerRequestURL(t *testing.T) {
 			t.Fatal("DevServerRequestURL accepted invalid percent encoding")
 		}
 	})
+}
+
+func assertDevServerURL(t *testing.T, base, pathname, search, wantHref string) {
+	t.Helper()
+
+	got, ok := DevServerRequestURL(base, pathname, search)
+	if !ok || got.String() != wantHref {
+		t.Fatalf("DevServerRequestURL(%q, %q) = (%v, %v), want %q", pathname, search, got, ok, wantHref)
+	}
+}
+
+func assertDevServerOriginPinned(t *testing.T, base string) {
+	t.Helper()
+
+	for _, pathname := range []string{"//evil.example/x", `/\evil.example/x`, "/%2f%2fevil.example/x"} {
+		target, ok := DevServerRequestURL(base, pathname, "")
+		if !ok {
+			t.Fatalf("DevServerRequestURL(%q) refused a path inside the fixed origin", pathname)
+		}
+		if target.Scheme != "http" || target.Host != "localhost:5173" {
+			t.Errorf("DevServerRequestURL(%q) = %s, want origin http://localhost:5173", pathname, target.String())
+		}
+	}
 }
 
 func TestInternalURLPolicy(t *testing.T) {

@@ -11,9 +11,11 @@ import SetupGate from '~/components/SetupGate.vue'
 import ShellFooterMenu from '~/components/ShellFooterMenu.vue'
 import SourceList from '~/components/SourceList.vue'
 import ToastRegion from '~/components/ToastRegion.vue'
+import UpdateReadyBanner from '~/components/UpdateReadyBanner.vue'
 import { useAppCommands } from '~/composables/useAppCommands'
 import { useSetup } from '~/composables/useSetup'
 import { useSidebar, SIDEBAR_WIDTH } from '~/composables/useSidebar'
+import { useUpdateFeed } from '~/composables/useUpdates'
 import { isSettingsRoute } from '~/destinations'
 
 // The tray and the application menu reach the window as commands (#506); this is where the shell
@@ -32,6 +34,7 @@ function syncRail(): void {
 }
 
 const shellReady = computed(() => status.value?.completed === true)
+useUpdateFeed(shellReady)
 const reportedOpen = computed(() =>
   !shellReady.value || sidebar.fullscreen.value ? null : sidebar.visible.value
 )
@@ -260,7 +263,11 @@ onBeforeUnmount(() => {
       </aside>
 
       <main class="app-shell__workspace">
-        <RouterView />
+        <UpdateReadyBanner />
+
+        <div class="app-shell__view">
+          <RouterView />
+        </div>
       </main>
     </div>
   </SetupGate>

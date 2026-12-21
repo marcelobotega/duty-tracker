@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
  * Runs `wails3 package GOOS=darwin GOARCH=arm64` (unless `--no-package` is passed), asserts the
  * macOS bundle metadata and ad-hoc signature (without hardened runtime), then launches the real
  * `.app` with `--smoke` twice: once on a fresh temporary profile and once on a copy of the
- * pre-existing Electron 0.1.11 database downgraded to schema v3 so the pending migration and its
+ * pre-existing database downgraded to schema v3 so the pending migration and its
  * backup run too. Every step exits non-zero on failure.
  *
  *   node scripts/smoke-packaged.mjs
@@ -45,7 +45,7 @@ const legacyFixture = join(
   'internal',
   'store',
   'testdata',
-  'electron-0.1.11.db'
+  'legacy-v3.db'
 )
 const environment = {
   ...process.env,

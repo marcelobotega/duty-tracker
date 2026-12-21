@@ -178,7 +178,9 @@ type SmokeWindow interface {
 // it a second time.
 func AttachSmokeScript(window SmokeWindow) func() {
 	if window == nil {
-		return func() {}
+		return func() {
+			// A nil window has nothing to detach.
+		}
 	}
 
 	var once sync.Once

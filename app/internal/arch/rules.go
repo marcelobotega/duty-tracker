@@ -85,38 +85,53 @@ func checkImport(from, to string) []Violation {
 		violations = append(violations, Violation{Rule: rule, From: from, To: to})
 	}
 
-	switch {
-	case inLayer(from, "contract"):
-		if !isStdlib(to) {
-			add("contract-leaf")
-		}
-	case inLayer(from, "domain"):
-		if !isStdlib(to) && to != decimalPackage {
-			add("domain-leaf")
-		}
-	case inLayer(from, "usecase"):
-		if !isStdlib(to) && !inLayer(to, "domain") && !inLayer(to, "contract") {
-			add("usecase-layering")
-		}
-	case inLayer(from, "gateway"):
-		if !isStdlib(to) && !inLayer(to, "domain") && !inLayer(to, "contract") {
-			add("gateway-layering")
-		}
-	case inLayer(from, "ipc"):
-		if !isStdlib(to) && !inLayer(to, "domain") && !inLayer(to, "contract") && !inLayer(to, "usecase") {
-			add("ipc-layering")
-		}
+	if rule := layerViolation(from, to); rule != "" {
+		add(rule)
 	}
-
 	if !inLayer(from, "store") && isSQLiteDriver(to) {
 		add("only-store-imports-sqlite")
 	}
-
 	if !isShell(from) && isWailsApplication(to) {
 		add("only-shell-imports-wails-application")
 	}
 
 	return violations
+}
+
+type layerRule struct {
+	layer   string
+	rule    string
+	allowed func(to string) bool
+}
+
+var layerRules = []layerRule{
+	{layer: "contract", rule: "contract-leaf", allowed: isStdlib},
+	{layer: "domain", rule: "domain-leaf", allowed: func(to string) bool {
+		return isStdlib(to) || to == decimalPackage
+	}},
+	{layer: "usecase", rule: "usecase-layering", allowed: func(to string) bool {
+		return isStdlib(to) || inLayer(to, "domain") || inLayer(to, "contract")
+	}},
+	{layer: "gateway", rule: "gateway-layering", allowed: func(to string) bool {
+		return isStdlib(to) || inLayer(to, "domain") || inLayer(to, "contract")
+	}},
+	{layer: "ipc", rule: "ipc-layering", allowed: func(to string) bool {
+		return isStdlib(to) || inLayer(to, "domain") || inLayer(to, "contract") || inLayer(to, "usecase")
+	}},
+}
+
+func layerViolation(from, to string) string {
+	for _, rule := range layerRules {
+		if !inLayer(from, rule.layer) {
+			continue
+		}
+		if rule.allowed(to) {
+			return ""
+		}
+		return rule.rule
+	}
+
+	return ""
 }
 
 func inLayer(importPath, layer string) bool {

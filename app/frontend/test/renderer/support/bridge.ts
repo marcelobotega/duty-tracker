@@ -3,6 +3,7 @@ import type { WailsBridge } from '~/bridge'
 import { wailsOperationNames, type WailsOperationName } from '~/bridge/operationNames'
 import type { AppCommand } from '../../../src/contract/commands'
 import type { EngineerProfile } from '../../../src/contract/profile'
+import type { UpdateStatus } from '../../../src/contract/updates'
 import type { Result } from '../../../src/contract/result'
 
 /**
@@ -11,10 +12,18 @@ import type { Result } from '../../../src/contract/result'
  */
 const commandListeners = new Set<(command: AppCommand) => void>()
 
+const updateListeners = new Set<(status: UpdateStatus) => void>()
+
 /** What the app does when a tray row or menu item is clicked. */
 export function emitAppCommand(command: AppCommand): void {
   for (const listener of [...commandListeners]) {
     listener(command)
+  }
+}
+
+export function emitUpdate(status: UpdateStatus): void {
+  for (const listener of [...updateListeners]) {
+    listener(status)
   }
 }
 
@@ -26,8 +35,17 @@ function subscribe(listener: (command: AppCommand) => void): () => void {
   }
 }
 
+function subscribeUpdates(listener: (status: UpdateStatus) => void): () => void {
+  updateListeners.add(listener)
+
+  return () => {
+    updateListeners.delete(listener)
+  }
+}
+
 function resetCommands(): void {
   commandListeners.clear()
+  updateListeners.clear()
 }
 
 export { SEEDED_PROFILE } from '../../fixtures/profile'
@@ -47,7 +65,11 @@ function createStubBridge(answer: StubHandler): WailsBridge {
     group[method] = (input) => answer(name, input)
   }
 
-  return deepFreeze({ ...namespaces, commands: { on: subscribe } }) as WailsBridge
+  return deepFreeze({
+    ...namespaces,
+    commands: { on: subscribe },
+    updates: { ...(namespaces.updates ?? {}), on: subscribeUpdates }
+  }) as WailsBridge
 }
 
 function deepFreeze<Value>(value: Value): Value {

@@ -571,8 +571,8 @@ a.app-button {
 
 /* ---- ToastRegion / Toast ------------------------------------------------------------------ */
 
-/* The one loud surface: bottom end of the window, and only ever about a write. The part owns where
-   the region sits; this file owns how wide it is and what a toast looks like. */
+/* The one loud surface: bottom end of the window, for a write. The part owns where the region
+   sits; this file owns how wide it is and what a toast looks like. */
 .app-toast-region {
   width: 320px;
   color: var(--ink);
@@ -621,6 +621,59 @@ a.app-button {
 
 .app-toast__dismiss::before {
   content: none;
+}
+
+/* ---- UpdateReadyBanner ------------------------------------------------------------------- */
+
+/* The staged update's persistent strip above the routed screen: full-bleed and in flow, so it pushes
+   the screen down rather than covering it and survives a page scroll. */
+.app-update-banner {
+  flex: none;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+}
+
+.app-update-banner__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1100px;
+  min-height: 44px;
+  margin: 0 32px;
+  padding: 6px 0;
+}
+
+.app-update-banner__copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-update-banner__title {
+  flex: none;
+  color: var(--ink);
+  font-size: var(--text-12);
+  font-weight: 500;
+  line-height: var(--text-12--line-height);
+  white-space: nowrap;
+}
+
+.app-update-banner__meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-update-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 /* ---- AppDataDisplay ----------------------------------------------------------------------- */
@@ -896,7 +949,30 @@ a.app-button {
 }
 
 .app-shell__footer-trigger {
+  position: relative;
   flex: 0 0 auto;
+}
+
+/* The update attention dot: a yellow marker on the update banner, the gear trigger, the Updates
+   menu row and the Settings nav row while a staged update is ready to apply. */
+.app-notice-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--radius-full);
+  background: var(--update);
+}
+
+.app-shell__footer-dot {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+}
+
+.app-menu__item-dot,
+.app-source-list__dot {
+  margin-inline-start: auto;
 }
 
 /* The popup grows out of its trigger: from the bottom-start corner, rising the last 36 px into
@@ -1245,7 +1321,16 @@ a.app-button {
 .app-shell__workspace {
   grid-row: 2;
   grid-column: 2;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The routed screen keeps the old window padding and scrolling under the update banner. */
+.app-shell__view {
+  flex: 1 1 auto;
   min-height: 0;
   padding: 0 24px 24px;
   overflow-y: auto;
@@ -1253,12 +1338,21 @@ a.app-button {
 
 /* With the sidebar hidden the floating toggle is over the workspace's leading edge (#766), so the
    content clears it. Full screen removes the toggle. */
-.app-shell--sidebar-hidden .app-shell__workspace {
+.app-shell--sidebar-hidden .app-shell__view {
   padding-left: 50px;
 }
 
-.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace {
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__view {
   padding-left: 24px;
+}
+
+/* The hidden sidebar's 50 px clearance plus the period header's 32 px gutter. */
+.app-shell--sidebar-hidden .app-update-banner__row {
+  margin-inline-start: calc(50px + 32px);
+}
+
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-update-banner__row {
+  margin-inline-start: 32px;
 }
 
 /* The lockup (#579): the dial at 20 px and the wordmark at 15 px, below the band. */
@@ -1389,16 +1483,16 @@ a.app-button {
 /* One workspace, one segment control, no back buttons (#610). The shell's own padding and scrolling
    belong to the destinations that are a document; this one is a fixed header over a body that
    scrolls and, in `Earnings`, one 40 px total pinned to the bottom edge. */
-.app-shell__workspace:has(> .app-workspace) {
+.app-shell__view:has(> .app-workspace) {
   padding: 0;
   overflow: hidden;
 }
 
-.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+.app-shell--sidebar-hidden .app-shell__view:has(> .app-workspace) {
   padding-left: 50px;
 }
 
-.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__workspace:has(> .app-workspace) {
+.app-shell--fullscreen.app-shell--sidebar-hidden .app-shell__view:has(> .app-workspace) {
   padding-left: 0;
 }
 
@@ -1613,21 +1707,159 @@ a.app-button {
   height: 1px;
 }
 
+/* The period's incidents as a card grid (#501): incidents are few and unrelated, so a table's
+   header and 44 px rows left a one-incident period as one line in an empty pane. Each incident is a
+   tile with its glyph, window and overtime instead, and the grid fills the width a week can reach. */
 .app-incident-name {
-  display: inline-block;
-  max-width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-weight: 500;
-  text-align: inherit;
+  text-align: start;
+  overflow: hidden;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.app-incident-count {
+  max-width: 1100px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+}
+
+.app-incident-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0;
+  padding: 0 0 16px;
+  list-style: none;
+}
+
+.app-incident-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  transition: border-color 120ms;
+}
+
+.app-incident-card:hover {
+  border-color: var(--rule-strong);
+}
+
+.app-incident-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-incident-card__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--muted);
+}
+
+.app-incident-card__window {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-12);
+  line-height: var(--text-12--line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-incident-card__window-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.app-incident-card__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+/* The footer truncates the summary; the summary's own title carries the whole sentence. */
+.app-incident-card__footer .app-incident-overtime {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  vertical-align: middle;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-incident-add {
+  display: flex;
+  min-width: 0;
+}
+
+.app-incident-add__button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 148px;
+  padding: 14px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
   cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+.app-incident-add__button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.app-incident-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1100px;
+  padding: 32px 16px;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+}
+
+.app-incident-empty__text {
+  margin: 0;
 }
 
 .app-incident-overtime {
@@ -1855,6 +2087,110 @@ a.app-button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.app-updates__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Release notes rendered by `utils/releaseNotes.ts`: the manifest's markdown subset, styled in
+   the same type ramp as the pane. */
+.app-release-notes {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--text-13);
+  line-height: var(--text-13--line-height);
+  overflow-x: auto;
+}
+
+.app-release-notes > :first-child {
+  margin-top: 0;
+}
+
+.app-release-notes > :last-child {
+  margin-bottom: 0;
+}
+
+.app-release-notes p {
+  margin: 0 0 8px;
+}
+
+.app-release-notes h1,
+.app-release-notes h2,
+.app-release-notes h3 {
+  margin: 12px 0 6px;
+  font-weight: 600;
+  line-height: var(--text-14--line-height);
+}
+
+.app-release-notes h1 {
+  font-size: var(--text-15);
+}
+
+.app-release-notes h2,
+.app-release-notes h3 {
+  font-size: var(--text-14);
+}
+
+.app-release-notes ul,
+.app-release-notes ol {
+  margin: 4px 0 8px;
+  padding-inline-start: 22px;
+}
+
+.app-release-notes li {
+  margin: 2px 0;
+}
+
+.app-release-notes a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.app-release-notes code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+.app-release-notes pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  overflow-x: auto;
+}
+
+.app-release-notes pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.app-release-notes table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: var(--text-12);
+}
+
+.app-release-notes th,
+.app-release-notes td {
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.app-release-notes th {
+  background: var(--hover);
+  font-weight: 600;
 }
 
 /* The settings column: title and pane share one centred measure, so the heading never sits

@@ -9,7 +9,7 @@ import { HISTORY_PAGE, NOW, PERIOD } from './support/data'
 import { SET_UP, installMockBridge, success } from './support/mock-bridge'
 
 /**
- * Quick Open (#614): the `⌘K` command's palette, over the four Settings panes and the periods. It is
+ * Quick Open (#614): the `⌘K` command's palette, over the five Settings panes and the periods. It is
  * a command, not a destination, so this suite opens it through the composable the command calls, the
  * way the shell mount does.
  */
@@ -65,13 +65,14 @@ afterEach(() => {
 enableAutoUnmount(afterEach)
 
 describe('Quick Open', () => {
-  it('lists the four Settings panes and the periods', async () => {
+  it('lists the five Settings panes and the periods', async () => {
     await openPalette()
 
     expect(item('Settings: Profile')).toBeDefined()
     expect(item('Settings: Allowance')).toBeDefined()
     expect(item('Settings: Calendar feed')).toBeDefined()
     expect(item('Settings: Data')).toBeDefined()
+    expect(item('Settings: Updates')).toBeDefined()
     expect(item('5 Jan 2026 14:00 – 12 Jan 2026 14:00')).toBeDefined()
   })
 

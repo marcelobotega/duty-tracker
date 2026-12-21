@@ -1,6 +1,6 @@
 import { createToaster as createQueue, type Toaster as ToastQueue } from '@ui-sdk/vue/toast'
 
-/** The app has two toasts, not five: a write that failed, and a write whose result left the screen. */
+/** A write's result. */
 export type ToastOptions =
   | { variant?: 'success' }
   | { variant: 'failure', description?: string }

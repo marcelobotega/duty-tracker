@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.5.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **app:** show period incidents as an icon card grid ([#809](https://github.com/marcelorodrigo/duty-tracker/issues/809)) ([19fd4cf](https://github.com/marcelorodrigo/duty-tracker/commit/19fd4cfafad7540a08a23c4d07c15302daf178df))
+
+## [0.4.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.1...v0.4.0) (2026-12-18)
+
+
+### Features
+
+* **app:** replace update-ready toast with a top banner ([#807](https://github.com/marcelorodrigo/duty-tracker/issues/807)) ([89aafc6](https://github.com/marcelorodrigo/duty-tracker/commit/89aafc6ff839400a72da588c79461a5717f9d707))
+
+## [0.3.1](https://github.com/marcelorodrigo/duty-tracker/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **app:** pass rowHtml to map through an arrow ([#801](https://github.com/marcelorodrigo/duty-tracker/issues/801)) ([2cf35db](https://github.com/marcelorodrigo/duty-tracker/commit/2cf35db27262645a5bc9a26014381e22a676e0bc))
+
+## [0.3.0](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.2...v0.3.0) (2026-12-18)
+
+
+### Features
+
+* **app:** add Copy for MyHR clipboard export and MyHR Chrome extension ([#743](https://github.com/marcelorodrigo/duty-tracker/issues/743)) ([849dbfb](https://github.com/marcelorodrigo/duty-tracker/commit/849dbfbb54f142ba5e94210eaabfa5ae31b20b8a))
+* **app:** automatic background updates with in-app status ([#799](https://github.com/marcelorodrigo/duty-tracker/issues/799)) ([9148155](https://github.com/marcelorodrigo/duty-tracker/commit/91481556973f0248e0d2fdd04ce788fc9012b984))
+
 ## [0.2.2](https://github.com/marcelorodrigo/duty-tracker/compare/v0.2.1...v0.2.2) (2026-12-18)
 
 

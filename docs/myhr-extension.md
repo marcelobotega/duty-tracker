@@ -86,12 +86,14 @@ To sign the app and avoid step 5, see the
 1. In the Duty Tracker app, open the on-call period, open its **Report** segment and click
    **Copy for MyHR**. The app confirms with "Report copied for MyHR".
 2. In the browser, open MyHR -> **Manage Personal Contributions**. The **Duty Tracker → MyHR Helper**
-   panel appears above the contributions table.
+   panel appears above the contributions table. Pane 1, on the left, holds the rows to import. Pane 2,
+   on the right, shows the rows in MyHR.
 3. Click **Paste Clipboard** and allow clipboard access if the browser asks. Your rows appear in
    pane 1 as `Pending`. In Safari, use **Paste JSON** instead: paste into the text box, then click
    **Load Pasted JSON**.
-4. Compare the rows with pane 2, which shows what is already in MyHR. Clear the checkbox of any row
-   you do not want to add.
+4. Check for rows that are already in MyHR. Pane 2 lists only `New` rows at first, so click
+   **Show Processed** to include the others. If `New` rows have hidden values, click
+   **Read hidden dates & hours**. In pane 1, clear the checkbox of any row you do not want to add.
 5. Click **Test 1 row**. The extension fills one row through MyHR's own dialog. Check its plan,
    option, date and hours in pane 2.
 6. Click **Fill selected → MyHR** to add the remaining selected rows. Leave the MyHR page alone while
@@ -111,7 +113,7 @@ you already added ready to fill again:
 - pasting the report again, including after you reload the page
 - clicking **Re-add** on an `Added` row
 
-Compare with pane 2 before you fill again. To remove a duplicate, click **Delete** on its row in
+Compare with pane 2, with **Show Processed** on, before you fill again. To remove a duplicate, click **Delete** on its row in
 pane 2.
 
 ### What each status means
@@ -122,14 +124,15 @@ pane 2.
 | `Filling...` | The extension is entering the row. | Wait, or click **Stop**. |
 | `Added` | The row is in MyHR's table, but not submitted. | Review it in pane 2. |
 | `Error` | The row failed and the run stopped. | Read the message above the panes, fix the cause and fill again. |
-| `Unconfirmed` | The extension confirmed MyHR's dialog, but could not verify that the row was added. | Look for the row in MyHR. Click **Mark checked** to return it to `Pending`. If it is already there, clear its checkbox so that it is not added twice. |
+| `Unconfirmed` | The extension confirmed MyHR's dialog, but could not verify that the row was added. | Look for the row in MyHR. If it is there, leave the status as it is: the extension does not fill `Unconfirmed` rows. If it is not there, click **Mark checked** to return the row to `Pending`, then fill it again. |
 
 ### Work with rows already in MyHR
 
-- **Read hidden dates & hours** fills in dates and hours that pane 2 shows as `Hidden` or `?`. MyHR
-  hides these values for rows that you added by hand.
+- **Read hidden dates & hours** reads the dates and hours of `New` rows that pane 2 shows as `Hidden`
+  or `?`, such as rows that you added by hand. It does not read processed rows. The button says
+  **All details synced** when there is nothing to read.
 - **Edit** and **Delete** act on the row in MyHR.
-- **Show Processed** also lists contributions that MyHR has already processed.
+- **Show Processed** also lists the rows whose status is not `New`.
 - **Show original MyHR view** switches to MyHR's own table. **Back to Duty Tracker view** returns to
   the panel.
 
@@ -138,6 +141,7 @@ pane 2.
 | Problem | Solution |
 |---|---|
 | The panel does not appear | Check that the extension is enabled and that you are on **Manage Personal Contributions**, then reload the page. In Firefox, load the add-on again if you restarted. In Safari, check **Allow Unsigned Extensions** and the site permission. |
+| Only the panel's header bar shows | Click **Back to Duty Tracker view** or **Expand**. The extension remembers when you last chose MyHR's own view. |
 | "Clipboard paste failed" | Click **Copy for MyHR** in the app again and retry. If the browser blocks the clipboard, click **Paste JSON**, paste into the text box and click **Load Pasted JSON**. |
 | **Copy for MyHR** is missing | Open the period's **Report** segment. If the button is still missing, update the app from **Settings** -> **Updates**. |
 | **Fill selected** is disabled | Select at least one `Pending` or `Error` row, and select the **All** filter. |
@@ -156,12 +160,10 @@ To update, run `git pull` on `master` in the clone. Then:
 - **Safari:** run the build command again and open the new app.
 
 To remove it, click **Remove** in `chrome://extensions` or `about:debugging`. In Safari, delete the
-**Duty Tracker MyHR** app. Then delete the clone if you no longer
-need it.
+**Duty Tracker MyHR** app. Then delete the clone if you no longer need it.
 
 ## Privacy
 
 The extension runs only on the MyHR site and makes no network requests of its own. Your report moves
-from the app to the browser through the clipboard. The extension stores your
-choice of view in the browser, and keeps the dates and hours it has read until you close the MyHR
-tab.
+from the app to the browser through the clipboard. The extension stores your choice of view in the
+browser, and keeps the dates and hours it has read until you close the MyHR tab.

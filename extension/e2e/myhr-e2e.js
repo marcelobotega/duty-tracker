@@ -357,8 +357,44 @@
       const note = recorded.length
         ? 'recorded _afrrk ' + recorded.join(',') + ' for cleanup'
         : 'no attributable new _afrrk';
-      throw new Error(err.message + ' (' + note + ')');
+      // A thrown non-Error has no message: stringify it instead of reporting "undefined".
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(reason + ' (' + note + ')');
     }
+  }
+
+  /**
+   * Answers "Not in MyHR" for Unconfirmed panel rows the suite can prove are not staged.
+   *
+   * Reset keeps an Unconfirmed row out of Pending on purpose, so a queue holding one can never
+   * satisfy a later `allPending` gate. The suite may answer the panel's question only after
+   * actually checking MyHR: a row whose date (or a hidden date) still appears there is refused
+   * with a message, because two contributions on one date cannot be told apart from the panel.
+   */
+  async function reconcileUnconfirmedRows(label) {
+    await waitIdle(60000);
+    let released = 0;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const state = await snap();
+      const index = state.importStatuses.indexOf('unconfirmed');
+      if (index < 0) return released;
+
+      const rowDate = state.importDates[index];
+      // A hidden date cannot be compared, so treat it as "may be this contribution" as well.
+      const myhrMayHoldIt = state.myhrDates.some(
+        (date) => date === rowDate || /hidden/i.test(String(date))
+      );
+      must(
+        !myhrMayHoldIt,
+        label + ' cannot answer "Not in MyHR" for ' + rowDate +
+          ': MyHR still shows a row that may be this contribution, so check and reconcile it by hand'
+      );
+
+      await clickRowAction('#import-tbody', '[data-act="reconcile-pending"]', 0);
+      released += 1;
+    }
+    must(false, label + ' still has Unconfirmed rows after 12 reconcile clicks');
+    return released;
   }
 
   /**
@@ -409,7 +445,11 @@
     );
     const remaining = remainingKeys.filter((key) => run.addedKeys.has(key));
     must(remaining.length === 0, label + ' left _afrrk behind: ' + remaining.join(','));
-    return deleted;
+
+    // Every row this run staged is confirmed gone, so an Unconfirmed panel row cannot be one of
+    // ours in MyHR: release it, or the next `allPending` gate dead-ends on it.
+    const released = await reconcileUnconfirmedRows(label);
+    return { deleted, released };
   }
 
   // "All" clears both the type filter and the status filter.
@@ -618,6 +658,9 @@
     const written = await inPage(FX.setPasteValue, JSON.stringify(FIXTURE));
     must(written, 'could not write the paste fixture');
     await clickPanel('#btn-parse-json');
+    // A queue left Unconfirmed keeps those contributions unconfirmed through the import, so the
+    // `allPending` gate below could never pass. Release the rows MyHR no longer shows first.
+    const released = await reconcileUnconfirmedRows('load_source');
     await until(
       'fixture rows loaded',
       FX.rowPredicate,
@@ -640,7 +683,8 @@
     return (
       run.source +
       ' -> 4 rows (2 standby, 1 overtime, 1 allowance) for ' +
-      FIXTURE_DATES.join(' ')
+      FIXTURE_DATES.join(' ') +
+      (released ? '; released ' + released + ' Unconfirmed row(s)' : '')
     );
   });
 
@@ -1089,8 +1133,9 @@
     must(after.addedChip === 1, 'expected exactly 1 added row, got ' + after.addedChip);
     must(after.myhrNewCount === before.myhrNewCount + 1, 'Pane 2 New count did not increment');
     return (
-      'cleared ' + cleared + ' run-created row(s) before Reset -> all Pending, per-row Add -> 1 added, _afrrk=' +
-      (added.join(',') || 'n/a')
+      'cleared ' + cleared.deleted + ' run-created row(s) before Reset -> all Pending, per-row Add -> 1 added, _afrrk=' +
+      (added.join(',') || 'n/a') +
+      (cleared.released ? '; released ' + cleared.released + ' Unconfirmed row(s)' : '')
     );
   });
 
@@ -1184,6 +1229,8 @@
     const written = await inPage(FX.setPasteValue, JSON.stringify(FIXTURE));
     must(written, 'could not write the paste payload');
     await clickPanel('#btn-parse-json');
+    // Same recovery as load_source: a stale Unconfirmed row must not make this gate unreachable.
+    const released = await reconcileUnconfirmedRows('paste_json');
     await until(
       'fixture rows loaded',
       FX.rowPredicate,
@@ -1197,7 +1244,10 @@
     must(s.importKinds.filter((kind) => kind === 'standby').length === 2, 'expected 2 standby rows');
     must(s.importKinds.filter((kind) => kind === 'overtime').length === 1, 'expected 1 overtime row');
     must(s.importKinds.filter((kind) => kind === 'allowance').length === 1, 'expected 1 allowance row');
-    return 'pasted 4 rows: 2 standby, 1 overtime, 1 allowance, all Pending';
+    return (
+      'pasted 4 rows: 2 standby, 1 overtime, 1 allowance, all Pending' +
+      (released ? '; released ' + released + ' Unconfirmed row(s)' : '')
+    );
   });
 
   // ---------------------------------------------------------------------------
@@ -1216,7 +1266,10 @@
           ' could not be attributed; inspect MyHR and reconcile the remaining rows by hand'
       );
       const deleted = await deleteRunCreatedRows('cleanup');
-      return 'deleted ' + deleted + ' row(s) added during this run';
+      return (
+        'deleted ' + deleted.deleted + ' row(s) added during this run' +
+        (deleted.released ? '; released ' + deleted.released + ' Unconfirmed row(s)' : '')
+      );
     });
   }
 

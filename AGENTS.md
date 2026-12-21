@@ -27,9 +27,10 @@ and how to verify the app.
   `ui-sdk`), pinned by `skills-lock.json`. They apply to the renderer.
 - `extension/` — a zero-build Manifest V3 WebExtension for MyHR that runs in Chrome/Chromium,
   Firefox 128+ and Safari 18+ on macOS, with no server and no HTTP requests: it pastes the report
-  JSON copied by the app's `Copy for MyHR`. Tested from the repository root with `./extension/test.sh`
-  (not from inside `app/`); the live browser suite is `extension/e2e/myhr-e2e.js`. Firefox loads it
-  from `about:debugging` or as a signed unlisted `.xpi`; Safari needs the wrapper app that
+  JSON copied by the app's `Copy for MyHR`. Tested with `./extension/test.sh` from the repository
+  root; a valid relative or absolute path works from any other directory (`../extension/test.sh`
+  from `app/`). The live browser suite is `extension/e2e/myhr-e2e.js`. Firefox loads it from
+  `about:debugging` or as a signed unlisted `.xpi`; Safari needs the wrapper app that
   `extension/safari/build.sh` generates with Apple's `safari-web-extension-converter` (full Xcode
   required). See `extension/README.md`.
 - `.github/` — CI (`check` on Ubuntu, macOS `e2e` package/smoke), release and PR-title workflows.

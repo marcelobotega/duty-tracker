@@ -108,7 +108,7 @@
   }
 
   // Reset returns rows to Pending, but an unconfirmed row may already exist in MyHR: keep it where
-  // the user left it until they reconcile the contribution by hand ("Mark checked").
+  // the user left it until they reconcile the contribution themselves ("In MyHR" / "Not in MyHR").
   function resetRowsForRetry(rows) {
     (rows || []).forEach((row) => {
       if (row.status === 'unconfirmed') return;
@@ -157,10 +157,18 @@
     });
   }
 
-  /** The user checked MyHR: release one reconciled row back to ordinary Pending work. */
-  function reconcileRow(row) {
+  /**
+   * The user checked MyHR and answered the one question the panel cannot: is this contribution
+   * already there? `added` records it, so Fill and per-row Add never stage it a second time;
+   * `pending` releases it as ordinary work. Any other outcome is refused, because guessing here is
+   * exactly how a duplicate row gets staged.
+   */
+  function reconcileRow(row, outcome) {
     if (!row) return row;
-    row.status = 'pending';
+    if (outcome !== 'added' && outcome !== 'pending') {
+      throw new Error(`Unknown reconcile outcome: ${String(outcome)}`);
+    }
+    row.status = outcome;
     row.error = null;
     return row;
   }
@@ -1178,7 +1186,6 @@
           label: `Row #${afrrk} detail popup`,
           timeoutMs: closeTimeoutMs,
         });
-        await waitForAdfSync();
       } catch {
         // A popup still on screen would make the next inspection read this row's date and hours
         // instead of the next row's. Stop the batch and let the user close it.
@@ -1186,6 +1193,13 @@
         throw new Error(
           `Row #${afrrk} detail popup is still open. Close it in MyHR before reading another row.`
         );
+      }
+      // The popup is gone, so a slow or failed sync is a note for the log, not a stuck popup: keep
+      // reading the batch instead of blaming a popup that already closed.
+      try {
+        await waitForAdfSync();
+      } catch (err) {
+        log(`Row #${afrrk} read note: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     stopChecksEnabled = true;
@@ -1260,31 +1274,53 @@
 
   /**
    * Closes Delete's confirmation without clicking OK. Stop can land after the dialog opened, and
-   * leaving it on screen would let the next click confirm a delete the user stopped. Returns a
-   * warning only when the dialog is still open; post-OK verification never reaches this helper.
+   * leaving it on screen would let the next click confirm a delete the user stopped.
+   *
+   * Answers what actually happened, so a caller never reports a close that did not happen:
+   * `closed` (a dialog was found and is gone), `absent` (nothing was on screen, even after the
+   * brief late-dialog re-check) or `open` with a warning.
    */
-  async function closeDeleteConfirmation({ closeTimeoutMs = 6000 } = {}) {
+  async function closeDeleteConfirmation({ closeTimeoutMs = 6000, lateSyncTimeoutMs = 2000 } = {}) {
     const dialogOpen = () => document.querySelector('[id$=":AT3:d3::ok"]');
-    if (!dialogOpen()) return null;
-
     const wasEnabled = stopChecksEnabled;
     stopChecksEnabled = false;
-    try {
+    const stillOpen = () => ({
+      status: 'open',
+      warning: 'Delete was stopped, but the MyHR delete confirmation is still open. Close it in MyHR.',
+    });
+    const verifyClosed = async () => {
+      try {
+        await waitForElementGone(dialogOpen, {
+          label: 'Delete Compensation dialog',
+          timeoutMs: closeTimeoutMs,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const dismiss = () => {
+      if (!dialogOpen()) return false;
       const cancel = [':AT3:d3::cancel', ':AT3:d3::close']
         .map((suffix) => document.querySelector(`[id$="${suffix}"]`))
         .find((btn) => btn && isVisible(btn));
-      if (cancel) {
-        clickNative(cancel);
-      } else {
-        pressEscapeKey(document.body);
+      if (cancel) clickNative(cancel);
+      else pressEscapeKey(document.body);
+      return true;
+    };
+    try {
+      if (dismiss()) return (await verifyClosed()) ? { status: 'closed' } : stillOpen();
+
+      // ADF can open the confirmation after Stop was handled. Wait for the page to settle and look
+      // again, exactly as the half-filled-dialog cleanup does, so a late dialog is not left behind.
+      try {
+        await waitForAdfSync(lateSyncTimeoutMs);
+      } catch {
+        // The sync verdict only paces the re-check; it must not skip it.
       }
-      await waitForElementGone(dialogOpen, {
-        label: 'Delete Compensation dialog',
-        timeoutMs: closeTimeoutMs,
-      });
-      return null;
-    } catch {
-      return 'Delete was stopped, but the MyHR delete confirmation is still open. Close it in MyHR.';
+      if (!dismiss()) return { status: 'absent' };
+
+      return (await verifyClosed()) ? { status: 'closed' } : stillOpen();
     } finally {
       stopChecksEnabled = wasEnabled;
     }
@@ -2222,10 +2258,15 @@
             } catch (err) {
               if (isStopAbort(err)) {
                 // Stop before OK leaves Delete's confirmation on screen: close that exact dialog
-                // without clicking OK, and tell the user if it refuses to go.
-                const warning = await closeDeleteConfirmation();
-                if (warning) setError(warning);
-                else addLog('Stopped by user; closed the MyHR delete confirmation.');
+                // without clicking OK, and report only what actually happened.
+                const closed = await closeDeleteConfirmation();
+                if (closed.status === 'closed') {
+                  addLog('Stopped by user; closed the MyHR delete confirmation.');
+                } else if (closed.status === 'absent') {
+                  addLog('Stopped by user; MyHR showed no delete confirmation to close.');
+                } else {
+                  setError(closed.warning);
+                }
               } else {
                 setError(`Delete failed: ${err.message}`);
               }
@@ -2340,7 +2381,7 @@
           <td>
             <div class="actions-cell">
               <button class="sm" data-act="add-one" ${state.running || row.status === 'unconfirmed' ? 'disabled' : ''}${row.status === 'unconfirmed' ? ' title="Check MyHR first: this row may already be added"' : ''}>${row.status === 'added' ? 'Re-add' : 'Add'}</button>
-              ${row.status === 'unconfirmed' ? `<button class="sm" data-act="reconcile" ${state.running ? 'disabled' : ''} title="Only after you checked MyHR: release this row back to Pending">Mark checked</button>` : ''}
+              ${row.status === 'unconfirmed' ? `<button class="sm" data-act="reconcile-added" ${state.running ? 'disabled' : ''} title="Only after you checked MyHR: the contribution is already there, so never fill it again">In MyHR</button><button class="sm" data-act="reconcile-pending" ${state.running ? 'disabled' : ''} title="Only after you checked MyHR: the contribution is missing, so filling it again is safe">Not in MyHR</button>` : ''}
             </div>
           </td>
         `;
@@ -2359,16 +2400,30 @@
           runFillRows([row]);
         });
 
-        const reconcileBtn = tr.querySelector('[data-act="reconcile"]');
-        if (reconcileBtn) {
-          reconcileBtn.addEventListener('click', () => {
+        const reconcileAddedBtn = tr.querySelector('[data-act="reconcile-added"]');
+        if (reconcileAddedBtn) {
+          reconcileAddedBtn.addEventListener('click', () => {
             if (state.running) return;
-            // Only the user can reconcile a contribution: after checking MyHR they release this
-            // row, which makes it fillable again. Nothing here decides it is safe automatically.
+            // Only the user can reconcile a contribution: they looked at MyHR and found the row.
+            // Recording it as Added stops Fill and per-row Add from staging a duplicate.
+            reconcileRow(row, 'added');
             addLog(
-              `Marked ${row.myhrDate} (${row.optionLabel}) as checked in MyHR; it is Pending again.`
+              `Marked ${row.myhrDate} (${row.optionLabel}) as already in MyHR; it will not be filled again.`
             );
-            reconcileRow(row);
+            setError(null);
+            render();
+          });
+        }
+
+        const reconcilePendingBtn = tr.querySelector('[data-act="reconcile-pending"]');
+        if (reconcilePendingBtn) {
+          reconcilePendingBtn.addEventListener('click', () => {
+            if (state.running) return;
+            // "Not in MyHR" is the user's answer that nothing was staged, so ordinary work resumes.
+            reconcileRow(row, 'pending');
+            addLog(
+              `Marked ${row.myhrDate} (${row.optionLabel}) as not in MyHR; it is Pending again.`
+            );
             setError(null);
             render();
           });
@@ -2431,7 +2486,7 @@
       addLog(`Loaded ${state.rows.length} row(s) from ${sourceLabel}.`);
       if (kept > 0) {
         addLog(
-          `${kept} unconfirmed row(s) stayed Unconfirmed: check MyHR, then use "Mark checked" before filling them.`
+          `${kept} unconfirmed row(s) stayed Unconfirmed: check MyHR, then use "In MyHR" or "Not in MyHR" before filling them again.`
         );
       }
       render();
@@ -2577,15 +2632,18 @@
           throw new Error('this browser exposes no clipboard API');
         }
         const text = await navigator.clipboard.readText();
-        // The read is async: a later import already replaced the queue, so this answer is stale.
-        // Stay silent instead of reporting "Nothing was loaded" against the newer import.
-        if (myGeneration !== importGeneration) return;
+        // A fill that started during the read owns the queue now: say so, because the error banner
+        // is the only place the user learns why nothing loaded. Checked before the generation
+        // guard, since starting a fill also bumps the generation.
         if (state.running) {
           setError(
             'A fill started while the clipboard was being read. Nothing was loaded; try again when it finishes.'
           );
           return;
         }
+        // The read is async: a later import already replaced the queue, so this answer is stale.
+        // Stay silent instead of reporting "Nothing was loaded" against the newer import.
+        if (myGeneration !== importGeneration) return;
         let parsed;
         try {
           parsed = JSON.parse(text);

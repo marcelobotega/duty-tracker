@@ -475,16 +475,35 @@ test('mergeUnconfirmedRows tolerates missing queues', () => {
   assert.deepEqual(mergeUnconfirmedRows([], null), []);
 });
 
-test('reconcileRow is the explicit way back to Pending', () => {
-  const row = importedRow({ status: 'unconfirmed', error: 'Check MyHR first' });
-  reconcileRow(row);
-  assert.equal(row.status, 'pending');
-  assert.equal(row.error, null);
+test('reconcileRow records the answer the user found in MyHR', () => {
+  const missing = importedRow({ status: 'unconfirmed', error: 'Check MyHR first' });
+  reconcileRow(missing, 'pending');
+  assert.equal(missing.status, 'pending');
+  assert.equal(missing.error, null);
   assert.deepEqual(
-    getFillableRows([row], {}).map((entry) => entry.id),
-    [row.id],
-    'the user can fill the contribution again only after reconciling it'
+    getFillableRows([missing], {}).map((entry) => entry.id),
+    [missing.id],
+    'a contribution the user did not find in MyHR is ordinary work again'
   );
+
+  const present = importedRow({ status: 'unconfirmed', error: 'Check MyHR first' });
+  reconcileRow(present, 'added');
+  assert.equal(present.status, 'added', 'a contribution already in MyHR must never be staged again');
+  assert.equal(present.error, null);
+  assert.deepEqual(
+    getFillableRows([present], {}),
+    [],
+    'answering "In MyHR" must keep the row out of Fill and per-row Add'
+  );
+});
+
+test('reconcileRow refuses an outcome it cannot prove', () => {
+  const row = importedRow({ status: 'unconfirmed', error: 'Check MyHR first' });
+
+  assert.throws(() => reconcileRow(row, 'checked'), /Unknown reconcile outcome: checked/);
+  assert.throws(() => reconcileRow(row), /Unknown reconcile outcome: undefined/);
+  assert.equal(row.status, 'unconfirmed', 'a refused outcome leaves the warning where it was');
+  assert.equal(row.error, 'Check MyHR first');
 });
 
 test('validateImportPayload rejects a non-boolean isAllowanceEntry', () => {

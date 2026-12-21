@@ -456,11 +456,11 @@ test('closeDeleteConfirmation closes the d3 confirmation without clicking OK', a
     if (event.type === 'keydown' && event.key === 'Escape') ctx.dialogOpen = false;
   };
 
-  const message = await closeDeleteConfirmation({ closeTimeoutMs: 500 });
+  const result = await closeDeleteConfirmation({ closeTimeoutMs: 500 });
 
   assert.equal(ctx.okBtn.clicks, 0, 'OK would confirm the delete the user stopped');
   assert.equal(ctx.dialogOpen, false);
-  assert.equal(message, null, 'a dialog that closed needs no warning');
+  assert.deepEqual(result, { status: 'closed' }, 'a dialog that closed reports exactly that');
 });
 
 test('closeDeleteConfirmation tells the user when the confirmation stays open', async () => {
@@ -471,22 +471,45 @@ test('closeDeleteConfirmation tells the user when the confirmation stays open', 
   // Nothing dismisses the dialog: the helper must not claim it closed.
   ctx.document.body.onDispatch = null;
 
-  const message = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
+  const result = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
 
   assert.equal(ctx.okBtn.clicks, 0);
   assert.equal(ctx.dialogOpen, true);
-  assert.match(message, /still open/i);
+  assert.equal(result.status, 'open');
+  assert.match(result.warning, /still open/i);
 });
 
-test('closeDeleteConfirmation is a no-op when no confirmation is open', async () => {
+test('closeDeleteConfirmation reports no dialog instead of a close', async () => {
   const ctx = createContext();
   installGlobals(ctx);
   __test.clearStop();
 
-  const message = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
+  const result = await closeDeleteConfirmation({ closeTimeoutMs: 200 });
 
-  assert.equal(message, null);
+  assert.deepEqual(result, { status: 'absent' });
   assert.equal(ctx.okBtn.clicks, 0);
+});
+
+test('closeDeleteConfirmation catches a confirmation that opens after Stop', async () => {
+  const ctx = createContext();
+  installGlobals(ctx);
+  __test.clearStop();
+  // Escape dismisses the confirmation once ADF has opened it, as it does in MyHR.
+  ctx.document.body.onDispatch = (event) => {
+    if (event.type === 'keydown' && event.key === 'Escape') ctx.dialogOpen = false;
+  };
+  // Nothing is on screen when cleanup starts: ADF opens the confirmation during the re-check.
+  ctx.onBridgeMessage = (message) => {
+    if (!message || message.type !== 'CHECK_ADF_SYNC') return message;
+    ctx.dialogOpen = true;
+    return { source: 'duty-tracker-adf', type: 'ADF_SYNC_REPLY', id: message.id, synced: true };
+  };
+
+  const result = await closeDeleteConfirmation({ closeTimeoutMs: 500, lateSyncTimeoutMs: 2000 });
+
+  assert.deepEqual(result, { status: 'closed' });
+  assert.equal(ctx.dialogOpen, false);
+  assert.equal(ctx.okBtn.clicks, 0, 'a late confirmation must never be confirmed');
 });
 
 // ---------------------------------------------------------------------------
@@ -542,6 +565,53 @@ test('inspectNativeRowDetails stops the batch when the detail popup refuses to c
     __test.stopChecksEnabled(),
     true,
     'the runner must not inherit disabled Stop checks from the cleanup phase'
+  );
+});
+
+test('inspectNativeRowDetails reports an ADF sync failure without blaming the closed popup', async () => {
+  const ctx = createContext();
+  // ADF tears the popup down a moment after Cancel, so cleanup still has to wait for it.
+  ctx.cancelBtn.onClick = () => {
+    setTimeout(() => {
+      ctx.popupOpen = false;
+    }, 20);
+  };
+  installGlobals(ctx);
+  const messages = [];
+  // The popup closes on Cancel, then the bridge goes quiet: only the post-close sync wait fails,
+  // so the read must finish and keep the failure as a note instead of "popup is still open".
+  let syncChecks = 0;
+  ctx.onBridgeMessage = (message) => {
+    if (!message || message.type !== 'CHECK_ADF_SYNC') return message;
+    syncChecks += 1;
+    if (syncChecks <= 2) {
+      return { source: 'duty-tracker-adf', type: 'ADF_SYNC_REPLY', id: message.id, synced: true };
+    }
+    return {
+      source: 'duty-tracker-adf',
+      type: 'ADF_SYNC_REPLY',
+      id: message.id,
+      synced: false,
+      unavailable: true,
+    };
+  };
+
+  const result = await inspectNativeRowDetails('12', (msg) => messages.push(msg));
+
+  assert.deepEqual(
+    result,
+    { dutyDate: '05-01-2026', hours: '8.00' },
+    'a sync failure after the popup closed must not abort the batch'
+  );
+  assert.equal(ctx.popupOpen, false);
+  assert.ok(
+    messages.some((msg) => /^Row #12 read note: .*bridge is unavailable/.test(msg)),
+    'the sync failure is logged as a note: ' + messages.join(' | ')
+  );
+  assert.equal(
+    messages.some((msg) => /popup is still open/i.test(msg)),
+    false,
+    'a popup that closed must never be reported as still open'
   );
 });
 
